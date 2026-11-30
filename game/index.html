@@ -5209,7 +5209,7 @@ function render(){
   if(fadeIn>0)drawInkFade(fadeIn);
   if(shopOpen)drawShop();
   drawOverlay();
-  if(toastMsg)panelText(toastMsg.text,shopOpen?506:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:130,'#d9a441',14);
+  if(toastMsg)panelText(toastMsg.text,shopOpen?506:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:(hintMsg&&!shopOpen)?172:130,'#d9a441',14);
 }
 function drawAmbient(p2){
   if(worldCh===4&&mode!=='title'){ctx.fillStyle='rgba(16,14,20,.4)';ctx.beginPath();for(const a of ambient){const r=a.s*.9+.7;ctx.moveTo(a.x+r,a.y);ctx.arc(a.x,a.y,r,0,Math.PI*2);}ctx.fill();
