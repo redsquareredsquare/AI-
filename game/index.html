@@ -36,6 +36,13 @@ canvas{display:block;background:var(--ink)}
 .b.sm{width:calc(46px*var(--ps,1));height:calc(46px*var(--ps,1));font-size:calc(15px*var(--ps,1))}
 .b.big{width:calc(72px*var(--ps,1));height:calc(72px*var(--ps,1));font-size:calc(22px*var(--ps,1))}
 .b:active,.b.down{background:rgba(217,164,65,.35)}
+/* 棍式 on touch: hold 重 and slide up (立棍) or down (戳棍); the cues appear once the stance is learned */
+#pad [data-k=heavy]{position:relative}
+#pad [data-k=heavy]::before,#pad [data-k=heavy]::after{position:absolute;left:0;right:0;text-align:center;font:500 calc(9px*var(--ps,1)) var(--display);color:var(--gold);opacity:.75;pointer-events:none;display:none;line-height:1}
+#pad [data-k=heavy]::before{content:'▲立';top:calc(5px*var(--ps,1))}
+#pad [data-k=heavy]::after{content:'戳▼';bottom:calc(5px*var(--ps,1))}
+#pad.pole [data-k=heavy]::before,#pad.thrust [data-k=heavy]::after{display:block}
+#pad [data-k=heavy].up::before,#pad [data-k=heavy].dn::after{opacity:1;color:#ffe6a0}
 #pauseBtn{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));pointer-events:auto}
 #rot{display:none;position:fixed;inset:0;z-index:20;background:rgba(7,8,10,.95);color:var(--paper);font:900 22px var(--display);align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;padding-inline:max(16px,env(safe-area-inset-left,0px))}
 #rot .ico{width:34px;height:58px;border:3px solid var(--gold);border-radius:8px;animation:rot 2.4s ease-in-out infinite}
@@ -81,7 +88,9 @@ const UPG=[
   {id:'spell',name:'定身',desc:'冷卻減 3 秒，定身更久',max:2,cost:70},
   {id:'clone',name:'分身',desc:'分身多留 2 秒，傷害更高',max:2,cost:80},
   {id:'parry',name:'識破',desc:'識破判定放寬，反擊傷害 +30%',max:2,cost:70},
-  {id:'quake',name:'裂地',desc:'新招：消耗棍勢的重棍送出裂地衝擊',max:1,cost:150}];
+  {id:'quake',name:'裂地',desc:'新招：消耗棍勢的重棍送出裂地衝擊',max:1,cost:150},
+  {id:'pole',name:'立棍',desc:'新招：蓄力時立棍登高，避開地波與橫掃，放開自棍頂砸下',max:1,cost:120},
+  {id:'thrust',name:'戳棍',desc:'新招：下 + 重棍擺出戳式，蓄力後貫穿敵陣，可接旋棍',max:1,cost:100}];
 const ESS={wolf:10,shield:20,archer:15,bat:8,brute:30,imp:12,boss:200,crane:300,golem:420,shade:500};
 const upgCost=(it,lv)=>Math.round(it.cost*(1+lv*.8));
 // ---------- story text (original) ----------
@@ -287,6 +296,13 @@ const sfx={
   perfect(){if(!canPlay('pf',1,.1))return;const t=ac.currentTime,f=1568*vr(.02);   // 識破: bright 碰鈴 ting + rising shimmer
     metal(t,f,PING,.13,1.5);for(let i=0;i<4;i++)osc('sine',f*PR[i+2],f*PR[i+2],t+.06+i*.05,.55,.03,0,.003);whoosh(t,.4,700,3800,5600,.8,.18);},
   counter(){if(!canPlay('ct',1,.1))return;const t=ac.currentTime;whoosh(t,.2,900,3200,1400,1.4,.6);metal(t+.02,1175,PING,.07,.7);osc('sine',200,90,t,.15,.1);},
+  // 棍式: 立棍 plants the iron staff (wood-on-earth thunk, the staff singing as it grows); 戳棍 is a narrow, fast hiss with an iron tip
+  pole(){if(!canPlay('po',1,.15))return;const t=ac.currentTime,p=vr(.05);woodAt(t,150*p,.22,sfxBus);osc('sine',110*p,48,t,.22,.22,0,.003,.15);
+    nz(t,.07,.18,'lowpass',900,300,.8);whoosh(t+.04,.3,260*p,1500*p,900*p,1.3,.32);metal(t+.06,mRoot*6,PING,.022,.7);},
+  thrust(lv){chargeStop();if(!canPlay('th',2))return;lv=lv||0;const t=ac.currentTime,p=vr(.05);
+    whoosh(t,.13+lv*.04,1500*p,4300*p,2200*p,2.4,.5+lv*.12);nz(t+.05,.03,.25,'bandpass',3600*p,2400,4);
+    if(lv){osc('sine',160*p,58,t+.03,.26,.12+lv*.04,0,.004);metal(t+.06,(1250+lv*220)*p,PING,.03+lv*.015,.5+lv*.2);}},
+  tick(lv){if(!canPlay('tk',1,.1))return;const t=ac.currentTime;metal(t,mRoot*(lv>1?12:8),PING,.035,.5);woodAt(t,lv>1?1400:1100,.06,sfxBus);},
   clang(){if(!canPlay('cl',2))return;const t=ac.currentTime,f=880*vr(.06);metal(t,f,CLANG,.09,.45);nz(t,.05,.2,'highpass',4200,0,.7);osc('triangle',300*vr(.05),140,t,.08,.12);},
   hurt(){chargeStop();if(!canPlay('hu',1,.08))return;const t=ac.currentTime,p=vr(.05),o=ac.createOscillator(),f1=ac.createBiquadFilter(),f2=ac.createBiquadFilter(),g=ac.createGain();
     o.type='sawtooth';o.frequency.setValueAtTime(185*p,t);o.frequency.linearRampToValueAtTime(205*p,t+.04);o.frequency.exponentialRampToValueAtTime(115*p,t+.22);  // voiced grunt
@@ -602,13 +618,20 @@ const touchUI=matchMedia('(pointer: coarse)').matches;
 {const mq=matchMedia('(orientation: portrait)');const onRot=e=>{if(e.matches&&touchUI&&mode==='play'&&!paused&&!shopOpen)togglePause();};if(mq.addEventListener)mq.addEventListener('change',onRot);}
 if(touchUI)pad.classList.add('on');
 // touch pad: one entry per finger; a finger sliding between ◀ and ▶ switches direction without lifting
-const padPtr={};
+const padPtr={},padSwipe={};
 const padBtnAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.closest?el.closest('#pad .b'):null;};
-pad.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.b');if(!b)return;e.preventDefault();padPtr[e.pointerId]=b;b.classList.add('down');press(b.dataset.k);});
-addEventListener('pointermove',e=>{const cur=padPtr[e.pointerId];if(!cur)return;const b=padBtnAt(e.clientX,e.clientY);
+pad.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.b');if(!b)return;e.preventDefault();padPtr[e.pointerId]=b;b.classList.add('down');
+  if(b.dataset.k==='heavy')padSwipe[e.pointerId]={y:e.clientY,g:''};press(b.dataset.k);});
+addEventListener('pointermove',e=>{const cur=padPtr[e.pointerId];if(!cur)return;
+  // a finger holding 重 that slides up taps 'up' (立棍), sliding down taps 'down' (戳棍 stance)
+  const sw=padSwipe[e.pointerId];if(sw){const dy=e.clientY-sw.y,th=22*PAD_SCALE[SET.pad];
+    if(dy<-th&&sw.g!=='up'){sw.g='up';cur.classList.add('up');cur.classList.remove('dn');press('up');release('up');}
+    else if(dy>th&&sw.g!=='down'){sw.g='down';cur.classList.add('dn');cur.classList.remove('up');press('down');release('down');}
+    return;}
+  const b=padBtnAt(e.clientX,e.clientY);
   const dir=k=>k==='left'||k==='right';
   if(b&&b!==cur&&dir(b.dataset.k)&&dir(cur.dataset.k)){cur.classList.remove('down');release(cur.dataset.k);padPtr[e.pointerId]=b;b.classList.add('down');press(b.dataset.k);}});
-const padUp=e=>{const cur=padPtr[e.pointerId];if(!cur)return;cur.classList.remove('down');release(cur.dataset.k);delete padPtr[e.pointerId];};
+const padUp=e=>{const cur=padPtr[e.pointerId];if(!cur)return;cur.classList.remove('down','up','dn');release(cur.dataset.k);delete padPtr[e.pointerId];delete padSwipe[e.pointerId];};
 addEventListener('pointerup',padUp);addEventListener('pointercancel',padUp);
 cv.addEventListener('pointerdown',ev=>{
   audioInit();const r=cv.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*W,y=(ev.clientY-r.top)/r.height*H;
@@ -629,7 +652,7 @@ function pollPad(){
   const st={};
   for(const i in GP_MAP){const b=gp.buttons[i];if(b&&b.pressed)st[GP_MAP[i]]=true;}
   const ax=gp.axes[0]||0,ay=gp.axes[1]||0;
-  if(ax<-.4)st.left=true;if(ax>.4)st.right=true;if(ay>.5)st.down=true;
+  if(ax<-.4)st.left=true;if(ax>.4)st.right=true;if(ay>.5)st.down=true;if(ay<-.6&&st.heavy)st.up=true; // stick up counts only while Y is held (立棍)
   const startHeld=!!st.pause;if(startHeld&&mode==='title'){delete st.pause;st.start=true;}
   for(const k of new Set([...Object.keys(st),...Object.keys(gpPrev)])){if(st[k]&&!gpPrev[k])press(k);else if(!st[k]&&gpPrev[k])release(k);}
   gpPrev=st;if(startHeld){gpPrev.pause=true;gpPrev.start=true;}
@@ -739,7 +762,7 @@ function startChallenge(c){
   if(c===4&&!shadeOpen()){sfx.deny();toast('走完旅程，或完成三王連戰後解鎖');return;}
   store.set('gunpo-diff',String(diffSel));
   const g=c==='g';
-  run={diff:diffSel,ch:g?1:c,ng:0,up:{hp:2,st:1,atk:1,gourd:1,spell:1,parry:1,quake:1},ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'rush',rush:true,gauntlet:g};
+  run={diff:diffSel,ch:g?1:c,ng:0,up:{hp:2,st:1,atk:1,gourd:1,spell:1,parry:1,quake:1,pole:1,thrust:1},ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'rush',rush:true,gauntlet:g};
   hintsSeen={shrine:1,air:1,clone:1,focus:1};gauntletNext=0;startPlay('rush');
 }
 function restartChallenge(){if(run.gauntlet)run.ch=1;run.carry=null;run.stats={hits:0,perfect:0,deaths:0,counters:0,taken:0};gauntletNext=0;startPlay('rush');}
@@ -769,14 +792,15 @@ function buy(i){
   if(lv>=it.max){toast(it.name+' 已臻圓滿');sfx.deny();return;}
   const c=upgCost(it,lv);if(run.ess<c){toast('靈蘊不足');sfx.deny();return;}
   run.ess-=c;run.up[it.id]=lv+1;applyStats();if(lv+1>=it.max)achUnlock('craft');P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;
-  sfx.buy();burst(P.x,P.y-50,30,'#ffd36b',180,.8);toast(it.name+' 修習至第 '+(lv+1)+' 層');saveRun(checkpoint);
+  sfx.buy();burst(P.x,P.y-50,30,'#ffd36b',180,.8);toast(it.max===1?'習得新招：'+it.name:it.name+' 修習至第 '+(lv+1)+' 層');saveRun(checkpoint);
 }
 function applyStats(){
   const u=run.up,d=DIFF[run.diff],g=k=>u[k]||0;
   ST={maxHp:120+20*g('hp'),maxSt:100+15*g('st'),stRegen:1+.15*g('st'),dmg:1+.12*g('atk'),focus:1+.25*g('focus'),
     maxGourd:d.gourd+g('gourd'),heal:48+10*g('gourd'),spellCd:14-3*g('spell'),freeze:.6*g('spell'),cloneT:8+2*g('clone'),cloneMult:.45+.15*g('clone'),
-    perfect:.22+d.pw+.04*g('parry'),counter:1+.3*g('parry'),quake:g('quake')>0};
+    perfect:.22+d.pw+.04*g('parry'),counter:1+.3*g('parry'),quake:g('quake')>0,pole:g('pole')>0,thrust:g('thrust')>0};
   if(P){P.maxHp=ST.maxHp;P.maxSt=ST.maxSt;P.maxGourd=ST.maxGourd;}
+  pad.classList.toggle('pole',ST.pole);pad.classList.toggle('thrust',ST.thrust);
 }
 
 // ---------- entities ----------
@@ -859,6 +883,32 @@ function startAttack(i){const a=ATK[i];if(P.exhaust&&P.st<a.st)return false;spen
   P.combo=i;P.queued=false;P.midDone=false;newHit();setP('attack');sfx.swing(i);return true;}
 function startCounter(){P.counterT=0;P.face=P.lastAtkX>P.x?1:-1;newHit();setP('counter');P.inv=Math.max(P.inv,.32);run.stats.counters++;achCounter();
   sfx.counter();addText(P.x,P.y-135,'反擊','#ffd36b',26);speedLines=.28;kickZoom(1.08,.25);}
+// ---- staff stances (棍式): 立棍 pillar vault and 戳棍 thrust, unlocked at the shrine (UPG pole / thrust) ----
+// 立棍: while charging a heavy (hold K) press up: the staff is planted and grows, lifting the monkey POLE_H above the
+// ground (poleUp -> perch). Ground waves, sweeps, bursts and lava pillars pass under; anything that still reaches him
+// knocks him off (tumble -> down). He keeps charging up there; releasing K (or J) drops into a smash (vault -> vaultLand).
+// 戳棍: down + K takes the thrust stance (thrustCharge, 3 levels); releasing thrusts a long line (thrust). Level 0 stops at
+// the first enemy and is blocked by shields; levels 1-2 pierce, break guards and push back. J after a thrust: 旋棍 sweep.
+const POLE_H=130,POLE_COST=12,POLE_DRAIN=16;
+const THR={dmg:[13,22,30],reach:[195,235,275],knock:[260,420,560],st:[10,13,16],at:[0,.4,.95]};
+const perched=()=>!!P&&(P.state==='perch'||(P.state==='poleUp'&&P.y<GROUND-60));
+const thrLv=c=>c>=THR.at[2]?2:c>=THR.at[1]?1:0;
+function stanceMark(ch){glyphFx(P.x-P.face*26,P.y-128,ch,30);}
+function startPole(){
+  if(P.st<POLE_COST){addText(P.x,P.y-120,'體力不足','#9aa3a8',15);return false;}
+  spend(POLE_COST);P.vx=0;P.vy=0;P.ground=false;buf.heavy=0;buf.up=0;setP('poleUp');
+  sfx.pole();dust(P.x,8);ring(P.x,GROUND,70,'rgba(233,223,200,.7)');stanceMark('立');return true;}
+function startVault(){
+  const spent=Math.floor(P.focus);P.focus-=spent;P.spent=spent;P.vaultDmg=Math.round(14+P.charge*18+spent*24);
+  P.boomed=false;newHit();setP('vault');sfx.swing(5);}
+function knockOff(fromX){P.charge=0;setP('tumble');P.vx=(P.x<fromX?-1:1)*210;P.vy=-160;P.inv=Math.max(P.inv,1);
+  addText(P.x,P.y-112,'失足','#e0614f',18);inkBurst(P.x,P.y-40,4,160,7);}
+function enterThrust(pre){P.charge=pre||0;P.thrLv=thrLv(P.charge);P.vx=0;buf.heavy=0;buf.down=0;setP('thrustCharge');sfx.charge();stanceMark('戳');}
+function startThrust(){
+  const lv=P.thrLv|0,spent=lv?Math.floor(P.focus):0;P.focus-=spent;
+  P.thr={lv,spent,dmg:Math.round(THR.dmg[lv]+spent*22),reach:THR.reach[lv]+spent*15,knock:THR.knock[lv]};
+  spend(THR.st[lv]);P.queued=false;P.thrFx=false;newHit();setP('thrust');sfx.thrust(lv);}
+function startSweep(){if(P.exhaust&&P.st<10){setP('idle');return;}spend(10);P.midDone=false;newHit();setP('sweep');sfx.swing(3);}
 function playerBox(){return{x:P.x-15,y:P.y-88,w:30,h:88};}
 function playerHit(x,face){
   const s=P.state,t=P.t,y=P.y;
@@ -869,6 +919,9 @@ function playerHit(x,face){
   if(s==='air'&&t>=.06&&t<=.2)return{x:face>0?x-15:x-105,y:y-115,w:120,h:130,dmg:10,heavy:false,breaker:false,knock:140};
   if(s==='plungeLand'&&t<=.12)return{x:x-125,y:GROUND-90,w:250,h:90,dmg:22,heavy:true,breaker:true,knock:300};
   if(s==='counter'&&t>=.06&&t<=.24)return{x:face>0?x-10:x-150,y:y-115,w:160,h:105,dmg:26,heavy:true,breaker:true,knock:400,counter:true};
+  if(s==='thrust'&&t>=.07&&t<=.17){const T=P.thr,r=T.reach;return{x:face>0?x+4:x-4-r,y:y-92,w:r,h:64,dmg:T.dmg,heavy:T.lv>0,breaker:T.lv>0,knock:T.knock,single:T.lv===0};}
+  if(s==='sweep'&&((t>=.08&&t<=.2)||(t>=.24&&t<=.36)))return{x:x-130,y:y-82,w:260,h:82,dmg:9,heavy:false,breaker:false,knock:t<.22?180:300};
+  if(s==='vaultLand'&&t<=.12)return{x:x-150,y:GROUND-105,w:300,h:105,dmg:P.vaultDmg,heavy:true,breaker:true,knock:340};
   return null;
 }
 function updatePlayer(dt){
@@ -877,7 +930,7 @@ function updatePlayer(dt){
   if(P.state==='run'&&P.ground){P.dustT=(P.dustT||0)+dt;if(P.dustT>.17){P.dustT=0;sfx.step();burst(P.x-P.face*12,GROUND-3,2,'rgba(150,140,120,.55)',45,.35);}}P.spellCd=Math.max(0,P.spellCd-dt);P.cloneCd=Math.max(0,P.cloneCd-dt);P.counterT=Math.max(0,P.counterT-dt);
   if(P.cloneT>0){P.cloneT-=dt;if(P.cloneT<=0)endClones();}
   const move=(held.right?1:0)-(held.left?1:0);
-  const busy=['dodge','attack','heavy','charge','counter','air','plunge','plungeLand'].includes(P.state);
+  const busy=['dodge','attack','heavy','charge','counter','air','plunge','plungeLand','poleUp','perch','vault','vaultLand','thrustCharge','thrust','sweep'].includes(P.state);
   if(!busy&&P.state!=='dead'){P.st=Math.min(P.maxSt,P.st+(P.exhaust?20:36)*ST.stRegen*dt);if(P.exhaust&&P.st>=35)P.exhaust=false;}
   if(P.counterT>0&&P.state!=='counter'&&P.state!=='dead'&&take('attack'))startCounter();
   switch(P.state){
@@ -887,12 +940,13 @@ function updatePlayer(dt){
       P.state=!P.ground?'jump':move?'run':'idle';
       const sh=nearShrine();
       if(sh&&P.ground&&(take('interact')||take('up'))){openShop(sh);break;}
+      if(ST.pole&&P.ground&&held.heavy&&take('up')){P.charge=0;startPole();break;}
       if((take('jump')||take('up'))&&P.ground){P.vy=-640;P.ground=false;P.airUsed=false;dust(P.x,6);sfx.jump();}
       if(take('dodge'))tryDodge(move);
       else if(!P.ground&&!P.airUsed&&take('attack')){P.airUsed=true;newHit();setP('air');spend(6);sfx.swing(4);}
       else if(!P.ground&&take('heavy')){setP('plunge');P.vy=-160;newHit();spend(10);}
       else if(P.ground&&take('attack'))startAttack(0);
-      else if(P.ground&&held.heavy){setP('charge');P.charge=0;buf.heavy=0;sfx.charge();}
+      else if(P.ground&&held.heavy){if(ST.thrust&&held.down)enterThrust(0);else{setP('charge');P.charge=0;buf.heavy=0;sfx.charge();}}
       else if(take('spell'))castSpell();
       else if(take('clone'))castClone();
       else if(P.ground&&take('spirit'))castSpirit();
@@ -904,13 +958,15 @@ function updatePlayer(dt){
       if(a.spin&&P.t>=a.mid&&!P.midDone){P.midDone=true;newHit();sfx.swing(3);}
       if(P.t>a.hs*.5&&take('attack'))P.queued=true;
       if(P.t>a.he&&take('dodge'))tryDodge(move);
-      else if(P.t>a.he&&held.heavy&&P.combo>=1&&P.combo<3){setP('charge');P.charge=.3;buf.heavy=0;sfx.charge();}
+      else if(P.t>a.he&&held.heavy&&P.combo>=1&&P.combo<3){if(ST.thrust&&held.down)enterThrust(.3);else{setP('charge');P.charge=.3;buf.heavy=0;sfx.charge();}}
       else if(P.t>=a.dur){if(P.queued&&P.combo<3){if(!startAttack(P.combo+1))setP('idle');}else setP('idle');}
       break;}
     case 'charge':
       P.vx=0;P.charge=Math.min(1.4,P.charge+dt);
       if(Math.random()<.5)parts.push({x:P.x+rnd(-30,30),y:P.y-rnd(0,110),vx:0,vy:-rnd(40,120),life:.5,max:.5,col:P.charge>1?'#ffd36b':'#d9a441',r:rnd(1,3),g:0});
       if(take('dodge'))tryDodge(move);
+      else if(ST.pole&&take('up'))startPole();
+      else if(ST.thrust&&(take('down')||(held.down&&P.t<.12)))enterThrust(P.charge*.8);
       else if(!held.heavy){const spent=Math.floor(P.focus);P.focus-=spent;P.spent=spent;P.heavyDmg=Math.round(16+P.charge*16+spent*26);
         spend(14);P.boomed=false;setP('heavy');sfx.swing(5);}
       break;
@@ -930,6 +986,49 @@ function updatePlayer(dt){
       if(P.ground&&P.t>.12){setP('plungeLand');newHit();sfx.slam();shake=8;kickZoom(1.06,.18);burst(P.x,GROUND,22,'#b9a77f',280,.6,600);ring(P.x,GROUND,130);}
       break;
     case 'plungeLand':P.vx=0;if(P.t>=.42)setP('idle');break;
+    // ---- 立棍 ----
+    case 'poleUp':case 'perch':{
+      P.vx=0;P.vy=0;P.ground=false;P.charge=Math.min(1.4,P.charge+dt*(P.state==='perch'?1.2:1));take('up');
+      if(P.state==='poleUp'){const k=clamp((P.t-.06)/.18,0,1);P.y=GROUND-POLE_H*(1-(1-k)*(1-k));if(P.t>=.24)setP('perch');}
+      else{P.y=GROUND-POLE_H;P.st=Math.max(0,P.st-POLE_DRAIN*dt);if(P.st<=0)P.exhaust=true;if(move)P.face=move;}
+      if(Math.random()<.4)parts.push({x:P.x+rnd(-26,26),y:P.y-rnd(0,90),vx:0,vy:-rnd(40,110),life:.5,max:.5,col:P.charge>1?'#ffd36b':'#d9a441',r:rnd(1,3),g:0});
+      if(take('dodge'))tryDodge(move);
+      else if(P.state==='perch'&&take('jump')){P.vy=-300;setP('jump');P.airUsed=false;sfx.jump();chargeStop();}
+      else if(P.state==='perch'&&(!held.heavy||take('attack')||P.st<=0))startVault();
+      break;}
+    case 'vault':
+      if(P.t<.1){P.vy=-240;P.vx=P.face*150;}else{P.vy=1500;P.vx=P.face*110;}
+      if(P.ground&&P.t>.1){setP('vaultLand');newHit();const sp=P.spent;sfx.slam(sp);shake=8+sp*3;kickZoom(1.07+sp*.02,.24);if(sp>=2)flashFx=.1;
+        burst(P.x,GROUND,26+sp*8,sp?'#ffd36b':'#b9a77f',300,.7,600);ring(P.x,GROUND,150+sp*25,sp?'rgba(255,211,107,.9)':undefined);ring(P.x,GROUND,90,'rgba(20,14,10,.6)');
+        inkBurst(P.x,GROUND-12,6+sp*2,260,10);inkSplat(P.x,6);
+        if(ST.quake&&sp>0)for(const d of[-1,1])proj.push({kind:'quake',x:P.x+d*70,vx:d*520,life:.7,dmg:Math.round(P.vaultDmg*.4),set:new Set()});}
+      break;
+    case 'vaultLand':P.vx=0;if(P.t>.3&&take('dodge'))tryDodge(move);else if(P.t>=.5)setP('idle');break;
+    case 'tumble':P.vx*=.985;if(P.ground&&P.t>.05){setP('down');dust(P.x,10);shake=Math.max(shake,5);sfx.land();}break;
+    case 'down':P.vx*=.8;if(P.t>=.42)setP('idle');break;
+    // ---- 戳棍 ----
+    case 'thrustCharge':{
+      P.vx=0;if(move)P.face=move;P.charge=Math.min(1.2,P.charge+dt);const lv=thrLv(P.charge);
+      if(lv>P.thrLv){P.thrLv=lv;sfx.tick(lv);ring(P.x+P.face*40,P.y-58,34+lv*14,'rgba(255,211,107,.85)');burst(P.x+P.face*60,P.y-58,8+lv*6,'#ffd36b',140,.4);}
+      if(Math.random()<.5){const d=rnd(60,150);parts.push({x:P.x+P.face*d,y:P.y-58+rnd(-14,14),vx:-P.face*d*2.6,vy:0,life:.38,max:.38,col:P.thrLv?'#ffd36b':'rgba(233,223,200,.8)',r:rnd(1,2.4),g:0});}
+      if(take('dodge'))tryDodge(move);
+      else if(!held.heavy)startThrust();
+      break;}
+    case 'thrust':{const T=P.thr;
+      P.vx=P.t<.07?P.face*(150+T.lv*40):P.vx*.8;
+      if(P.t>=.07&&!P.thrFx){P.thrFx=true;const tx=P.x+P.face*T.reach;shake=Math.max(shake,2+T.lv*2);
+        ring(tx,P.y-58,26+T.lv*14,T.lv?'rgba(255,211,107,.9)':'rgba(233,223,200,.8)');if(T.lv)inkBurst(tx,P.y-58,2+T.lv*2,170,7);
+        if(T.lv===2){speedLines=.2;kickZoom(1.05,.18);if(T.spent>=2)flashFx=.06;}}
+      if(P.t>.05&&take('attack'))P.queued=true;
+      if(P.t>.2&&take('dodge'))tryDodge(move);
+      else if(P.t>=.22&&P.queued)startSweep();
+      else if(P.t>=.46)setP('idle');
+      break;}
+    case 'sweep':
+      P.vx=P.t<.1?P.face*120:P.vx*.85;
+      if(P.t>=.22&&!P.midDone){P.midDone=true;newHit();sfx.swing(2);}
+      if(P.t>.36&&take('dodge'))tryDodge(move);else if(P.t>=.52)setP('idle');
+      break;
     case 'spirit':updateSpiritCast(dt,move);break;
     case 'counter':P.vx=P.t<.1?P.face*620:P.vx*.8;if(P.t>=.46)setP('idle');break;
     case 'dodge':{const d=.36;P.vx=P.dodgeDir*560*(1-P.t/d);if(P.t>=d)setP('idle');break;}
@@ -940,11 +1039,11 @@ function updatePlayer(dt){
       if(P.t>=.85)setP('idle');
       break;
   }
-  if(!P.ground||P.vy<0){const g=(P.state==='air'&&P.t<.22)?.45:1;P.vy+=1750*g*dt;P.y+=P.vy*dt;}
+  if((!P.ground||P.vy<0)&&P.state!=='poleUp'&&P.state!=='perch'){const g=(P.state==='air'&&P.t<.22)?.45:1;P.vy+=1750*g*dt;P.y+=P.vy*dt;}
   if(P.y>=GROUND){if(!P.ground&&P.vy>300){dust(P.x,5);P.squash=.14;sfx.land();}P.y=GROUND;P.vy=0;P.ground=true;}
   P.x+=P.vx*dt;
   const L=arena?arena.l+20:30,R=arena?arena.r-20:WORLD-30;P.x=clamp(P.x,L,R);
-  if(['dodge','heavy','counter','plunge'].includes(P.state))P.trail.push({x:P.x,y:P.y,face:P.face,state:P.state,life:.25});
+  if(['dodge','heavy','counter','plunge'].includes(P.state)||(P.state==='vault'&&P.t>.1)||(P.state==='thrust'&&P.t<.2))P.trail.push({x:P.x,y:P.y,face:P.face,state:P.state,life:.25});
   P.trail.forEach(t=>t.life-=dt);P.trail=P.trail.filter(t=>t.life>0);
   for(const c of clones){c.x+=((P.x+c.off)-c.x)*Math.min(1,dt*10);c.x=clamp(c.x,L,R);c.y=P.y;
     if(c.atkId!==P.atkId){c.atkId=P.atkId;c.hitSet=new Set();}}
@@ -952,7 +1051,11 @@ function updatePlayer(dt){
   for(const c of clones){const chb=playerHit(c.x,P.face);if(chb)applyHits(chb,c.hitSet,ST.cloneMult,c.x,false);}
 }
 function applyHits(hb,set,mult,ox,main){
-  for(const e of enemies){if(e.dead||set.has(e))continue;if(overlap(hb,enemyBox(e))){set.add(e);damageEnemy(e,hb,mult,ox,main);}}
+  if(hb.single){ // non-piercing (uncharged 戳棍): only the nearest enemy in the box, once per swing
+    if(set.size)return;let best=null,bd=1e9;
+    for(const e of enemies){if(e.dead||e.state==='dying')continue;const d=Math.abs(e.x-ox);if(d<bd&&overlap(hb,enemyBox(e))){bd=d;best=e;}}
+    if(best){set.add(best);damageEnemy(best,hb,mult,ox,main);}}
+  else for(const e of enemies){if(e.dead||set.has(e))continue;if(overlap(hb,enemyBox(e))){set.add(e);damageEnemy(e,hb,mult,ox,main);}}
   for(const p of proj){if((p.kind==='arrow'||p.kind==='feather')&&p.life>0&&overlap(hb,{x:p.x-16,y:p.y-6,w:32,h:12})){p.life=0;sparks(p.x,p.y,8);addText(p.x,p.y-20,'擊落','#efe6d2',16);sfx.clang();}}
 }
 function castSpell(){
@@ -1393,7 +1496,7 @@ function updateShade(e,dt){
   const face=()=>{e.face=dx>0?1:-1;};
   e.dodgeCd-=dt*aggr();e.sigilCd-=dt;
   // 識破 reaction: a fresh player swing close in front of an idle / recovering shade may be read and side-stepped
-  const pa=P.state==='attack'||P.state==='heavy'||(P.state==='air'&&P.y>GROUND-150);
+  const pa=P.state==='attack'||P.state==='heavy'||P.state==='thrust'||P.state==='sweep'||(P.state==='air'&&P.y>GROUND-150);
   const fresh=pa&&(P.state!==e.pS||P.t<e.pT);e.pS=P.state;e.pT=P.t;
   if(fresh&&(e.state==='idle'||e.state==='recover')&&e.dodgeCd<=0&&ad<200&&Math.sign(e.x-P.x)===P.face){
     if(Math.random()<(e.phase===2?.65:.45)*[.5,1,1.15][run.diff]){face();e.state='dodge';e.t=0;e.vx=0;e.evaded=false;e.struck=false;e.dodgeCd=2.5;sfx.shadeDodge();ripple(e.x,40,.9);}
@@ -1501,6 +1604,7 @@ function hurtPlayer(dmg,fromX){
   P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;sfx.hurt();rumble(.7,160);shake=Math.max(shake,7);hitstop=.07;
   if(SET.dmg)addText(P.x,P.y-110,'-'+dmg,'#e0614f',22);burst(P.x,P.y-50,14,'#b8322a',180,.5,300);
   if(P.hp<=0){P.hp=0;setP('dead');P.vx=(P.x<fromX?-1:1)*200;mode='dead';deadT=0;run.stats.deaths++;step=0;sfx.die();endClones();inkSplat(P.x,6,'60,10,8');return true;}
+  if(P.state==='perch'||P.state==='poleUp'){knockOff(fromX);return true;}
   if(P.state!=='heavy'||P.t>.2){setP('hurt');P.vx=(P.x<fromX?-1:1)*260;}
   return true;
 }
@@ -1523,7 +1627,7 @@ function updateProj(dt){
         if(p.t>p.warn+.7)p.life=0;break;}
       case 'rain':{p.t+=dt;
         if(p.t>=p.warn&&!p.boomed){p.boomed=true;sfx.shard(p.fire);burst(p.x,GROUND,8,p.fire?'#ff9a4a':'#bfe6ff',120,.4);}
-        if(p.t>=p.warn&&p.t<p.warn+.15&&!p.hit&&overlap(pb,{x:p.x-22,y:GROUND-110,w:44,h:110})){if(hurtPlayer(p.dmg,p.x)||(P.state==='dodge'&&P.t<.28))p.hit=true;}
+        if(p.t>=p.warn-(perched()?.08:0)&&p.t<p.warn+.15&&!p.hit&&overlap(pb,perched()?{x:p.x-22,y:GROUND-240,w:44,h:240}:{x:p.x-22,y:GROUND-110,w:44,h:110})){if(hurtPlayer(p.dmg,p.x)||(P.state==='dodge'&&P.t<.28))p.hit=true;}
         if(p.t>p.warn+.4)p.life=0;break;}
       case 'blade':{p.t+=dt;p.rot+=dt*24;
         if(!p.ret){p.x+=p.vx*dt;p.vx*=Math.pow(.4,dt);if(p.t>1||p.x<arena.l+20||p.x>arena.r-20)p.ret=true;}
@@ -1614,6 +1718,8 @@ function update(rdt){
       if(e.type==='shade'&&ad<700)hint('shade','心猿：牠會識破亂按的輕棍；等牠出完招再還手');
       if(e.type==='brute'&&ad<520)hint('brute','石僧：輕棍打不退，用重棍破勢，躲過砸地再進攻');}
     if(P.focus>=1)hint('focus','棍勢滿一格：按住 K 蓄力，放開打出重棍');
+    if(ST.pole)hint('pole',touchUI?'立棍：按住 重 往上滑，登上棍頂避開地波；放開 重 自棍頂砸下':'立棍：按住 K 蓄力時按 W，登上棍頂避開地波與橫掃；放開 K 自棍頂砸下');
+    if(ST.thrust)hint('thrust',touchUI?'戳棍：按住 重 往下滑擺出戳式，蓄力越久戳得越遠；戳後按 棍 接旋棍':'戳棍：按住 S 再按住 K 擺出戳式，蓄力越久戳得越遠；戳後按 J 接旋棍');
     if(run.elapsed>7)hint('air','空中按 J 迴旋一棍，按 K 往下落棍');
     if(run.elapsed>20)hint('clone','O 分身術：召出兩道金身，隨你一同出棍');
   }
@@ -2005,6 +2111,15 @@ function staffAngle(){
   if(s==='plungeLand')return 1.45;
   if(s==='counter')return .02;
   if(s==='spirit'){const k=P.spiritKind;return k===1?.08:k===2?-1.3+2.2*ease((t-.06)/.16):t<.3?-2.7:1.45;}
+  if(s==='thrustCharge'){const lv=P.thrLv|0;return .06+Math.sin(t*(30+12*lv))*.012*lv;}
+  if(s==='thrust')return .02;
+  if(s==='sweep')return .14+Math.sin(sweepPh(t))*.1;
+  if(s==='poleUp')return t<.07?-2.5+(Math.PI/2+2.5)*ease(t/.07):Math.PI/2;
+  if(s==='perch')return Math.PI/2+Math.sin(P.anim*3)*.012;
+  if(s==='vault')return t<.1?-2.4-.25*(t/.1):-2.65+3.95*ease((t-.1)/.1);
+  if(s==='vaultLand')return 1.45;
+  if(s==='tumble')return -2.2+Math.sin(t*20)*.2;
+  if(s==='down')return 1.15;
   if(s==='dodge')return -.2;
   if(s==='heal')return -1.6;
   if(s==='hurt')return -1.9;
@@ -2020,8 +2135,12 @@ function mkAng(state,anim){
   if(state==='plunge')return 1.3;if(state==='plungeLand')return 1.45;if(state==='heal')return -1.6;
   if(state==='hurt')return -1.9;if(state==='charge')return -2.5;if(state==='heavy'||state==='attack')return .3;
   if(state==='air')return 1;if(state==='dead')return .1;
+  if(state==='thrustCharge')return .06;if(state==='thrust')return .02;if(state==='sweep')return .14;
+  if(state==='perch'||state==='poleUp')return Math.PI/2;if(state==='vault')return 1.3;if(state==='vaultLand')return 1.45;
+  if(state==='tumble')return -2.2;if(state==='down')return 1.15;
   return -1.25+Math.sin(anim*2)*.04;
 }
+const sweepPh=t=>clamp((t-.04)/.4,0,1)*Math.PI*3;   // 旋棍: one and a half horizontal turns
 function mkPose(state,anim){
   // feet are given in ground space (before lean); two = both hands on the staff; tr = cape trail
   const o={lean:0,cr:0,bf:[-10,0],ff:[11,0],two:false,bob:Math.sin(anim*2)*.8,sw:0,tr:0,tilt:0};
@@ -2041,6 +2160,18 @@ function mkPose(state,anim){
     case 'hurt':o.lean=-.25;o.cr=5;o.ff=[8,0];o.bf=[-17,0];o.tilt=-.25;o.bob=0;break;
     case 'heal':o.cr=8;o.ff=[15,0];o.bf=[-12,0];o.tilt=-.12;break;
     case 'dead':o.lean=1.35;o.ff=[12,-3];o.bf=[-4,-6];o.bob=0;break;
+    // 棍式 poses. 立棍: hugging the planted staff high up, feet gripping it; 戳棍: coiled low stance, then a long lunge
+    case 'perch':{const c=P?Math.min(1,P.charge):0;o.lean=.06;o.cr=6+c*5;o.ff=[13,-15];o.bf=[6,-3];o.two=true;o.tr=.5+Math.sin(anim*2)*.2;o.bob=Math.sin(anim*3)*1.1;o.tilt=.08;break;}
+    case 'poleUp':{const k=P?clamp(P.t/.2,0,1):1,a=mkPose('charge',anim),b=mkPose('perch',anim);
+      for(const key of['lean','cr','bob','tr','tilt'])o[key]=a[key]+(b[key]-a[key])*k;
+      o.ff=[a.ff[0]+(b.ff[0]-a.ff[0])*k,a.ff[1]+(b.ff[1]-a.ff[1])*k];o.bf=[a.bf[0]+(b.bf[0]-a.bf[0])*k,a.bf[1]+(b.bf[1]-a.bf[1])*k];o.two=true;break;}
+    case 'vault':if(P&&P.t<.1){o.lean=-.05;o.cr=-3;o.ff=[13,-20];o.bf=[-4,-14];}else{o.lean=.28;o.cr=-1;o.ff=[12,-10];o.bf=[-8,-8];}o.two=true;o.tr=1.1;o.bob=0;break;
+    case 'vaultLand':o.lean=.18;o.cr=16;o.ff=[25,0];o.bf=[-23,0];o.two=true;o.tr=.5;o.bob=0;break;
+    case 'tumble':o.lean=-.55;o.cr=4;o.ff=[16,-20];o.bf=[4,-12];o.tilt=-.3;o.tr=1.2;o.bob=0;break;
+    case 'down':o.lean=-.3;o.cr=20;o.ff=[17,0];o.bf=[-12,-1];o.tilt=-.22;o.bob=0;break;
+    case 'thrustCharge':{const lv=P?P.thrLv|0:0;o.lean=-.1-lv*.03;o.cr=14+lv*2;o.ff=[24,0];o.bf=[-27,0];o.two=true;o.tr=.3;o.bob=Math.sin(anim*(30+lv*12))*.25*(lv+1);break;}
+    case 'thrust':{const k=P?ease(P.t/.07):1;o.lean=-.08+.42*k;o.cr=13-3*k;o.ff=[24+12*k,0];o.bf=[-27-6*k,0];o.two=true;o.tr=.4+.8*k;o.bob=0;break;}
+    case 'sweep':o.lean=.05;o.cr=17;o.ff=[23,0];o.bf=[-22,0];o.two=true;o.tr=1.2;o.bob=0;break;
   }
   return o;
 }
@@ -2197,9 +2328,10 @@ function drawMonkey(x,y,face,state,anim,alpha,ghost,sa){
     ctx.strokeStyle='#57473a';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(-6,3.5);ctx.lineTo(6,3.5);ctx.stroke();ctx.restore();}
   ctx.restore();
 }
-function drawStaff(x,y,face,ang,glow,ext){
+function drawStaff(x,y,face,ang,glow,ext,ends){
   ctx.save();ctx.translate(x+face*8,y-58);ctx.scale(face,1);ctx.rotate(ang);
-  const L=128,a=-L*.32+(ext||0),b=L*.68+(ext||0);ctx.lineCap='round';
+  // ends: explicit [near, far] offsets along the staff from the grip pivot (the staff grows for 立棍 and 戳棍)
+  const L=128;let a=ends?ends[0]:-L*.32+(ext||0),b=ends?ends[1]:L*.68+(ext||0);if(a>b){const s0=a;a=b;b=s0;}ctx.lineCap='round';
   if(glow>0){if(SET.fx){ctx.shadowColor='#ffd36b';ctx.shadowBlur=18*glow;}
     else{ctx.strokeStyle=`rgba(255,211,107,${.25*glow})`;ctx.lineWidth=13;ctx.beginPath();ctx.moveTo(a,0);ctx.lineTo(b,0);ctx.stroke();}}
   ctx.strokeStyle='#2a1a0e';ctx.lineWidth=5.5;ctx.beginPath();ctx.moveTo(a,0);ctx.lineTo(b,0);ctx.stroke();
@@ -2242,6 +2374,8 @@ function drawSlash(x,y,face,mul){
   if(s==='attack'){const a=ATK[P.combo];if(t>=a.hs*.6&&t<=a.he+.07)arc={from:a.spin?ang-2.6:a.a0,to:ang,r:a.spin?96:86,th:a.spin?30:24,al:t>a.he?1-(t-a.he)/.07:1};}
   if(s==='heavy'&&t>=.1&&t<=.42)arc={from:-2.6,to:ang,r:104,th:38,al:t>.34?1-(t-.34)/.08:1,gold:true};
   if(s==='air'&&t>=.03&&t<=.26)arc={from:-1.9,to:ang,r:88,th:24,al:1};
+  if(s==='vault'&&t>=.08&&t<=.24)arc={from:-2.65,to:ang,r:100,th:34,al:1,gold:P.spent>0};
+  if(s==='vaultLand'&&t<.14)arc={from:-1.1,to:1.45,r:100,th:34,al:1-t/.14,gold:P.spent>0};
   if(arc){ctx.globalAlpha=Math.max(0,arc.al)*mul;inkArc(x+face*8,y-58,face,arc.r,arc.th,arc.from,arc.to,arc.gold?'rgba(255,214,120,.8)':'rgba(240,228,200,.6)',arc.gold?'rgba(255,246,210,.9)':null);ctx.globalAlpha=1;}
   if(s==='counter'&&t>.04&&t<.3){const k=1-(t-.04)/.26,yy=y-58,L=190;ctx.globalAlpha=k*mul;
     ctx.fillStyle='rgba(255,214,120,.85)';ctx.beginPath();ctx.moveTo(x-face*4,yy-5);
@@ -2250,22 +2384,83 @@ function drawSlash(x,y,face,mul){
     ctx.globalAlpha=k*mul*.4;ctx.beginPath();ctx.moveTo(x+face*20,yy+9);ctx.quadraticCurveTo(x+face*L*.5,yy+11,x+face*L*.78,yy+7);ctx.quadraticCurveTo(x+face*L*.45,yy+13,x+face*20,yy+11);ctx.fill();
     ctx.globalAlpha=k*mul;ctx.strokeStyle='rgba(255,250,230,.9)';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(x+face*10,yy-2);ctx.quadraticCurveTo(x+face*L*.5,yy-3.5,x+face*(L-6),yy);ctx.stroke();
     ctx.globalAlpha=1;}
+  if(s==='thrust'&&P.thr&&t>=.05&&t<.3)thrustStroke(x,y,face,mul,P.thr,t);
+  if(s==='sweep')sweepRing(x,y,face,mul,false);
 }
+// 戳棍: a long brush stroke along the thrust, swelling to a point, with a dark ink under-wash; charged levels turn gold,
+// screw "drill" crescents open at the tip and level 2 trails speed strokes
+function spearStroke(L,th,dy,lo){if(L<4)return;const n=16,wd=u=>th*(.12+.88*Math.pow(u,.6))*(u>.86?(1-u)/.14:1);ctx.beginPath();
+  for(let i=0;i<=n;i++){const u=i/n;ctx.lineTo(L*u,dy-wd(u)*(1+.1*Math.sin(i*2.3)));}
+  for(let i=n;i>=0;i--){const u=i/n;ctx.lineTo(L*u,dy+wd(u)*(lo||.7));}ctx.closePath();ctx.fill();}
+function thrustStroke(x,y,face,mul,T,t){
+  const lv=T.lv,k=clamp((t-.05)/.035,0,1),fade=t>.16?Math.max(0,1-(t-.16)/.14):1,L=(T.reach-8)*k,th=5+lv*2.5;
+  ctx.save();ctx.translate(x+face*8,y-58);ctx.scale(face,1);ctx.rotate(.02);
+  ctx.globalAlpha=fade*mul*.45;ctx.fillStyle='rgba(16,10,6,.9)';spearStroke(L*1.02,th*1.9,1,.9);
+  ctx.globalAlpha=fade*mul;ctx.fillStyle=lv?'rgba(255,214,120,.9)':'rgba(240,228,200,.78)';spearStroke(L,th,0);
+  ctx.strokeStyle='rgba(30,20,12,.25)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(L*.3,th*.25);ctx.lineTo(L*.8,th*.15);ctx.stroke();
+  ctx.strokeStyle=lv?'rgba(255,250,228,.95)':'rgba(255,250,235,.85)';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(L*.22,-th*.2);ctx.lineTo(L-5,-.5);ctx.stroke();
+  if(k>=1){for(let i=0;i<1+lv;i++){const rr=8+lv*4+i*8+(t-.085)*110;ctx.globalAlpha=fade*mul*(1-i*.28);ctx.strokeStyle=lv?'rgba(255,214,120,.9)':'rgba(240,228,200,.8)';
+    ctx.lineWidth=2.6-i*.6;ctx.beginPath();ctx.ellipse(L-8+i*7,0,rr*.42,rr,0,-1.15,1.15);ctx.stroke();}}
+  if(lv===2){ctx.globalAlpha=fade*mul*.6;ctx.strokeStyle='rgba(255,230,170,.85)';ctx.lineWidth=1.2;
+    for(const yy of[-17,-10,11,18]){ctx.beginPath();ctx.moveTo(L*.12+Math.abs(yy)*2,yy);ctx.lineTo(L*.86-Math.abs(yy)*3,yy*.55);ctx.stroke();}}
+  ctx.restore();ctx.globalAlpha=1;
+}
+// 旋棍: the staff circles the body flat; the ink ring is split so its near half draws over the monkey
+function inkEllipse(cx,cy,face,rx,ry,from,to,th,front,col){
+  if(to-from<.05)return;const n=40;ctx.fillStyle=col;
+  const pt=(a,w,sd)=>[cx+face*(rx+sd*w*.5)*Math.cos(a),cy+(ry+sd*w*.3)*Math.sin(a)-sd*w*.22];
+  for(let i=0;i<n;i++){const u0=i/n,u1=(i+1)/n,a0=from+(to-from)*u0,a1=from+(to-from)*u1;if((Math.sin((a0+a1)/2)>0)!==front)continue;
+    const w0=th*Math.pow(u0,1.3),w1=th*Math.pow(u1,1.3),p0=pt(a0,w0,1),p1=pt(a1,w1,1),q1=pt(a1,w1,-1),q0=pt(a0,w0,-1);
+    ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);ctx.lineTo(q1[0],q1[1]);ctx.lineTo(q0[0],q0[1]);ctx.closePath();ctx.fill();}
+}
+function sweepRing(x,y,face,mul,front){
+  const t=P.t;if(t<.04||t>.52)return;const ph=sweepPh(t),fade=t>.44?Math.max(0,1-(t-.44)/.08):1;
+  ctx.globalAlpha=fade*mul*.4;inkEllipse(x,y-46,face,124,27,Math.max(0,ph-2.7),ph,34,front,'rgba(16,10,6,.9)');
+  ctx.globalAlpha=fade*mul;inkEllipse(x,y-48,face,118,24,Math.max(0,ph-2.5),ph,22,front,'rgba(240,228,200,.72)');
+  ctx.globalAlpha=fade*mul*.8;inkEllipse(x,y-50,face,116,22,Math.max(0,ph-1.6),ph,5,front,'rgba(255,250,235,.85)');
+  ctx.globalAlpha=1;
+}
+// staff geometry for the current pose: ext slides the staff in the grip; ends overrides both tips (planted / extended staff)
+function staffGeom(y){
+  const s=P.state,t=P.t;
+  if(s==='counter')return{ext:ease(t/.1)*40};
+  if(s==='perch'||(s==='poleUp'&&t>=.07))return{ends:[-41,GROUND+3-(y-58)]};
+  if(s==='poleUp')return{ends:[-41,61]};
+  if(s==='thrustCharge')return{ext:-20};
+  if(s==='thrust'&&P.thr){const k=ease(t/.07),e=-20+50*k,out=t<.07?k:t<.2?1:Math.max(0,1-(t-.2)/.16),b=87+e;return{ends:[-41+e,b+Math.max(0,P.thr.reach-8-b)*out]};}
+  if(s==='sweep'){const c=Math.abs(Math.cos(sweepPh(t)));return{ends:[-20*c,108*c]};}
+  return{ext:0};
+}
+function poleBase(x){ // cracks and a dust ring where the 立棍 staff bites into the ground
+  const k=P.state==='perch'?1:clamp((P.t-.07)/.1,0,1);if(k<=0)return;ctx.save();ctx.globalAlpha=k;
+  ctx.fillStyle='rgba(20,14,10,.45)';ctx.beginPath();ctx.ellipse(x,GROUND+2,16,4,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='rgba(20,14,10,.6)';ctx.lineWidth=1.4;ctx.beginPath();
+  for(const [dx,dy] of[[-22,3],[-13,6],[12,5],[24,2],[-6,7]]){ctx.moveTo(x,GROUND+1);ctx.lineTo(x+dx*.55,GROUND+1+dy*.5);ctx.lineTo(x+dx,GROUND+1+dy);}ctx.stroke();ctx.restore();}
 function drawPlayer(){
   for(const t of P.trail)drawMonkey(t.x,t.y,t.face,t.state,P.anim,t.life*1.2,true);
-  const ang=staffAngle();
-  const glow=P.state==='charge'?Math.min(1,P.charge):(P.state==='heavy'&&P.spent)||P.state==='counter'?1:0;
-  const ext=P.state==='counter'?ease(P.t/.1)*40:0;
+  const ang=staffAngle(),s=P.state,sg=staffGeom(P.y),pole=s==='perch'||(s==='poleUp'&&P.t>=.07);
+  const glow=s==='charge'||s==='perch'||s==='poleUp'?Math.min(1,P.charge):s==='thrustCharge'?(P.thrLv?.45+.25*P.thrLv:0)
+    :(s==='heavy'&&P.spent)||s==='counter'||((s==='vault'||s==='vaultLand')&&P.spent)||(s==='thrust'&&P.thr&&P.thr.lv)?1:0;
+  // 旋棍: when the staff swings behind, the hands follow it; while it passes in front it is drawn over the body
+  const swC=s==='sweep'?Math.cos(sweepPh(P.t)):1,sAng=swC<0?Math.PI-ang:ang,staffFront=s==='sweep'&&Math.sin(sweepPh(P.t))>0;
   for(const c of clones){const a=.5+(P.cloneT<1.5?Math.sin(clock*30)*.2:0);
-    drawSlash(c.x,c.y,P.face,.6);ctx.globalAlpha=a;drawStaff(c.x,c.y,P.face,ang,.6,ext);drawMonkey(c.x,c.y,P.face,P.state==='dead'?'idle':P.state,P.anim+c.off,a,true,P.state==='dead'?undefined:ang);ctx.globalAlpha=1;}
+    if(pole)poleBase(c.x+P.face*8);
+    drawSlash(c.x,c.y,P.face,.6);ctx.globalAlpha=a;if(!staffFront)drawStaff(c.x,c.y,P.face,sAng,.6,sg.ext,sg.ends);drawMonkey(c.x,c.y,P.face,s==='dead'?'idle':s,P.anim+c.off,a,true,s==='dead'?undefined:sAng);
+    if(staffFront)drawStaff(c.x,c.y,P.face,sAng,.6,sg.ext,sg.ends);ctx.globalAlpha=1;if(s==='sweep')sweepRing(c.x,c.y,P.face,.6,true);}
+  if(pole)poleBase(P.x+P.face*8);
   drawSlash(P.x,P.y,P.face,1);
-  const blink=P.inv>0&&!['dodge','counter'].includes(P.state)&&Math.floor(P.inv*20)%2===0;
+  const blink=P.inv>0&&!['dodge','counter'].includes(s)&&Math.floor(P.inv*20)%2===0;
   const al=blink?.45:1;
   const sq=(P.squash||0)/.14,str=!P.ground&&P.vy<-250?1:0;
   ctx.save();ctx.translate(P.x,P.y);ctx.scale(1+sq*.14-str*.05,1-sq*.16+str*.07);ctx.translate(-P.x,-P.y);
-  ctx.globalAlpha=al;drawStaff(P.x,P.y,P.face,ang,glow,ext);drawMonkey(P.x,P.y,P.face,P.state,P.anim,al,false,ang);
-  if(P.state==='hurt'&&P.t<.12)drawMonkey(P.x,P.y,P.face,P.state,P.anim,.8*(1-P.t/.12),'hurt',ang);
+  ctx.globalAlpha=al;if(!staffFront)drawStaff(P.x,P.y,P.face,sAng,glow,sg.ext,sg.ends);drawMonkey(P.x,P.y,P.face,s,P.anim,al,false,sAng);
+  if(staffFront)drawStaff(P.x,P.y,P.face,sAng,glow,sg.ext,sg.ends);
+  if(s==='hurt'&&P.t<.12)drawMonkey(P.x,P.y,P.face,s,P.anim,.8*(1-P.t/.12),'hurt',ang);
   ctx.globalAlpha=1;ctx.restore();
+  if(s==='sweep')sweepRing(P.x,P.y,P.face,1,true);
+  if(s==='thrustCharge'){const lv=P.thrLv|0; // stance level pips over the head
+    for(let i=0;i<2;i++){const px=P.x-7+i*14,py=P.y-118,on=i<lv;ctx.fillStyle=on?'#ffd36b':'rgba(10,9,8,.5)';ctx.strokeStyle=on?'rgba(255,246,210,.9)':'rgba(217,164,65,.6)';ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.moveTo(px,py-5.5);ctx.lineTo(px+4,py);ctx.lineTo(px,py+5.5);ctx.lineTo(px-4,py);ctx.closePath();ctx.fill();ctx.stroke();}}
   if(P.state==='heal'){ctx.save();ctx.translate(P.x+P.face*10,P.y-82);ctx.fillStyle='#c28a3a';ctx.beginPath();ctx.arc(0,6,6,0,Math.PI*2);ctx.arc(0,-3,4,0,Math.PI*2);ctx.fill();ctx.restore();}
   if(P.counterT>0&&P.state!=='counter'){ctx.strokeStyle=`rgba(255,211,107,${P.counterT})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(P.x,P.y-50,46+(.75-P.counterT)*30,0,Math.PI*2);ctx.stroke();}
 }
@@ -3577,7 +3772,7 @@ function drawTitle(){
     ctx.fillStyle='#b8322a';ctx.fillRect(W/2+150,92,34,34);ctx.fillStyle='#e9dfc8';ctx.font='900 18px '+FONT;ctx.fillText('猿',W/2+167,115);
     ctx.fillStyle='#efe6d2';ctx.font='900 84px '+FONT;ctx.fillText('棍破山河',W/2+40,174);
     ctx.fillStyle='#d9a441';ctx.font='500 18px '+FONT;ctx.fillText('一隻石猿，一根鐵棍，踏破三回妖境。',W/2+40,212);
-    const lines=touchUI?['◀ ▶ 移動　躍 跳躍　閃 閃避　棍 輕棍　按住 重 蓄力','空中 棍 迴旋、重 落棍　化 分身　定 定身　魄 精魄　葫 回血','‖ 暫停　靠近土地祠時輕觸提示即可修習']:['A / D 移動　空白 / W 跳躍　L / Shift 閃避','J 輕棍四段　K 按住蓄力重棍　空中 J 迴旋、K 落棍','I 定身術　O 分身術　U 精魄　R 葫蘆　F 土地祠修習　Esc 暫停'];
+    const lines=touchUI?['◀ ▶ 移動　躍 跳躍　閃 閃避　棍 輕棍　按住 重 蓄力','空中 棍 迴旋、重 落棍　化 分身　定 定身　魄 精魄　葫 回血','按住 重 上滑 立棍、下滑 戳棍（土地祠修習）　‖ 暫停']:['A / D 移動　空白 / W 跳躍　L / Shift 閃避　蓄力時 W 立棍','J 輕棍四段　K 按住蓄力重棍　S + K 戳棍　空中 J 迴旋、K 落棍','I 定身術　O 分身術　U 精魄　R 葫蘆　F 土地祠修習　Esc 暫停'];
     const items=mainItems(),cpt=items.length>4,gap=cpt?34:42,bh=gap-4,y0=cpt?320:352,by=cpt?22:26;titleSel=clamp(titleSel,0,items.length-1);
     ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;lines.forEach((l,i)=>ctx.fillText(l,W/2+40,(cpt?248:256)+i*(cpt?22:24)));
     items.forEach((it,i)=>{const yy=y0+i*gap,sel=i===titleSel;
@@ -3644,28 +3839,28 @@ function drawTitle(){
 }
 function drawShop(){
   ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);
-  const px=W/2-310,py=30,pw=620,ph=480;
+  const n=UPG.length,px=W/2-310,py=n>9?20:30,pw=620,ph=n>9?500:480;
   ctx.fillStyle='rgba(20,17,14,.96)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.5)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
   ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 24px '+FONT;ctx.fillText('土地祠 · 修習',px+24,py+40);
   ctx.textAlign='right';essIcon(px+pw-96,py+33,7);ctx.fillStyle='#ffe6a0';ctx.font='900 20px '+FONT;ctx.fillText(run.ess,px+pw-24,py+40);
   ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 12px '+FONT;ctx.fillText('靈蘊',px+pw-108,py+39);
   if(shopTalk){ctx.textAlign='left';ctx.fillStyle='rgba(201,191,168,.85)';ctx.font='500 13px '+FONT;ctx.fillText(shopTalk,px+26,py+64);}
-  const y0=py+76,rh=34;
+  const y0=py+76,rh=n>9?31:34,ty=Math.round(rh*.6);
   UPG.forEach((it,i)=>{const y=y0+i*rh,lv=run.up[it.id]||0,maxed=lv>=it.max,c=upgCost(it,lv),sel=i===shopSel;
     if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,rh-4);}
-    ctx.textAlign='left';ctx.fillStyle=maxed?'#9a8a6a':'#ffd36b';ctx.font='900 16px '+FONT;ctx.fillText(it.name,px+26,y+21);
-    for(let k=0;k<it.max;k++){ctx.strokeStyle='rgba(217,164,65,.7)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(px+82+k*13,y+15,4.5,0,Math.PI*2);ctx.stroke();if(k<lv){ctx.fillStyle='#ffd36b';ctx.fill();}}
-    ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText(it.desc,px+130,y+20);
+    ctx.textAlign='left';ctx.fillStyle=maxed?'#9a8a6a':'#ffd36b';ctx.font='900 16px '+FONT;ctx.fillText(it.name,px+26,y+ty+1);
+    for(let k=0;k<it.max;k++){ctx.strokeStyle='rgba(217,164,65,.7)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(px+82+k*13,y+ty-5,4.5,0,Math.PI*2);ctx.stroke();if(k<lv){ctx.fillStyle='#ffd36b';ctx.fill();}}
+    ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText(it.desc,px+130,y+ty);
     ctx.textAlign='right';ctx.font='900 14px '+FONT;
-    if(maxed){ctx.fillStyle='#9a8a6a';ctx.fillText('圓滿',px+pw-26,y+20);}
-    else{ctx.fillStyle=run.ess>=c?'#ffe6a0':'#8a5a4a';ctx.fillText(c,px+pw-26,y+20);essIcon(px+pw-26-ctx.measureText(String(c)).width-10,y+15,5);}
+    if(maxed){ctx.fillStyle='#9a8a6a';ctx.fillText('圓滿',px+pw-26,y+ty);}
+    else{ctx.fillStyle=run.ess>=c?'#ffe6a0':'#8a5a4a';ctx.fillText(c,px+pw-26,y+ty);essIcon(px+pw-26-ctx.measureText(String(c)).width-10,y+ty-5,5);}
     hitRects.push({x:px+10,y:y-2,w:pw-20,h:rh,act:()=>{if(touchUI&&shopSel!==i){shopSel=i;return;}shopSel=i;buy(i);}});});
   const ly=y0+UPG.length*rh,sel=shopSel===UPG.length;
   ctx.fillStyle=sel?'rgba(217,164,65,.14)':'rgba(255,255,255,.03)';ctx.fillRect(px+10,ly+4,pw-20,rh-4);
-  ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText('離開',W/2,ly+25);
+  ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText('離開',W/2,ly+4+Math.round(rh*.62));
   hitRects.push({x:px+10,y:ly+4,w:pw-20,h:rh-4,act:closeShop});
   ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
-  ctx.fillText(touchUI?'輕觸選取，再輕觸一次修習':'W / S 選擇　J / Enter 修習　Esc / F 離開',W/2,py+ph-12);
+  if(!toastMsg)ctx.fillText(touchUI?'輕觸選取，再輕觸一次修習':'W / S 選擇　J / Enter 修習　Esc / F 離開',W/2,py+ph-12); // the purchase toast takes this line
 }
 function drawOverlay(){
   if(mode==='dead'&&deadT>.6){const a=Math.min(1,(deadT-.6)*1.5);drawInkBleed(deadT-.6);
@@ -3701,9 +3896,12 @@ function drawOverlay(){
   else if(paused){ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
     ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,92);
     ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText(CH[worldCh].name+' '+CH[worldCh].place+' · '+DIFF[run.diff].name+' · 用時 '+fmtTime(run.elapsed),W/2,120);
-    const rows=touchUI?[['移動','◀ ▶（可滑動切換）'],['跳躍','躍'],['輕棍（四段）','棍'],['蓄力重棍','按住 重'],['空中迴旋／落棍','空中 棍／重'],['閃避','閃'],['識破後反擊','閃避瞬間躲過攻擊，再按 棍'],['定身術／分身術／精魄','定／化／魄'],['葫蘆','葫'],['土地祠修習','輕觸畫面提示'],['聲音、震動','設定']]:[['移動','A / D'],['跳躍','空白 / W'],['輕棍（四段）','J'],['蓄力重棍','按住 K'],['空中迴旋／落棍','空中 J／K'],['閃避','L / Shift'],
+    const lock='（土地祠修習後可用）',stance=touchUI?[['立棍',ST.pole?'按住 重 往上滑，放開 重 砸下':lock,!ST.pole],['戳棍／旋棍',ST.thrust?'按住 重 往下滑，放開戳出；再按 棍 旋棍':lock,!ST.thrust]]
+      :[['立棍',ST.pole?'按住 K 時按 W，放開 K 砸下':lock,!ST.pole],['戳棍／旋棍',ST.thrust?'按住 S + K，放開戳出；再按 J 旋棍':lock,!ST.thrust]];
+    const rows=touchUI?[['移動','◀ ▶（可滑動切換）'],['跳躍','躍'],['輕棍（四段）','棍'],['蓄力重棍','按住 重'],['空中迴旋／落棍','空中 棍／重'],...stance,['閃避','閃'],['識破後反擊','閃避瞬間躲過攻擊，再按 棍'],['定身術／分身術／精魄','定／化／魄'],['葫蘆','葫'],['土地祠修習','輕觸畫面提示'],['聲音、震動','設定']]:[['移動','A / D'],['跳躍','空白 / W'],['輕棍（四段）','J'],['蓄力重棍','按住 K'],['空中迴旋／落棍','空中 J／K'],...stance,['閃避','L / Shift'],
       ['識破後反擊','閃避瞬間躲過攻擊，再按 J'],['定身術／分身術／精魄','I／O／U'],['葫蘆','R'],['土地祠修習','靠近後按 F'],['聲音開關','M（目前：'+(muted?'關':'開')+'）'],['畫面震動','V（目前：'+(shakeOn?'開':'關')+'）']];
-    ctx.font='500 16px '+FONT;rows.forEach((r,i)=>{ctx.textAlign='right';ctx.fillStyle='#d9a441';ctx.fillText(r[0],W/2-16,156+i*24);ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.fillText(r[1],W/2+16,156+i*24);});
+    const rh=rows.length>12?21:24,ry=rows.length>12?146:156;
+    ctx.font='500 '+(rows.length>12?15:16)+'px '+FONT;rows.forEach((r,i)=>{ctx.textAlign='right';ctx.fillStyle=r[2]?'rgba(217,164,65,.5)':'#d9a441';ctx.fillText(r[0],W/2-16,ry+i*rh);ctx.textAlign='left';ctx.fillStyle=r[2]?'rgba(201,191,168,.5)':'#c9bfa8';ctx.fillText(r[1],W/2+16,ry+i*rh);});
     ctx.textAlign='center';ctx.fillStyle='#efe6d2';ctx.font='900 17px '+FONT;ctx.fillText('按 Esc、Enter 或輕觸畫面繼續',W/2,448);
     panelText('設定',484,'#e9dfc8',15,openPauseSettings);
     panelText('回到標題（進度停在上次存檔）',520,'#c9bfa8',15,()=>{gauntletNext=0;shopSoon=0;paused=false;mode='title';titleSub='main';saveCache=loadSave();});}
@@ -4088,7 +4286,7 @@ function render(){
   if(fadeIn>0)drawInkFade(fadeIn);
   if(shopOpen)drawShop();
   drawOverlay();
-  if(toastMsg)panelText(toastMsg.text,shopOpen?468:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:130,'#d9a441',14);
+  if(toastMsg)panelText(toastMsg.text,shopOpen?506:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:130,'#d9a441',14);
 }
 function drawAmbient(p2){
   if(worldCh===4&&mode!=='title'){ctx.fillStyle='rgba(16,14,20,.4)';ctx.beginPath();for(const a of ambient){const r=a.s*.9+.7;ctx.moveTo(a.x+r,a.y);ctx.arc(a.x,a.y,r,0,Math.PI*2);}ctx.fill();
