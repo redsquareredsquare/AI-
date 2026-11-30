@@ -916,7 +916,7 @@ function updatePlayer(dt){
       if(Math.random()<.5)parts.push({x:P.x+rnd(-30,30),y:P.y-rnd(0,110),vx:0,vy:-rnd(40,120),life:.5,max:.5,col:P.charge>1?'#ffd36b':'#d9a441',r:rnd(1,3),g:0});
       if(take('dodge'))tryDodge(move);
       else if(!held.heavy){const spent=Math.floor(P.focus);P.focus-=spent;P.spent=spent;P.heavyDmg=Math.round(16+P.charge*16+spent*26);
-        spend(14);P.boomed=false;setP('heavy');sfx.swing(5);}
+        spend(14);P.boomed=false;setP('heavy');newHit();sfx.swing(5);}
       break;
     case 'heavy':
       P.vx=P.t<.2?P.face*90:0;
