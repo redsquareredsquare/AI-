@@ -1,5 +1,5 @@
 // Headless balance/soak test.
-// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [story=1]
+// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [story=1] [miss=0.15] [shop=0,8,2,…] [states=1] [generic=…]
 // Requires playwright. Plays full runs with a scripted player and prints win rate, deaths and what hurt the bot.
 // rush=… plays the listed Boss 挑戰 fights (picked through the title menu, like a player would) instead of the story;
 // add story=1 to run both. Boss numbers that the rush menu does not offer are reported and skipped.
@@ -15,6 +15,9 @@
 //     heals when nothing can reach it, and uses 定身術 / 分身術 / 精魄 when they pay off.
 // Unknown enemy types (e.g. a future boss) fall back to generic rules from their state names and from the
 // timings of the hits they land on the bot.
+// miss=p: each enemy attack (per wind-up / swing / combo step) and each projectile is overlooked with probability p,
+// like a human misreading a tell. The jitter multiplier alone only delays reactions (dodge timing stays inside the
+// 識破 window), so the bot hardly dies below jitter ~6; miss= adds the attrition that real players suffer.
 const {chromium}=require('playwright');
 const path=require('path');
 const argv=process.argv.slice(2);
@@ -23,11 +26,14 @@ const N=parseInt(pos[0]||'10',10),DIFFS=(pos[1]||'0,1,2').split(',').map(Number)
 const RUSH=kv.rush?kv.rush.split(',').map(s=>s.trim()).filter(Boolean):null;
 const STORY=RUSH?kv.story==='1':kv.story!=='0';
 const GENERIC=kv.generic?kv.generic.split(','):[]; // e.g. generic=boss,wave: play that enemy / projectile kind with the unknown-type fallback (tests it)
+const MISS=Math.max(0,Math.min(1,parseFloat(kv.miss||'0')||0));
+// shrine shopping order (UPG indices): 氣血 first like most players, then 裂地, 棍力, 識破, 筋骨, 葫蘆, 定身, 聚勢, 分身; shop=8,0,2,… overrides
+const PRI=kv.shop?kv.shop.split(',').map(Number):[0,8,2,7,1,4,5,3,6];
 const URL='file://'+path.resolve(__dirname,'..','index.html');
 
 // ---------------------------------------------------------------- in-page player brain
 function installBot(opts){
- const g=__game,GR=g.GROUND,WORLD=3700,GEN=new Set((opts&&opts.generic)||[]);
+ const g=__game,GR=g.GROUND,WORLD=3700,GEN=new Set((opts&&opts.generic)||[]),MISS=(opts&&opts.miss)||0;
  const ATK_HS=[.09,.10,.13,.14],ATK_HE=[.19,.21,.25,.40],ATK_DUR=[.34,.36,.42,.66],ATK_ST=[8,8,10,14];
  const HALF={boss:38,crane:42,shield:26,archer:22,brute:34,bat:24,imp:20,golem:55,wolf:38};
  const REACH={boss:270,crane:360,golem:300,brute:240,shield:220,wolf:240,imp:140,bat:220,archer:0};
@@ -38,7 +44,8 @@ function installBot(opts){
  const RX_ATK=/attack|slash|combo|thrust|lunge|slam|plunge|dash|swing|strike|counter|spin|cleave|stab|bite|leap|dive|smash|heavy|echo|burst/i;
  const sgn=v=>v>0?1:v<0?-1:0,clamp=(v,a,b)=>v<a?a:v>b?b:v;
  const ov=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
- const ag=()=>1/([1.25,1,.88][g.run?g.run.diff:1]||1);
+ const ag=()=>1/([1.4,1,.88][g.run?g.run.diff:1]||1); // mirrors DIFF[].cd in index.html
+ const BOSS_PACE={boss:.85,crane:1.1,golem:1.35}; // mirrors the per-boss idle cooldown factors in update{Boss,Crane,Golem}
  const isBossy=e=>!!BOSSY[e.type]||(!!g.boss&&e===g.boss);
  const halfW=e=>e.type==='golem'&&e.rolling?62:(HALF[e.type]||30);
  const reachOf=e=>REACH[e.type]!==undefined?REACH[e.type]:230;
@@ -144,8 +151,9 @@ function installBot(opts){
   const P=g.P,react=.08*b.SKILL;
   for(const p of g.proj){
    if(!p||typeof p.x!=='number'||!(p.life>0))continue;
-   if(!b.seen.has(p))b.seen.set(p,b.clock);
+   if(!b.seen.has(p)){b.seen.set(p,b.clock);if(MISS&&Math.random()<MISS)b.pmiss.add(p);}
    if(p.kind!=='burst'&&b.clock-b.seen.get(p)<react)continue;
+   if(b.pmiss.has(p))continue; // overlooked (miss=)
    switch(GEN.has(p.kind)?'?':p.kind){
     case 'quake':break; // the player's own 裂地
     case 'wave':T(list,'wave',p.x-18,GR-42,36,42,0,p.life,{vx:p.vx||0});break;
@@ -171,6 +179,7 @@ function installBot(opts){
   for(const e of g.enemies){
    if(!alive(e)||e.frozen>0||Math.abs(e.x-P.x)>1200)continue;
    if(e.t<react&&!/lunge|thrust|slam|dash|roll|dive|swoop/.test(e.state))continue; // takes a moment to read a new tell
+   if(MISS){let m=b.emiss.get(e);if(!m||m.s!==e.state||e.t<m.t){m={s:e.state,x:Math.random()<MISS};b.emiss.set(e,m);}m.t=e.t;if(m.x)continue;} // overlooked this attack (miss=)
    try{enemyThreats(b,e,list);}catch(err){b.errs.add('threat '+e.type+': '+err.message);}
   }
   try{projThreats(b,list);}catch(err){b.errs.add('proj: '+err.message);}
@@ -178,7 +187,7 @@ function installBot(opts){
  }
  // ---- earliest time an enemy could hurt the player in melee (for deciding whether it is safe to commit)
  function pn(b,e){
-  const s=e.spd||1,t=e.t,A=ag(),st=e.state,fz=e.frozen>0?e.frozen:0;let r=1;
+  const s=e.spd||1,t=e.t,A=ag()*(BOSS_PACE[e.type]||1),st=e.state,fz=e.frozen>0?e.frozen:0;let r=1;
   switch(GEN.has(e.type)?'?':e.type){
    case 'boss':{const nx=.45/s;
     r=st==='intro'?(1.6-t)+e.cd/A+nx:st==='idle'?Math.max(0,e.cd)/A+nx:
@@ -234,7 +243,7 @@ function installBot(opts){
  }
 
  function newBrain(SKILL){
-  const b={H:{},SKILL,learn:{},hits:{},errs:new Set(),seen:new WeakMap(),clock:0,
+  const b={H:{},SKILL,learn:{},hits:{},shits:{},errs:new Set(),seen:new WeakMap(),pmiss:new WeakSet(),emiss:new WeakMap(),clock:0,
    stats:{spirit:{},spell:0,clone:0,dodge:0,perfect:0,counter:0,heal:0},
    prevHp:-1,prevP:null,prevPState:'idle',prevSt:100,prevX:0,prevY:GR,lastThreats:[],
    atkCd:0,heavyT:0,healCd:0,cycleCd:0,jit:.1,waiting:false,lastMode:''};
@@ -246,7 +255,13 @@ function installBot(opts){
   return b;
  }
  // ---- record what hurt the bot (old key format for bosses, plus |via= the actual hitbox/projectile)
- function observe(b){
+ // who most likely landed a stage hit: a projectile that was next to the player a frame ago, else the nearest enemy mid-attack
+function blame(b){const px=b.prevX;let best=null,bd=1e9;
+ for(const p of b.lastProj||[]){if(p.kind==='quake'||p.own==='player')continue;const d=Math.abs(p.x-px)-(p.r||18);if(d<28&&d<bd){bd=d;best=p.kind;}}
+ if(best)return best;
+ let e0=null;bd=1e9;for(const e of g.enemies){if(e.dead)continue;const d=Math.abs(e.x-px);if(d>300)continue;const sc=d-(/lunge|thrust|slam|swoop|burst|slash|strike|dash/.test(e.state)?400:0);if(sc<bd){bd=sc;e0=e;}}
+ return e0?e0.type+':'+e0.state:'?';}
+function observe(b){
   const P=g.P,m=g.mode;
   if(P&&P===b.prevP&&b.prevHp>=0&&P.hp<b.prevHp&&(m==='play'||m==='dead')){
    const pb={x:b.prevX-15,y:b.prevY-88,w:30,h:88};let via=null,best=1e9;
@@ -254,9 +269,10 @@ function installBot(opts){
     if(ov(pb,{x:th.bx+th.vx*k-6,y:th.by+th.vy*k,w:th.w+12,h:th.h})){const pr=th.t0+(th.melee?0:.001);if(pr<best){best=pr;via=th.src;}}}
    const bs=g.bossStarted&&g.boss;let key;
    if(bs){const v=via?via.replace(/^[a-z]+:[A-Za-z]+\+?>?/,'')||via.split(':')[1]||via:'?';
-    key=bs.type+':'+bs.state+(bs.phase===2?'*':'')+'|ps='+b.prevPState+(b.prevSt<16?'|LOWST':'')+'|bt='+(bs.state==='slash'?(Math.round((bs.t-bs.wind)*10)/10):'-')+'|via='+v;}
+    key=bs.type+':'+bs.state+(bs.phase===2?'*':'')+'|ps='+b.prevPState+(b.prevSt<16?'|LOWST':'')+'|bt='+(bs.state==='slash'?(Math.round((bs.t-bs.wind)*10)/10):'-')+(/slash|peck|combo/.test(bs.state)?'|c='+(bs.combo|0):'')+'|via='+v;}
    else key=via||g.enemies.filter(e=>!e.dead&&Math.abs(e.x-P.x)<260).map(e=>e.type+':'+e.state).join('/')||'?';
    b.hits[key]=(b.hits[key]||0)+1;
+   if(!bs){const sk=blame(b);b.shits[sk]=(b.shits[sk]||0)+1;} // stage hits by attacker, independent of what the bot saw
    if(!via||/\?$/.test(via)){ // learn the timing of unknown enemies' attacks
     let ne=null,nd=420;for(const e of g.enemies){if(!alive(e)||(KNOWN[e.type]&&!GEN.has(e.type)))continue;const d=Math.abs(e.x-b.prevX);if(d<nd){nd=d;ne=e;}}
     if(ne){const k=ne.type+':'+ne.state,L=b.learn[k];b.learn[k]={t:Math.min(L?L.t:9,Math.max(0,ne.t-.03)),d:Math.max(L?L.d:0,nd+20)};}}
@@ -330,7 +346,7 @@ function installBot(opts){
    case 'clone':if(actionable){b.tap('clone');b.stats.clone++;}break;
    case 'cycle':if(actionable&&P.ground){b.tap('spirit');b.cycleCd=.4;}break;
   }
-  b.lastThreats=ths;b.prevPState=P.state;b.prevSt=P.st;b.prevX=P.x;b.prevY=P.y;
+  b.lastThreats=ths;b.lastProj=g.proj.map(p=>({kind:p.kind,x:p.x,r:p.r,own:p.own}));b.prevPState=P.state;b.prevSt=P.st;b.prevX=P.x;b.prevY=P.y;
  }
  // ---- offence and spacing
  function plan(b,ctx,adv){
@@ -397,19 +413,26 @@ function installBot(opts){
 }
 
 // ---------------------------------------------------------------- run loops (in page)
-function storyRuns({d,N,SKILL}){
+function storyRuns({d,N,SKILL,PRI}){
  const g=__game,out=[];
- const PRI=[8,0,2,7,1,4,5,3,6];
  for(let r=0;r<N;r++){
   try{localStorage.clear();}catch(e){}
   g.press('start');g.release('start');g.newRun(d);
   const b=__bot.newBrain(SKILL);
   let t=0,deaths={1:0,2:0,3:0},bossDeaths={1:0,2:0,3:0},fail=null,shopped={},stuckT=0,lastX=0,steps=0;
+  // per chapter: hits / damage taken on the stage and in the boss arena, time spent in boss fights (all attempts) and in the winning one
+  const M={};for(const c of [1,2,3])M[c]={sh:0,sd:0,bh:0,bd:0,bt:0,bw:0,cur:0};
+  let pP=null,pHp=0;
+  const track=()=>{const P=g.P,c=g.worldCh,m=M[c];if(!m)return;
+   if(P&&P===pP&&P.hp<pHp){if(g.bossStarted){m.bh++;m.bd+=pHp-P.hp;}else{m.sh++;m.sd+=pHp-P.hp;}}
+   pP=P;pHp=P?P.hp:0;
+   if(g.bossStarted&&g.mode==='play'){m.bt+=dt;m.cur+=dt;}
+   if(g.mode==='clear'||g.mode==='win'){if(m.cur>0){m.bw=m.cur;m.cur=0;}}else if(g.mode==='dead'||!g.bossStarted)m.cur=0;};
   const dt=1/60;
   const adv=()=>{const P=g.P;const goal=!g.bossStarted?(shopped[g.worldCh+'s']?g.BOSS_TRIGGER+80:g.SHRINE_X):P.x;if(!shopped[g.worldCh+'s']&&Math.abs(P.x-g.SHRINE_X)<50&&!g.bossStarted)return 0;return Math.abs(goal-P.x)<10?0:Math.sign(goal-P.x);};
   while(steps<60*60*20){
    steps++;t+=dt;
-   b.observe();
+   b.observe();track();
    const P=g.P,m=g.mode;
    if(m==='win')break;
    if(m==='story'){b.tick(dt);g.press('start');g.release('start');g.step(dt);continue;}
@@ -425,8 +448,8 @@ function storyRuns({d,N,SKILL}){
    g.step(dt);
   }
   b.releaseAll();
-  out.push({hits:b.hits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout':null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],
-   ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),ess:g.run?g.run.ess:0,ch:g.worldCh,stats:b.stats,errs:[...b.errs]});
+  out.push({hits:b.hits,shits:b.shits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout':null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],
+   ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),ess:g.run?g.run.ess:0,ch:g.worldCh,stats:b.stats,errs:[...b.errs],M});
  }
  return out;
 }
@@ -451,12 +474,14 @@ function rushRuns({N,SKILL,gauntlet}){
   if(r>0){ // retry from the result screen like a player (start after the delay)
    let k=0;while(g.mode!=='play'&&k++<600){g.step(dt);if(k%20===0){g.press('start');g.release('start');}}
    if(g.mode!=='play'){out.push({err:'could not restart ('+g.mode+')'});break;}}
-  const b=__bot.newBrain(SKILL);let steps=0,maxCh=g.run.ch;
-  while(steps<LIMIT&&g.mode==='play'){steps++;b.observe();b.tick(dt,()=>g.boss&&!g.boss.dead?Math.sign(g.boss.x-g.P.x):0);g.step(dt);if(g.run.ch>maxCh)maxCh=g.run.ch;}
+  const b=__bot.newBrain(SKILL);let steps=0,maxCh=g.run.ch;const bst={};let ps='',pt=0,starts={};
+  while(steps<LIMIT&&g.mode==='play'){steps++;b.observe();b.tick(dt,()=>g.boss&&!g.boss.dead?Math.sign(g.boss.x-g.P.x):0);
+   const bs=g.boss;if(bs){const k=bs.state+(bs.frozen>0?'(frozen)':'');bst[k]=(bst[k]||0)+dt;if(bs.state!==ps||bs.t<pt)starts[bs.state]=(starts[bs.state]||0)+1;ps=bs.state;pt=bs.t;}
+   g.step(dt);if(g.run.ch>maxCh)maxCh=g.run.ch;}
   b.observe();
   const bs=g.boss,won=g.mode==='win';
   out.push({won,fail:won?null:g.mode==='dead'?'dead':'timeout',t:Math.round((g.run.elapsed||0)*10)/10,taken:g.run.stats.taken||0,hp:g.P?Math.round(g.P.hp/g.P.maxHp*100):0,
-   bossHp:bs?Math.round(Math.max(0,bs.hp)/bs.maxHp*100):-1,bossType:bs?bs.type:'?',stage:maxCh,hits:b.hits,stats:b.stats,errs:[...b.errs]});
+   bossHp:bs?Math.round(Math.max(0,bs.hp)/bs.maxHp*100):-1,bossType:bs?bs.type:'?',stage:maxCh,hits:b.hits,stats:b.stats,errs:[...b.errs],bst,starts});
   b.releaseAll();
   if(!won&&g.mode==='play')break; // timed out mid-fight: there is no result screen to retry from, so stop this boss here
  }
@@ -473,6 +498,8 @@ function spiritSummary(res){
  const per=Object.keys(tot).sort().map(k=>(SPN[k]||k)+' '+(tot[k]/n).toFixed(1)).join(', ');
  return `spirit ${(all/n).toFixed(1)}${per?' ('+per+')':''}  spell ${(spell/n).toFixed(1)}  clone ${(clone/n).toFixed(1)}  counters ${(counter/n).toFixed(1)}`;
 }
+function stageLine(res){const agg={};res.forEach(r=>Object.entries(r.shits||{}).forEach(([k,v])=>agg[k]=(agg[k]||0)+v));const tot=Object.values(agg).reduce((a,c)=>a+c,0)||1;
+ return 'STAGE HITS '+Math.round(tot)+' total: '+Object.entries(agg).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>k+' '+Math.round(v/tot*100)+'%').join(', ');}
 function hitsLine(res){const agg={};res.forEach(r=>Object.entries(r.hits||{}).forEach(([k,v])=>agg[k]=(agg[k]||0)+v));return 'HITS '+JSON.stringify(Object.entries(agg).sort((a,b)=>b[1]-a[1]).slice(0,14));}
 async function freshPage(b,errs){
  const pg=await b.newPage({viewport:{width:960,height:540}});
@@ -480,18 +507,22 @@ async function freshPage(b,errs){
  await pg.goto(URL);await pg.evaluate(()=>{try{localStorage.clear();localStorage.setItem('gunpo-ach',JSON.stringify({u:['journey'],c:0,s:0}));}catch(e){}}); // unlock the secret 4th rush boss
  await pg.reload();await pg.waitForTimeout(800);
  await pg.evaluate(()=>__game.halt());
- await pg.evaluate(installBot,{generic:GENERIC});
+ await pg.evaluate(installBot,{generic:GENERIC,miss:MISS});
  return pg;
 }
 (async()=>{
  const b=await chromium.launch();const errs=[],botErrs=new Set();
+ console.log(`runs ${N}  jitter ${SKILL}${MISS?'  miss '+MISS:''}`);
  if(STORY){
   const pg=await freshPage(b,errs);
   for(const d of DIFFS){
-   const res=await pg.evaluate(storyRuns,{d,N,SKILL});
+   const res=await pg.evaluate(storyRuns,{d,N,SKILL,PRI});
    res.forEach(r=>r.errs.forEach(e=>botErrs.add(e)));
    const w=res.filter(r=>r.won).length,avg=k=>avgOf(res,k);
    console.log(hitsLine(res));
+   console.log(stageLine(res));
+   const mAvg=(c,k)=>(res.reduce((a,r)=>a+r.M[c][k],0)/Math.max(1,res.length));
+   console.log('  per ch: '+[1,2,3].map(c=>`ch${c} stage hits ${mAvg(c,'sh').toFixed(1)} (dmg ${mAvg(c,'sd').toFixed(0)}) | boss hits ${mAvg(c,'bh').toFixed(1)} (dmg ${mAvg(c,'bd').toFixed(0)}) fight ${mAvg(c,'bw').toFixed(1)}s (all tries ${mAvg(c,'bt').toFixed(1)}s)`).join('  ;  ')+`  heals ${avgOf(res.map(r=>({h:r.stats.heal})),'h')}`);
    console.log(`diff ${d}: win ${w}/${res.length}  avgTime ${avg('t')}s  deaths ${avg('deaths')} (ch1 ${avg('d1')}, ch2 ${avg('d2')}, ch3 ${avg('d3')}; boss1 ${avg('bd1')}, boss2 ${avg('bd2')}, boss3 ${avg('bd3')})  ups ${avg('ups')}  ${spiritSummary(res)}  fails:`,[...new Set(res.filter(r=>r.fail).map(r=>r.fail))].join(','));
   }
   await pg.close();
@@ -510,6 +541,8 @@ async function freshPage(b,errs){
     const wins=ok.filter(r=>r.won),avgW=k=>wins.length?avgOf(wins,k):'-';
     const lost=ok.filter(r=>!r.won);
     console.log(hitsLine(ok));
+    if(kv.states==='1'){const agg={},st={};ok.forEach(r=>{for(const k in r.bst)agg[k]=(agg[k]||0)+r.bst[k];for(const k in r.starts)st[k]=(st[k]||0)+r.starts[k];});const tot=Object.values(agg).reduce((a,c)=>a+c,0)||1,n=Math.max(1,ok.length);
+     console.log('  boss states (share of time, starts/fight): '+Object.entries(agg).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+Math.round(v/tot*100)+'%'+(st[k]?' x'+(st[k]/n).toFixed(1):'')).join(', '));}
     console.log(`rush ${c0} (${ent.boss}) diff ${d}: win ${wins.length}/${ok.length}  winTime ${avgW('t')}s  hitsTaken ${avgOf(ok,'taken')}  hpLeft ${avgW('hp')}%  bossHpOnLoss ${lost.length?avgOf(lost,'bossHp')+'%':'-'}${c==='g'?'  stage '+avgOf(ok,'stage'):''}  ${spiritSummary(ok)}  fails:`,[...new Set(ok.filter(r=>r.fail).map(r=>r.fail))].join(','));
    }
   }
