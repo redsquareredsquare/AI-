@@ -71,9 +71,9 @@ const ARENA={l:2520,r:3620},SHRINE_X=2420,GATE_X=2580,BOSS_TRIGGER=2700,PROP_X=1
 const SHRINES=[{x:80,id:'start'},{x:SHRINE_X,id:'shrine'}];
 const FONT='"Noto Serif TC","Songti TC","PMingLiU",serif';
 const DIFF=[
-  {name:'遊歷',desc:['敵人較弱','適合體驗劇情'],dmg:.6,hp:.8,cd:1.25,gourd:5,ess:1,pw:0},
+  {name:'遊歷',desc:['敵人較弱','適合體驗劇情'],dmg:.6,hp:.7,cd:1.4,gourd:5,ess:1,pw:0},
   {name:'修行',desc:['標準難度','攻守需有章法'],dmg:1,hp:1,cd:1,gourd:4,ess:1,pw:0},
-  {name:'渡劫',desc:['敵人兇狠','識破判定更嚴'],dmg:1.3,hp:1.2,cd:.88,gourd:3,ess:1.3,pw:-.03}];
+  {name:'渡劫',desc:['敵人兇狠','識破判定更嚴'],dmg:1.4,hp:1.25,cd:.88,gourd:3,ess:1.3,pw:-.03}];
 const CH={
   1:{name:'第一回',place:'黑松嶺',gate:'蒼 牙 嶺',boss:'蒼牙狼王',bossSub:'嶺上妖王 · 披甲持刀',rage:'怒 · 焚嶺之火',clear:'蒼牙伏誅'},
   2:{name:'第二回',place:'竹海寒寺',gate:'寒 鐘 寺',boss:'玄鶴禪仙',bossSub:'寒寺妖仙 · 羽刃如霜',rage:'怒 · 霜羽漫天',clear:'玄鶴伏誅'},
@@ -839,8 +839,8 @@ const bat=x=>base('bat',x,24,{y:GROUND-150,hy:GROUND-150,side:Math.random()<.5?-
 const brute=x=>base('brute',x,130);
 const makeBoss=x=>base('boss',x,900,{state:'intro',phase:1,cd:1.2,combo:0,wind:.5,spd:1,hasBlade:true,lastAtk:''});
 const imp=x=>base('imp',x,20);
-const makeGolem=x=>base('golem',x,1300,{state:'intro',phase:1,cd:1.6,wind:.85,spd:1,lastAtk:'',fired:0,rolling:false});
-const makeCrane=x=>base('crane',x,950,{state:'intro',phase:1,cd:1.4,combo:0,wind:.55,spd:1,lastAtk:'',fired:0});
+const makeGolem=x=>base('golem',x,1600,{state:'intro',phase:1,cd:1.6,wind:.85,spd:1,lastAtk:'',fired:0,rolling:false});
+const makeCrane=x=>base('crane',x,1100,{state:'intro',phase:1,cd:1.4,combo:0,wind:.55,spd:1,lastAtk:'',fired:0});
 const makeShade=x=>base('shade',x,1060,{state:'intro',phase:1,cd:1.3,combo:0,wind:.35,spd:1,lastAtk:'',dodgeCd:2,sigilCd:3,snaps:[],echo:null,anim:0});
 const pango=x=>base('pango',x,60,{state:'lurk',under:true,digT:0});
 const bellMonk=x=>base('bell',x,70,{cd:rnd(1.2,2),acd:0,rung:0});
@@ -1194,7 +1194,7 @@ function enemyHit(e){
     case 'ash':return e.state==='slash'&&e.t>=.04&&e.t<.22?{x:e.face>0?e.x-10:e.x-126,y:e.y-104,w:136,h:94,dmg:14}:null;
     case 'cinder':return e.state==='dash'&&e.t<.22?{x:e.x-20,y:e.y-62,w:40,h:40,dmg:8}:null;
     case 'boss':
-      if(e.state==='slash'&&e.t>=e.wind&&e.t<=e.wind+.17/s)return{x:e.face>0?e.x-10:e.x-185,y:e.y-170,w:195,h:170,dmg:22};
+      if(e.state==='slash'&&e.t>=e.wind&&e.t<=e.wind+.17/s)return{x:e.face>0?e.x-10:e.x-185,y:e.y-170,w:195,h:170,dmg:18};
       if(e.state==='dash'&&e.dashStarted&&e.t<.45)return{x:e.x-60,y:e.y-150,w:120,h:150,dmg:19};
       if(e.state==='leap'&&e.t>.15&&!e.landed)return{x:e.x-50,y:e.y-150,w:100,h:150,dmg:16};
       return null;
@@ -1248,7 +1248,7 @@ function updateArcher(e,dt){
       e.cd-=dt*aggr();if(e.cd<=0&&ad<650&&P.state!=='dead'){e.state='aim';e.t=0;e.vx=0;sfx.draw();}break;
     case 'aim':e.face=dx>0?1:-1;e.vx=0;
       if(e.t>=.9){e.state='loose';e.t=0;sfx.arrow();proj.push({kind:'arrow',x:e.x+e.face*34,y:e.y-64,vx:e.face*640,life:1.6,dmg:12});}break;
-    case 'loose':if(e.t>.45){e.state='move';e.t=0;e.cd=rnd(1.3,2.2);}break;
+    case 'loose':if(e.t>.45){e.state='move';e.t=0;e.cd=rnd(1.9,2.9);}break;
     case 'hurt':e.vx*=.86;if(e.t>=e.stun){e.state='move';e.t=0;e.cd=rnd(.4,1);}break;
   }
   e.x+=e.vx*dt;e.x=clamp(e.x,e.home-220,Math.min(e.home+220,SHRINE_X-80));
@@ -1295,7 +1295,7 @@ function updateBoss(e,dt){
   switch(e.state){
     case 'intro':e.vx=0;if(e.t>1.6){e.state='idle';e.t=0;}break;
     case 'idle':{
-      face();e.cd-=dt*aggr();
+      face();e.cd-=dt*aggr()*.85;
       if(ad>230)e.vx=e.face*95*s;else if(ad<120)e.vx=-e.face*70;else e.vx*=.85;
       if(e.cd<=0&&P.state!=='dead'){
         const r=Math.random();let pick;
@@ -1353,7 +1353,7 @@ function updateBoss(e,dt){
   if(e.state!=='leap')e.x+=e.vx*dt;
   if(arena)e.x=clamp(e.x,arena.l+40,arena.r-40);
   if(e.phase===1&&e.hp<e.maxHp*.5&&!['dying','leap','throw'].includes(e.state)){
-    e.phase=2;e.spd=1.22;e.state='roar';e.t=0;e.frozen=0;e.y=GROUND;sfx.roar();sfx.gong();shake=14;kickZoom(1.14,1.4,{x:e.x,y:GROUND-110});showBanner(CH[1].boss,CH[1].rage,2.2);}
+    e.phase=2;e.spd=1.15;e.state='roar';e.t=0;e.frozen=0;e.y=GROUND;sfx.roar();sfx.gong();shake=14;kickZoom(1.14,1.4,{x:e.x,y:GROUND-110});showBanner(CH[1].boss,CH[1].rage,2.2);}
   if(e.phase===2&&Math.random()<.25)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(10,150),vx:rnd(-10,10),vy:-rnd(40,100),life:.7,max:.7,col:Math.random()<.5?'#f0a14a':'#c8452f',r:rnd(1,2.5),g:0});
   e.poise=Math.min(100,e.poise+6*dt);
 }
@@ -1367,7 +1367,7 @@ function updateCrane(e,dt){
   switch(e.state){
     case 'intro':e.vx=0;if(e.t>1.6){e.state='idle';e.t=0;}break;
     case 'idle':{
-      face();e.cd-=dt*aggr();
+      face();e.cd-=dt*aggr()*1.1;
       if(ad>260)e.vx=e.face*110*s;else if(ad<130)e.vx=-e.face*90;else e.vx*=.85;
       if(e.cd<=0&&P.state!=='dead'){const r=Math.random();let pick;
         if(e.phase===2&&r<.2)pick='storm';
@@ -1570,7 +1570,7 @@ function updateGolem(e,dt){
   switch(e.state){
     case 'intro':e.vx=0;if(e.t>1.8){e.state='idle';e.t=0;}break;
     case 'idle':{
-      face();e.cd-=dt*aggr();
+      face();e.cd-=dt*aggr()*1.35;
       if(ad>210)e.vx=e.face*75*s;else if(ad<120)e.vx=-e.face*45;else e.vx*=.85;
       if(e.cd<=0&&P.state!=='dead'){const r=Math.random();let pick;
         if(e.phase===2&&r<.2)pick='meteor';
@@ -1610,7 +1610,7 @@ function updateGolem(e,dt){
         if(e.t>=.9||e.x<=arena.l+60||e.x>=arena.r-60){e.rolling=false;e.state='recover';e.t=0;shake=8;sfx.boom();}}
       break;
     case 'recover':e.vx*=.85;if(e.t>.95/s){e.state='idle';e.t=0;e.cd=rnd(.5,1)/s;}break;
-    case 'stagger':e.vx*=.9;e.rolling=false;if(e.t>1.8){e.state='idle';e.t=0;e.cd=.4;}break;
+    case 'stagger':e.vx*=.9;e.rolling=false;if(e.t>1.1){e.state='idle';e.t=0;e.cd=.4;}break;
     case 'roar':e.vx=0;if(e.t>.2&&e.t<1.4&&Math.random()<.6)burst(e.x,e.y-150,2,'#ff8a3a',280,.7);if(e.t>1.6){e.state='idle';e.t=0;e.cd=.5;}break;
     case 'dying':e.vx=0;if(Math.random()<.5)burst(e.x+rnd(-40,40),e.y-rnd(20,190),3,'#ff8a3a',170,.9);
       if(e.t>2.4&&!e.dead){e.dead=true;burst(e.x,e.y-100,100,'#ffb45a',420,1.5,300);inkBurst(e.x,e.y-110,24,400,18);wisps(e.x,e.y,16,60);inkSplat(e.x,16,'60,14,6');sfx.boom();bossDefeated(e);}break;
@@ -1618,9 +1618,9 @@ function updateGolem(e,dt){
   e.x+=e.vx*dt;
   if(arena)e.x=clamp(e.x,arena.l+55,arena.r-55);
   if(e.phase===1&&e.hp<e.maxHp*.5&&['idle','recover','stagger'].includes(e.state)){
-    e.phase=2;e.spd=1.2;e.state='roar';e.t=0;e.frozen=0;e.rolling=false;sfx.roar();sfx.gong();shake=15;kickZoom(1.14,1.5,{x:e.x,y:GROUND-130});showBanner(CH[3].boss,CH[3].rage,2.2);}
+    e.phase=2;e.spd=1.28;e.state='roar';e.t=0;e.frozen=0;e.rolling=false;sfx.roar();sfx.gong();shake=15;kickZoom(1.14,1.5,{x:e.x,y:GROUND-130});showBanner(CH[3].boss,CH[3].rage,2.2);}
   if(e.phase===2&&Math.random()<.35)parts.push({x:e.x+rnd(-50,50),y:e.y-rnd(20,200),vx:rnd(-10,10),vy:-rnd(40,110),life:.8,max:.8,col:Math.random()<.5?'#ff8a3a':'#ffd36b',r:rnd(1.5,3),g:0});
-  e.poise=Math.min(100,e.poise+5*dt);
+  e.poise=Math.min(100,e.poise+18*dt);
 }
 // ---------- 心猿 (shade): the stone monkey's own shadow, fighting with the player's moveset ----------
 // States: intro, idle, approach, combo (三段棍), dodge (識破 backstep) -> counter, slam (蓄力重棍), leap (落棍), sigil (定, phase 2),
