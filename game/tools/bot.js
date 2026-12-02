@@ -175,7 +175,7 @@ function installBot(opts){
     case 'rift':if(!p.hit&&p.warn!==undefined)T(list,'rift',p.x-p.hw,GR-70,2*p.hw,70,p.warn-p.t,p.warn-p.t+.16,{once:true});break;
     case 'firepatch':if(p.life>.3)T(list,'firepatch',p.x-p.r-12,GR-26,2*p.r+24,26,Math.max(0,.4-p.t),p.life-.3);break;
     case 'nova':if(!p.hit)T(list,'nova',p.x-p.r,GR-150,2*p.r,150,p.warn-p.t,p.warn-p.t+.14,{once:true});break;
-    case 'mirror':if(p.st!=='hover'){const land=p.st==='wind'?(.6-p.st_t)+.3:.3-p.st_t;T(list,'mirror',p.tx-115,GR-110,230,110,land-.12,land+.12,{once:true});}break;
+    case 'mirror':if(p.st!=='hover'){const land=p.st==='wind'?(.6-p.st_t)+.3:.3-p.st_t;T(list,'mirror',p.tx-100,GR-110,200,110,land-.12,land+.12,{once:true});}break;
     case 'magma':if(!p.hit&&p.n<3&&g.arena)T(list,'magma',g.arena.l-15,GR-p.h,g.arena.r-g.arena.l+30,p.h,p.warn-p.t,p.warn-p.t+.3,{once:true});break;
     case 'blade':{let vx;if(!p.ret)vx=(p.vx||0)*.8;else{const bx=g.boss?g.boss.x:p.x;vx=sgn(bx-p.x)*Math.min(950,250+p.t*450);}
      T(list,'blade',p.x-34,p.y-22,68,44,0,.7,{vx});break;}
