@@ -135,7 +135,7 @@ Object.assign(CH[4],{verse:'心猿不定意馬馳，墨池一照影難欺。',sa
   talk:{start:['土地：心猿學的是你的棍法，你出手越急，牠越看得透。'],shrine:['土地：牠也會識破。別一味搶攻，等牠出完招再還手。']}}); // 心境 has no shrine yet
 const BOSS_CH={boss:1,crane:2,golem:3,shade:4};
 // boss voice in the bottom subtitle: i=0 at the entrance (life 6.9 keeps it hidden until the name card has faded), 1 in phase 2
-function bossSay(e,i){const c=CH[BOSS_CH[e.type]];if(c&&c.say&&c.say[i])subtitle={text:c.boss+'：「'+c.say[i]+'」',life:i?4.6:6.9};}
+function bossSay(e,i){const c=CH[BOSS_CH[e.type]];if(c&&c.say&&c.say[i]){subtitle={text:c.boss+'：「'+c.say[i]+'」',life:i?4.6:6.9};sfx.say(i);}}
 const LORE=[
   {id:'player',name:'石猿',title:'崩山之下醒來的猿',where:0,poem:['石中一睡不知年','醒來身畔一棍寒','不問前身誰點化','但隨燈影過千山'],
    lore:'自崩山之下醒來，不記來處。身旁只有一根鐵棍，棍身刻著「棍破山河」四字。一路上從不開口，話都讓鐵棍去說。',tip:'攻擊臨身的一瞬才閃避，就是識破；識破後立刻出棍，便是反擊。'},
@@ -189,7 +189,7 @@ const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},
 // convolution reverb (procedural impulse). Music: per-chapter pentatonic phrases in call / response on guzheng and
 // xiao / dizi / reed, over taiko, temple bell, wooden fish and gong, with a chapter drone and an ambience bed.
 let ac=null,master=null,musicBus=null,sfxBus=null,drone=null,noiseBuf=null,muted=store.get('gunpo-mute')==='1',nextStep=0,step=0;
-let rvbM=null,rvbS=null,dlyWet=null,droneLp=null,amb=null,ambF=null,zBus=null,lBus=null,chargeV=null;
+let rvbM=null,rvbS=null,dlyWet=null,droneLp=null,amb=null,ambF=null,zBus=null,lBus=null,chargeV=null,outN=null;
 const droneOsc=[],MASTER_VOL=.78,DR=[1,1.5,2,1.006],DG=[.5,.2,.1,.28];
 function audioInit(){
   if(ac){if(ac.state==='suspended')ac.resume();return;}
@@ -205,7 +205,7 @@ function makeIR(len,rt){ // stereo decaying noise, darker as it decays, 12ms pre
 }
 function buildAudio(){
   const comp=ac.createDynamicsCompressor(),trim=ac.createGain();comp.threshold.value=-12;comp.knee.value=8;comp.ratio.value=4;comp.attack.value=.002;comp.release.value=.2;
-  trim.gain.value=.84;comp.connect(trim);trim.connect(ac.destination);   // the compressor adds makeup gain; trim keeps peaks well under 0 dBFS
+  trim.gain.value=.84;comp.connect(trim);trim.connect(ac.destination);outN=trim;   // the compressor adds makeup gain; trim keeps peaks well under 0 dBFS
   master=ac.createGain();master.gain.value=muted?0:MASTER_VOL;master.connect(comp);
   musicBus=ac.createGain();musicBus.connect(master);
   sfxBus=ac.createGain();sfxBus.connect(master);applyVolumes(true);
@@ -336,11 +336,39 @@ const sfx={
   counter(){if(!canPlay('ct',1,.1))return;const t=ac.currentTime;whoosh(t,.2,900,3200,1400,1.4,.6);metal(t+.02,1175,PING,.07,.7);osc('sine',200,90,t,.15,.1);},
   // 棍式: 立棍 plants the iron staff (wood-on-earth thunk, the staff singing as it grows); 戳棍 is a narrow, fast hiss with an iron tip
   pole(){if(!canPlay('po',1,.15))return;const t=ac.currentTime,p=vr(.05);woodAt(t,150*p,.22,sfxBus);osc('sine',110*p,48,t,.22,.22,0,.003,.15);
-    nz(t,.07,.18,'lowpass',900,300,.8);whoosh(t+.04,.3,260*p,1500*p,900*p,1.3,.32);metal(t+.06,mRoot*6,PING,.022,.7);},
+    nz(t,.07,.18,'lowpass',900,300,.8);whoosh(t+.04,.3,260*p,1500*p,900*p,1.3,.32);metal(t+.06,mRoot*6,PING,.022,.7);
+    osc('triangle',mRoot*2,mRoot*4,t+.05,.3,.03,0,.03,.2);for(let i=0;i<2;i++)nz(t+.12+i*.08,.025,.08,'bandpass',1700*p+i*300,0,3);},   // the staff sings as it grows; two hand-over-hand grips
+  // 立棍 perch: the iron staff creaks under the monkey (stick-slip clicks through a resonance); k = settling onto the top
+  perch(k){if(!canPlay('pk',1,k?.2:1.1))return;const t=ac.currentTime,p=vr(.12),d=k?.32:.22+Math.random()*.16,o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();
+    o.type='sawtooth';o.frequency.setValueAtTime((k?24:30)*p,t);o.frequency.linearRampToValueAtTime((k?44:52)*p,t+d);f.type='bandpass';f.frequency.value=(k?760:980)*p;f.Q.value=7;
+    envG(g,t,k?.2:.13,.03,d);o.connect(f);f.connect(g);g.connect(sfxBus);o.start(t);o.stop(t+d+.03);if(k)metal(t,mRoot*4,PING,.018,.9);},
+  // 立棍 smash from the top: a heavy fall, the iron staff ringing on stone, grit; focus spent adds the in-key ping like slam()
+  vaultLand(s){chargeStop();if(!canPlay('sl',1,.08))return;s=s||0;const t=ac.currentTime,p=vr(.04);
+    osc('sine',74*p,24,t,.75+s*.15,.34+s*.03,0,.003,.5);nz(t,.5+s*.1,.32,'lowpass',900,110,.8);nz(t,.06,.32,'bandpass',1500*p,800,2.2);
+    metal(t+.01,mRoot*1.5*p,CLANG,.05,1.4);crackleS(t+.05);if(s)metal(t,mRoot*4*(1+s*.125),PING,.045+s*.015,1.3+s*.3);},
+  // 失足: knocked off the staff (iron scraping down the hand, a flailing whoosh), and the fall that ends the tumble
+  knock(){if(!canPlay('ko',1,.3))return;const t=ac.currentTime,p=vr(.05);nz(t,.28,.2,'bandpass',2600*p,700,3,0,.01);metal(t,mRoot*3*p,CLANG,.035,.6);whoosh(t+.04,.32,500*p,1300*p,400,.9,.3);},
+  fall(){if(!canPlay('fa',1,.2))return;const t=ac.currentTime,p=vr(.06);osc('sine',90*p,36,t,.24,.28,0,.002,.16);nz(t,.18,.26,'lowpass',1000*p,220,.7);
+    woodAt(t+.11,420*p,.06,sfxBus);woodAt(t+.19,520*p,.035,sfxBus);},   // body thud, the staff bouncing twice
+  // 戳棍 stance: a taut, narrow draw that tightens toward the third level (pre = charge carried in); shares the charge voice slot
+  thrCharge(pre){if(!ac)return;chargeStop();pre=pre||0;const t=ac.currentTime,full=Math.max(.05,.95-pre),k=Math.min(1,pre/.95),
+      o=ac.createOscillator(),s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),ng=ac.createGain();
+    o.type='triangle';o.frequency.setValueAtTime(mRoot*(2+2*k),t);o.frequency.exponentialRampToValueAtTime(mRoot*4,t+full);
+    s.buffer=noiseBuf;s.loop=true;f.type='bandpass';f.Q.value=9;f.frequency.setValueAtTime(900+1500*k,t);f.frequency.exponentialRampToValueAtTime(2400,t+full);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.035+.02*k,t+.12);g.gain.linearRampToValueAtTime(.055,t+full);g.gain.setValueAtTime(.055,t+2);g.gain.linearRampToValueAtTime(0,t+2.6);
+    ng.gain.setValueAtTime(0,t);ng.gain.linearRampToValueAtTime(.12+.08*k,t+.1);ng.gain.linearRampToValueAtTime(.2,t+full);ng.gain.setValueAtTime(.2,t+2);ng.gain.linearRampToValueAtTime(0,t+2.6);
+    o.connect(g);g.connect(sfxBus);s.connect(f);f.connect(ng);ng.connect(sfxBus);o.start(t);s.start(t,Math.random()*1.5);o.stop(t+2.65);s.stop(t+2.65);chargeV={g:[g,ng],o:[o,s,o]};},
   thrust(lv){chargeStop();if(!canPlay('th',2))return;lv=lv||0;const t=ac.currentTime,p=vr(.05);
     whoosh(t,.13+lv*.04,1500*p,4300*p,2200*p,2.4,.5+lv*.12);nz(t+.05,.03,.25,'bandpass',3600*p,2400,4);
-    if(lv){osc('sine',160*p,58,t+.03,.26,.12+lv*.04,0,.004);metal(t+.06,(1250+lv*220)*p,PING,.03+lv*.015,.5+lv*.2);}},
-  tick(lv){if(!canPlay('tk',1,.1))return;const t=ac.currentTime;metal(t,mRoot*(lv>1?12:8),PING,.035,.5);woodAt(t,lv>1?1400:1100,.06,sfxBus);},
+    if(lv){osc('sine',160*p,58,t+.03,.26,.12+lv*.04,0,.004);metal(t+.06,(1250+lv*220)*p,PING,.03+lv*.015,.5+lv*.2);}
+    if(lv>1){nz(t+.06,.1,.22,'highpass',2600,0,.7,0,.004);whoosh(t,.34,180*p,700*p,160,.8,.24);}},   // level 2: an air crack and a low push behind the tip
+  tick(lv){if(!canPlay('tk',1,.1))return;const t=ac.currentTime;woodAt(t,lv>1?1400:1100,.06,sfxBus);metal(t,mRoot*8,PING,.035,.5);if(lv>1)metal(t+.06,mRoot*12,PING,.04,.7);},   // level 2 rings twice
+  // 旋棍: one circling sweep, two lobes of air as the staff tip passes the front and the back, over a low whirr
+  sweep(){if(!canPlay('sw',3))return;const t=ac.currentTime,p=vr(.06),s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+    s.buffer=noiseBuf;s.loop=true;f.type='bandpass';f.Q.value=1.3;f.frequency.setValueAtTime(420*p,t);f.frequency.exponentialRampToValueAtTime(1500*p,t+.14);f.frequency.exponentialRampToValueAtTime(600*p,t+.22);
+    f.frequency.exponentialRampToValueAtTime(1700*p,t+.3);f.frequency.exponentialRampToValueAtTime(450*p,t+.5);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.14);g.gain.linearRampToValueAtTime(.12,t+.22);g.gain.linearRampToValueAtTime(.6,t+.3);g.gain.exponentialRampToValueAtTime(.0005,t+.52);
+    s.connect(f);f.connect(g);g.connect(sfxBus);s.start(t,Math.random()*1.5);s.stop(t+.55);osc('sine',130*p,80,t+.04,.42,.07,0,.06);},
   clang(){if(!canPlay('cl',2))return;const t=ac.currentTime,f=880*vr(.06);metal(t,f,CLANG,.09,.45);nz(t,.05,.2,'highpass',4200,0,.7);osc('triangle',300*vr(.05),140,t,.08,.12);},
   hurt(){chargeStop();if(!canPlay('hu',1,.08))return;const t=ac.currentTime,p=vr(.05),o=ac.createOscillator(),f1=ac.createBiquadFilter(),f2=ac.createBiquadFilter(),g=ac.createGain();
     o.type='sawtooth';o.frequency.setValueAtTime(185*p,t);o.frequency.linearRampToValueAtTime(205*p,t+.04);o.frequency.exponentialRampToValueAtTime(115*p,t+.22);  // voiced grunt
@@ -409,19 +437,82 @@ const sfx={
   shadeDodge(){if(!canPlay('sd',1,.1))return;const t=ac.currentTime,p=vr(.06);whoosh(t,.24,700*p,2200*p,600*p,1.2,.42);metal(t+.02,1046*p,PING,.05,.6);},
   sigil(){if(!canPlay('sg',2,.1))return;const t=ac.currentTime;osc('sine',120,46,t,.5,.3,0,.003,.35);nz(t,.35,.3,'lowpass',1200,200,.8);metal(t,mRoot*4,PING,.06,1.2);},
   // 穿山甲 digging / tremor / eruption, 寒鈴僧 hand bell, frost ward and bell strike, 燼魂 breath, claws, split and cinder hiss
-  dig(){if(!canPlay('dig',1,.2))return;const t=ac.currentTime,p=vr(.12);nz(t,.2,.2,'lowpass',420*p,180,1.2,0,.03);for(let i=0;i<3;i++)nz(t+i*.05+Math.random()*.03,.025,.09,'bandpass',1500*p,900,2.5);},
+  dig(){if(!canPlay('dig',1,.2))return;const t=ac.currentTime,p=vr(.12);nz(t,.2,.2,'lowpass',420*p,180,1.2,0,.03);for(let i=0;i<3;i++)nz(t+i*.05+Math.random()*.03,.025,.09,'bandpass',1500*p,900,2.5);
+    nz(t,.4,.24,'lowpass',130*p,90,1.4,0,.12);},   // called every 0.3 s while it tunnels: the long low tails overlap into one travelling rumble
   tremor(){if(!canPlay('tr',1,.3))return;const t=ac.currentTime;nz(t,.62,.42,'lowpass',150,260,2,0,.35);osc('sawtooth',38,52,t,.62,.05,0,.3);for(let i=0;i<5;i++)nz(t+.1+i*.1,.02,.08,'bandpass',1800,0,3);},
   erupt(){if(!canPlay('er',2,.08))return;const t=ac.currentTime,p=vr(.06);osc('sine',96*p,34,t,.45,.36,0,.003,.3);nz(t,.45,.38,'lowpass',1000*p,160,.8);for(let i=0;i<6;i++)nz(t+.03+Math.random()*.3,.025,.12,'bandpass',1600+Math.random()*1600,0,2);},
-  hbell(i){if(!canPlay('hb',2,.1))return;const t=ac.currentTime,f=1046*(1+(i||0)*.06)*vr(.01);metal(t,f,PING,.055,1.4);osc('sine',f*.5,f*.5,t,1.2,.025,0,.004);},
-  ward(){if(!canPlay('wd',1,.2))return;const t=ac.currentTime;for(let i=0;i<5;i++)osc('sine',1400+i*330,1500+i*330,t+i*.045,.5,.022,0,.003);nz(t,.5,.06,'highpass',6000,0,.7,0,.15);},
+  // 寒鈴僧 hand bell: the three rings of a chant climb 5th, 7th, octave of the chapter's 羽調 (B, D, E over chapter 2's E), each a shake of the clapper
+  hbell(i){if(!canPlay('hb',2,.1))return;i=i||0;const t=ac.currentTime,f=mRoot*4*Math.pow(2,[7,10,12][i%3]/12);
+    for(let k=0;k<3;k++)metal(t+k*.065,f*vr(.002),PING,[.05,.026,.014][k],1.5-k*.3);osc('sine',f*.5,f*.5,t,1.3,.022,0,.004);},
+  ward(){if(!canPlay('wd',1,.2))return;const t=ac.currentTime;for(let i=0;i<5;i++){const f=mRoot*8*Math.pow(2,YU[i]/12);osc('sine',f,f*1.01,t+i*.045,.6,.02,0,.003);}nz(t,.5,.06,'highpass',6000,0,.7,0,.15);},   // in-key frost shimmer
   wardHit(){if(!canPlay('wh',2,.06))return;const t=ac.currentTime,p=vr(.06);metal(t,2400*p,PING,.035,.35);nz(t,.05,.08,'highpass',5000,0,.7);},
   wardBreak(){if(!canPlay('wb',1,.1))return;const t=ac.currentTime,p=vr(.05);metal(t,1800*p,CLANG,.05,.5);nz(t,.3,.2,'highpass',4500,0,.7);for(let i=0;i<4;i++)osc('sine',2600+Math.random()*1800,2000,t+.03+i*.04,.12,.02,0,.002);},
-  toll(){if(!canPlay('tl',1,.2))return;const t=ac.currentTime,p=vr(.03);metal(t,523*p,CLANG,.11,1.6);osc('sine',262*p,258*p,t,1.4,.09,0,.004);nz(t,.06,.2,'bandpass',2200,0,1.5);},
+  toll(){if(!canPlay('tl',1,.2))return;const t=ac.currentTime,p=vr(.03);metal(t,mRoot*3*p,CLANG,.11,1.6);osc('sine',mRoot*1.5*p,mRoot*1.49*p,t,1.4,.09,0,.004);nz(t,.06,.2,'bandpass',2200,0,1.5);},
   ashIn(){if(!canPlay('ai',1,.2))return;const t=ac.currentTime;nz(t,.6,.24,'bandpass',300,1700,1.6,0,.5);osc('sine',90,140,t,.6,.04,0,.5);},
   ashOut(){if(!canPlay('ao',1,.2))return;const t=ac.currentTime;whoosh(t,.55,1300,700,280,.7,.42);nz(t,.5,.18,'lowpass',700,200,.8,0,.03);crackleS(t);},
-  claw(){if(!canPlay('cw',2,.1))return;const t=ac.currentTime,p=vr(.06);whoosh(t,.24,900*p,2600*p,1100*p,1.3,.4);},
-  split(){if(!canPlay('spl',1,.1))return;const t=ac.currentTime;nz(t,.35,.28,'lowpass',1400,280,.8,0,.02);osc('sine',240,120,t,.25,.07,0,.01);crackleS(t);},
+  claw(k){if(!canPlay('cw',2,.1))return;const t=ac.currentTime,p=vr(.06);whoosh(t,.24,(k?700:900)*p,(k?2000:2600)*p,1100*p,1.3,.4);
+    if(k)for(let i=0;i<3;i++)nz(t+.06+i*.035,.03,.1,'bandpass',(2400+i*500)*p,1400,4);},   // k: 穿山甲, three claws raking through grit
+  split(){if(!canPlay('spl',1,.1))return;const t=ac.currentTime;nz(t,.35,.28,'lowpass',1400,280,.8,0,.02);osc('sine',240,120,t,.25,.07,0,.01);crackleS(t);nz(t+.05,.5,.08,'highpass',5000,2600,.7,0,.04);},   // ..and the embers hiss apart
   hiss(){if(!canPlay('hs',2,.15))return;const t=ac.currentTime;nz(t,.42,.1,'highpass',3500,6000,.7,0,.3);osc('sine',500,1100,t,.42,.025,0,.35);},
+  cinder(){if(!canPlay('cd',2,.1))return;const t=ac.currentTime,p=vr(.1);whoosh(t,.3,900*p,2800*p,1200*p,1.6,.28);nz(t,.25,.06,'highpass',4500,0,.7,0,.02);crackleS(t);},   // 燼星 darts: a fiery streak
+  // ---- 二周目 elites: a faint flame crackle when one closes in, and one sound per new move ----
+  aura(){if(!canPlay('au',1,.4))return;const t=ac.currentTime;nz(t,.7,.05,'lowpass',500,260,.8,0,.25);for(let i=0;i<5;i++)nz(t+Math.random()*.6,.012,.06,'highpass',3000+Math.random()*3000,0,.7,0,.001);},
+  feint(){if(!canPlay('fe',1,.2))return;const t=ac.currentTime,p=vr(.06);nz(t,.13,.22,'bandpass',2200*p,800,2,0,.005);osc('sawtooth',150*p,96*p,t+.02,.16,.05,0,.01);nz(t+.02,.16,.14,'bandpass',600*p,300,2,0,.01);},   // 精狼: claws skid, a short snarl
+  bashGlint(){if(!canPlay('bg',1,.2))return;const t=ac.currentTime,p=vr(.04);metal(t,1900*p,CLANG,.045,.5);nz(t,.32,.16,'bandpass',700,2600,3,0,.25);},   // 精盾: shield flashes, drawn back with a scrape
+  bash(){if(!canPlay('ba',1,.2))return;const t=ac.currentTime,p=vr(.05);whoosh(t,.26,300*p,1100*p,300,1,.45);osc('sine',120*p,50,t+.06,.22,.2,0,.004);woodAt(t+.06,240*p,.12,sfxBus);},
+  fan(){if(!canPlay('ar',2,.08))return;const t=ac.currentTime,p=vr(.05);for(let i=0;i<3;i++){osc('triangle',(200+i*28)*p,(158+i*22)*p,t+i*.022,.12,.09,0,.002);whoosh(t+i*.022,.32,(2000+i*400)*p,(3200+i*500)*p,2600*p,4,.2);}},   // 精弓: three strings at once
+  rift(n){if(!canPlay('rf',1,.15))return;const t=ac.currentTime,p=vr(.05)*(n?1.12:1);osc('sine',90*p,36,t,.35,.15,0,.003);nz(t,.1,.2,'highpass',3800*p,0,.7);metal(t+.01,2200*p,CLANG,.035,.4);
+    for(let i=0;i<5;i++)nz(t+.02+i*.03+Math.random()*.02,.012,.1,'bandpass',3000+Math.random()*2500,0,4);},   // 精石僧: ice cracking up through stone
+  patch(){if(!canPlay('pt',1,.2))return;const t=ac.currentTime;nz(t,.45,.3,'lowpass',300,1400,1.1,0,.2);for(let i=0;i<7;i++)nz(t+.4+Math.random()*2.6,.014,.07,'highpass',2400+Math.random()*3000,0,.7,0,.001);nz(t+.3,2.8,.035,'highpass',4000,5000,.7,0,.5);},   // 精炎靈: the ground catches and sizzles
+  mirror(){if(!canPlay('mr',1,.3))return;const t=ac.currentTime,f=mRoot*8;nz(t,.42,.16,'highpass',3000,7000,.7,0,.4);for(let i=0;i<3;i++)osc('sine',f*PR[i*2]*.98,f*PR[i*2],t,.48,.025,0,.4);},   // 精寒鈴僧 鏡返: a glassy swell gathering into the nova
+  nova(){if(!canPlay('nv',1,.2))return;const t=ac.currentTime,p=vr(.03);metal(t,mRoot*6*p,CLANG,.06,1);osc('sine',110*p,44,t,.35,.22,0,.003);nz(t,.35,.22,'highpass',4200,0,.7);for(let i=0;i<5;i++)osc('sine',2400+Math.random()*2200,1800,t+.02+i*.035,.15,.018,0,.002);},
+  // ---- 二周目 boss moves ----
+  // 回月斬: a whirring blade (tremolo air over two beating metal hums); out = it slows and recedes, back = it comes in faster
+  moon(back){if(!canPlay('mo',1,.25))return;const t=ac.currentTime,d=back?1.1:1,s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),am=ac.createGain(),l=ac.createOscillator(),lg=ac.createGain(),
+      a=back?900:1900,b=back?2100:850;
+    s.buffer=noiseBuf;s.loop=true;f.type='bandpass';f.Q.value=2.2;f.frequency.setValueAtTime(a,t);f.frequency.exponentialRampToValueAtTime(b,t+d);
+    l.frequency.setValueAtTime(back?8:17,t);l.frequency.linearRampToValueAtTime(back?19:8,t+d);lg.gain.value=.5;am.gain.value=.5;l.connect(lg);lg.connect(am.gain);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(back?.12:.42,t+.06);g.gain.linearRampToValueAtTime(back?.42:.14,t+d*.85);g.gain.exponentialRampToValueAtTime(.0005,t+d);
+    s.connect(f);f.connect(am);am.connect(g);g.connect(sfxBus);s.start(t,Math.random()*1.5);l.start(t);s.stop(t+d+.03);l.stop(t+d+.03);
+    for(let i=0;i<2;i++)osc('sine',(back?560:900)*(1+i*.012),(back?900:520)*(1+i*.012),t,d,.025,0,.06);},
+  // 霜鏡分身: a glass-harmonica shimmer as the mirror crane forms; its dive is a falling glassy whistle
+  mirrorClone(){if(!canPlay('mc',1,.4))return;const t=ac.currentTime,f=mRoot*8;
+    for(let i=0;i<4;i++){const o=ac.createOscillator(),g=ac.createGain(),l=ac.createOscillator(),lg=ac.createGain(),ff=f*Math.pow(2,YU[i]/12);o.frequency.value=ff;l.frequency.value=5+i*1.3;lg.gain.value=ff*.004;l.connect(lg);lg.connect(o.frequency);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.022,t+.25+i*.06);g.gain.exponentialRampToValueAtTime(.0005,t+1.4);o.connect(g);g.connect(sfxBus);o.start(t);l.start(t);o.stop(t+1.45);l.stop(t+1.45);}
+    for(let i=0;i<4;i++)metal(t+.1+i*.11,f*2*PR[i+1],PING,.012,.5);nz(t,.9,.05,'highpass',6000,8000,.7,0,.35);},
+  iceDive(){if(!canPlay('id',1,.3))return;const t=ac.currentTime;osc('sine',2600,700,t+.1,.85,.04,0,.2,.8);osc('sine',2640,710,t+.1,.85,.025,0,.2,.8);whoosh(t+.3,.62,600,2600,900,.9,.32);},
+  // 熔海三湧: a low swell rising under the arena for 0.6 s before each surge, bubbling, bigger each time (n = 0..2)
+  surge(n){if(!canPlay('sg2',1,.3))return;n=n||0;const t=ac.currentTime,v=1+n*.3,s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+    s.buffer=noiseBuf;s.loop=true;f.type='lowpass';f.Q.value=2;f.frequency.setValueAtTime(110,t);f.frequency.exponentialRampToValueAtTime(420+n*120,t+.62);
+    g.gain.setValueAtTime(.0005,t);g.gain.exponentialRampToValueAtTime(.4*v,t+.6);g.gain.linearRampToValueAtTime(0,t+.68);s.connect(f);f.connect(g);g.connect(sfxBus);s.start(t,Math.random()*1.5);s.stop(t+.7);
+    const o=ac.createOscillator(),og=ac.createGain();o.type='sine';o.frequency.setValueAtTime(30,t);o.frequency.exponentialRampToValueAtTime(58+n*8,t+.62);
+    og.gain.setValueAtTime(.0005,t);og.gain.exponentialRampToValueAtTime(.2*v,t+.6);og.gain.linearRampToValueAtTime(0,t+.68);o.connect(og);og.connect(sfxBus);o.start(t);o.stop(t+.7);
+    for(let i=0;i<4+n*2;i++)osc('sine',80+Math.random()*90,40,t+Math.random()*.55,.08,.06,0,.005);},
+  // ---- 精魄 spirits: cast cue (k: 1 wolf howl + ghost dash, 2 wingbeats, 3 the ground heaving), the wolf's bite, the crane's volley, each lava geyser ----
+  spirit(k){if(!canPlay('spi',1,.3))return;const t=ac.currentTime,r=mRoot*4;for(let i=0;i<3;i++)osc('sine',r*PR[i*2],r*PR[i*2],t+i*.04,.9,.025,0,.01);whoosh(t,.45,500,2400,800,.8,.22);
+    if(k===1){const o=ac.createOscillator(),g=ac.createGain(),l=ac.createOscillator(),lg=ac.createGain(),p=vr(.04);o.type='triangle';
+      o.frequency.setValueAtTime(330*p,t);o.frequency.exponentialRampToValueAtTime(620*p,t+.18);o.frequency.setValueAtTime(620*p,t+.42);o.frequency.exponentialRampToValueAtTime(400*p,t+.8);
+      l.frequency.value=6;lg.gain.value=9;l.connect(lg);lg.connect(o.frequency);envG(g,t,.08,.12,.85);o.connect(g);g.connect(sfxBus);o.start(t);l.start(t);o.stop(t+.9);l.stop(t+.9);
+      whoosh(t+.08,.4,300,1500,450,.9,.4);}
+    else if(k===2){for(let i=0;i<3;i++)nz(t+i*.07,.06,.3,'lowpass',900,300,.8,0,.012);}
+    else{nz(t,.6,.32,'lowpass',160,320,1.5,0,.2);osc('sawtooth',44,60,t,.6,.04,0,.2);}},
+  bite(){if(!canPlay('bi',1,.2))return;const t=ac.currentTime,p=vr(.05);woodAt(t,700*p,.14,sfxBus);woodAt(t+.05,560*p,.12,sfxBus);osc('sine',100*p,40,t,.35,.3,0,.003);nz(t,.25,.28,'lowpass',1400,300,.8);osc('sawtooth',130*p,85*p,t,.22,.05,0,.01);},
+  volley(){if(!canPlay('vo',1,.2))return;const t=ac.currentTime;for(let i=0;i<7;i++)whoosh(t+i*.02,.32,(2400+i*180)*vr(.05),(4200+i*200)*vr(.05),3000,5,.07);metal(t+.05,mRoot*16,PING,.02,.6);},
+  geyser(){if(!canPlay('gy',3,.1))return;const t=ac.currentTime,p=vr(.1);osc('sine',80*p,30,t,.45,.3,0,.003,.35);whoosh(t,.5,200*p,1100*p,400,.6,.42);nz(t+.05,.4,.1,'highpass',2600,0,.7,0,.05);crackleS(t);},
+  // ---- 修行場: the wooden dummy takes a blow (hollow wood, the post springing on its rope), and soft cues for each timing verdict ----
+  dummy(h){if(!canPlay('dj',2,.05))return;const t=ac.currentTime,p=vr(.06);woodAt(t,(h?240:380)*p,h?.12:.08,sfxBus);osc('sine',(h?160:220)*p,(h?140:200)*p,t,h?.32:.22,h?.08:.05,0,.003);
+    if(canPlay('dr',1,.35)){const d=.24,o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();o.type='sawtooth';o.frequency.setValueAtTime(36*p,t+.06);o.frequency.linearRampToValueAtTime(22*p,t+.06+d);
+      f.type='bandpass';f.frequency.value=1200*p;f.Q.value=8;envG(g,t+.06,h?.09:.06,.02,d);o.connect(f);f.connect(g);g.connect(sfxBus);o.start(t+.06);o.stop(t+.06+d+.03);}},
+  fb(k){if(!canPlay('fb',1,.15))return;const t=ac.currentTime;
+    if(k==='perfect'||k==='wperfect'){osc('sine',mRoot*8,mRoot*8,t+.12,.5,.025,0,.004);osc('sine',mRoot*12,mRoot*12,t+.2,.6,.022,0,.004);}   // under the 識破 ting: a soft two-note answer
+    else if(k==='early'||k==='earlyok')woodAt(t,k==='early'?1650:1450,.045,sfxBus);   // too early: a high tick
+    else if(k==='late'||k==='none'||k==='nost'||k==='whit'){woodAt(t,300,.05,sfxBus);woodAt(t+.08,240,.04,sfxBus);}   // too late / hit: low, falling
+    else woodAt(t,900,.035,sfxBus);},
+  // the boss's spoken line (bossSay): a soft low pad swelling under the subtitle; phase 2 (i = 1) is shorter and leans on a minor second
+  say(i){if(!canPlay('sy',1,1))return;const t=ac.currentTime,r=mRoot*.5,d=i?2.8:4.2,lp=ac.createBiquadFilter(),g=ac.createGain();
+    lp.type='lowpass';lp.frequency.setValueAtTime(260,t);lp.frequency.linearRampToValueAtTime(950,t+d*.4);lp.frequency.exponentialRampToValueAtTime(240,t+d);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.06,t+d*.4);g.gain.exponentialRampToValueAtTime(.0005,t+d);lp.connect(g);g.connect(musicBus);
+    for(const [m,c] of [[1,0],[1.5,4],[2,-6],[i?1.06:1.003,8]]){const o=ac.createOscillator();o.type='sawtooth';o.frequency.value=r*m;o.detune.value=c;o.connect(lp);o.start(t);o.stop(t+d+.05);}},
   menu(k,nav){if(!canPlay('mn',1,.05))return;const t=ac.currentTime;
     if(k==='up'||k==='down'||k==='left'||k==='right'||k==='jump')woodAt(t,k==='down'||k==='right'?1050:1250,.08,sfxBus);
     else if(nav)return;
@@ -429,6 +520,7 @@ const sfx={
     else if(k==='dodge'||k==='pause'||k==='heal')zheng(mRoot*1.5,t,.1,.9,1.12,sfxBus);}
 };
 function crackleS(t){for(let i=0;i<4;i++)nz(t+.04+Math.random()*.35,.015,.12,'highpass',2800+Math.random()*2500,0,.7);}
+window.__gameAudio={sfx,get ac(){return ac},get master(){return master},get out(){return outN},get musicBus(){return musicBus},get sfxBus(){return sfxBus},get ms(){return mMs},get muted(){return muted}};   // test hook: meter the output, fire sounds
 
 // ---- music ----
 const YU=[0,3,5,7,10],GONG_M=[0,2,4,7,9];   // 羽調 (minor-pentatonic colour) for play, 宮調 for victory
@@ -437,7 +529,7 @@ const CHM={1:{root:146.83,dw:'triangle',dlp:900,at:'bandpass',af:420,aq:.6,av:.0
   2:{root:164.81,dw:'sine',dlp:1500,at:'bandpass',af:1500,aq:1.3,av:.03,echo:.16,rv:.52},                // E: cold temple air
   3:{root:130.81,dw:'sawtooth',dlp:260,at:'lowpass',af:170,aq:.8,av:.08,echo:.07,rv:.26},               // C: furnace roar
   4:{root:138.59,dw:'sine',dlp:520,at:'bandpass',af:820,aq:2.4,av:.04,echo:.34,rv:.62}};                  // C#: mind void, breath and space
-const TEMPO={calm:[0,.5,.55,.5,.6],explore:[0,.42,.5,.36,.5],boss:[0,.2,.22,.19,.23],boss2:[0,.17,.19,.16,.19],dead:[0,.7,.7,.7,.7],win:[0,.36,.36,.36,.36],hush:[0,.4,.4,.4,.4]};
+const TEMPO={calm:[0,.5,.55,.5,.6],explore:[0,.42,.5,.36,.5],boss:[0,.2,.22,.19,.23],boss2:[0,.17,.19,.16,.19],dead:[0,.7,.7,.7,.7],win:[0,.36,.36,.36,.36],hush:[0,.4,.4,.4,.4],credits:[0,.52,.52,.52,.52]};
 // phrases: [scale degree, length in steps]; calls end open, responses come home to the tonic
 const CALL=[[[0,2],[1,1],[2,1],[4,4]],[[4,2],[3,1],[2,1],[3,2],[2,4]],[[2,1],[4,1],[5,2],[4,2],[3,4]],[[0,1],[2,1],[1,2],[2,2],[4,4]],[[5,3],[4,1],[2,2],[4,4]],[[-1,1],[0,1],[2,2],[1,1],[2,1],[3,4]]];
 const RESP=[[[4,2],[2,1],[1,1],[0,4]],[[5,2],[4,1],[2,1],[1,2],[0,4]],[[2,1],[1,1],[2,2],[1,1],[-1,1],[0,4]],[[3,2],[2,2],[1,1],[2,1],[0,4]],[[4,1],[5,1],[4,1],[2,1],[3,2],[2,1],[1,1],[0,4]],[[7,2],[5,2],[4,1],[3,1],[4,2],[5,4]]];
@@ -446,7 +538,7 @@ const BRESP=[[[4,1],[3,1],[2,1],[1,1],[0,2],[-1,1],[0,1]],[[2,2],[3,1],[2,1],[0,
 const BASS=[-5,-2,-5,-1,-5,-2,-3,-1],WINM=[0,1,2,3,2,3,5,4,3,4,5,7,6,5],WINC=[-5,0,2,3,5],DEADM=[4,3,2,1,-1,0];
 let mCh=0,mMs='',mRoot=146.83,mMode=YU,ph=null,phI=0,phT=0,phRest=0,phCall=false,phHi=0;
 function nf(d){const n=mMode.length,o=Math.floor(d/n);return mRoot*Math.pow(2,o+mMode[d-o*n]/12);}
-function musicState(){if(mode==='story')return story?story.music:'calm';if(mode==='title')return'calm';if(mode==='win'||mode==='clear')return'win';if(mode==='dead')return'dead';
+function musicState(){if(mode==='story')return story?story.ending?story.credits?'credits':'ending':story.music:'calm';if(mode==='title')return'calm';if(mode==='win'||mode==='clear')return'win';if(mode==='dead')return'dead';
   if(run&&run.dojo)return'calm';
   if(bossStarted&&boss&&!boss.dead)return boss.state==='dying'?'hush':boss.phase===2?'boss2':'boss';return'explore';}
 function setChapter(ch){mCh=ch;const c=CHM[ch],t=ac.currentTime;mRoot=c.root;
@@ -458,13 +550,14 @@ function schedule(){
   if(paused||shopOpen){nextStep=now+.1;drone.gain.setTargetAtTime(.015,now,.4);amb.gain.setTargetAtTime(.012,now,.4);return;}
   const ms=musicState(),ch=mode==='title'||mode==='story'?1:(CHM[worldCh]?worldCh:1),c=CHM[ch],boss_=ms==='boss'||ms==='boss2';
   if(ch!==mCh)setChapter(ch);
-  if(ms!==mMs){mMs=ms;step=0;ph=null;phRest=1;mMode=ms==='win'?GONG_M:YU;}
+  if(ms!==mMs){mMs=ms;step=0;ph=null;phRest=1;mMode=ms==='win'||ms==='ending'||ms==='credits'?GONG_M:YU;}
   const dur=(TEMPO[ms]||TEMPO.calm)[ch];
-  drone.gain.setTargetAtTime(boss_?(ch===3?.065:.045):ms==='dead'||ms==='hush'?.015:ms==='calm'?.028:.035,now,.8);
+  drone.gain.setTargetAtTime(boss_?(ch===3?.065:.045):ms==='dead'||ms==='hush'?.015:ms==='ending'||ms==='credits'?.022:ms==='calm'?.028:.035,now,.8);
   // ambience gusts: slow incommensurate sines; the crane's frost storm howls
   const gust=.7+.3*Math.sin(now*.31)+.15*Math.sin(now*1.13),storm=ch===2&&ms==='boss2'?2.6:1;
   amb.gain.setTargetAtTime(c.av*gust*storm*(boss_?.7:ms==='dead'?.5:ms==='calm'&&mode==='title'?.6:1),now,.6);
   ambF.frequency.setTargetAtTime(c.af*(1+.25*Math.sin(now*.23))*(storm>1?1.4:1),now,.6);
+  if(ms==='ending'){endSched(now);nextStep=now+.05;return;}   // the ending's panels run off their own cue sheet
   if(nextStep<now-.2)nextStep=now+.05;
   const ahead=mode==='story'||warmJobs.length?.6:.3;   // story screens / the ending, and while caches are being pre-built: schedule further ahead so a long frame can't gap the music
   while(nextStep<now+ahead){playStep(ms,step,nextStep,ch,dur);nextStep+=dur;step++;}
@@ -473,6 +566,9 @@ function playStep(ms,b,t,ch,dur){
   if(ms==='hush')return;
   if(ms==='win'){winStep(b,t,dur);return;}
   if(ms==='dead'){if(b===0)bellAt(t,mRoot*.5,.09,musicBus,6);if(b<24&&b%4===2)xiao(nf(DEADM[b>>2]),t,.05,dur*3.6,0);else if(b>=28&&b%8===0)zheng(nf(-5),t,.07,3,0,zBus,0,1);return;}
+  if(ms==='credits'){   // credits scroll: a calm 宮調 theme, guzheng calls / xiao answers over a slow pedal, a far bell every 32 steps
+    if(b%32===0)bellAt(t,mRoot,.06,musicBus,5);if(b%16===0)zheng(nf(-5),t,.11,3.4,0,zBus,0,1);else if(b%16===8&&Math.random()<.6)zheng(nf(-3),t,.06,2.6);
+    if(b>=2)leadStep(ms,t,dur,1);return;}
   const q=b%16,b2=ms==='boss2';
   if(ms==='boss'||ms==='boss2'){
     if(ch===4){   // 心猿: heartbeat drum, distant bell, breath; phase 2 adds a ticking clock and dissonant harmonics
@@ -542,6 +638,32 @@ function winStep(b,t,dur){   // victory: gong, rising guzheng line in 宮調 ove
   else if(b===28){taiko(t,.24,55);for(let i=0;i<WINC.length;i++)zheng(nf(WINC[i]),t+i*.05,.09,3.6,0,zBus,0,i===4);xiao(nf(10),t+.25,.045,2.6,1);}
   else if(b>40&&b%16===8)zheng(nf(Math.random()<.5?5:7),t,.05,2.6,0,zBus,1);
 }
+// 終章 (musicState 'ending'): one cue sheet per panel, timed on the panel's own clock (story.pt) so a pause, a skip or a
+// long frame keeps it on the picture. A cue is [seconds into the panel, fn(audio time)]; nf() is in 宮調 here (D, chapter-1 root).
+const ecZ=(d,v,len,bend)=>t=>zheng(nf(d),t,v,len,bend||0,zBus,0,1),ecH=(d,v)=>t=>zheng(nf(d),t,v,2.6,0,zBus,1),
+  ecX=(d,v,len,br)=>t=>xiao(nf(d),t,v,len,br),ecW=f=>t=>woodAt(t,f,.045,musicBus),ecT=t=>taiko(t,.05,62);
+const END_SH=[[.9,0],[1.4,7],[1.64,8],[1.88,9],[2.3,8],[2.54,9],[2.78,10],[3.02,11],[3.26,12],[3.3,10],[3.54,11],[3.78,12],[4.02,13],[4.26,14],[4.5,15]];   // endShrines: when each lights (near bank first, then row by row, farther = higher and softer)
+const END_CUE={
+  lamps:[[.1,t=>bellAt(t,mRoot*.5,.1,musicBus,6)],[.5,ecZ(-5,.1,4.5,.94)],   // a low bell and guqin; one rising note per lamp-height, three harmonics as the lamps take their places
+    [1.2,ecZ(0,.08,2.2)],[1.75,ecZ(1,.075,2)],[2.3,ecZ(2,.08,2)],[2.85,ecZ(3,.075,2)],[3.4,ecZ(4,.08,2)],[3.95,ecZ(5,.085,2.4,.94)],
+    [4.6,t=>{for(let i=0;i<3;i++)zheng(nf(5+i*2),t+i*.12,.06,2.8,0,zBus,1);bellAt(t,mRoot*2,.045,musicBus,5);}],[5.5,ecX(4,.045,1.2)],[6.4,ecX(2,.045,.9)],[6.9,ecZ(0,.08,3)]],
+  seasons:[[.2,ecZ(-5,.09,3)],[.9,ecX(7,.032,.32,1)],[1.2,ecX(9,.032,.32,1)],[1.5,ecX(8,.032,.8,1)],   // spring dizi, summer guzheng, autumn xiao and falling leaves, winter harmonics
+    [2.6,ecT],[2.6,ecZ(2,.07,1)],[2.8,ecZ(4,.07,1)],[3,ecZ(5,.08,1.4)],[3.3,ecZ(4,.06,1)],[3.45,ecZ(2,.065,1.6)],
+    [4,ecX(3,.045,1.2)],[4.9,t=>gliss(t,7,6,-1,.026)],[5.5,ecH(5,.06)],[6,ecH(9,.05)],[6.3,t=>bellAt(t,mRoot*2,.035,musicBus,4)],[6.6,ecZ(0,.07,2.5)]],
+  shrines:[[.1,ecZ(-5,.09,4)],...END_SH.map(([at,d],i)=>[at,i?t=>metal(t,nf(d)*2,PING,i<4?.03:i<9?.024:.018,1.6,musicBus):t=>{bellAt(t,mRoot*2,.05,musicBus,4);zheng(nf(5),t,.05,2.6,0,zBus,1);}]),
+    [5,ecX(4,.04,1.4)],[6.2,ecX(2,.04,1.1)],[6.8,ecZ(0,.06,2.4)]],
+  peak:[[0,t=>whoosh(t,4.6,260,800,360,.5,.07,musicBus)],[.4,ecZ(-5,.08,4)],[1.2,ecX(4,.05,1.7)],[2.9,ecX(5,.05,.8)],[3.7,ecX(4,.045,.8)],   // mountain wind and a lone xiao
+    [3.9,t=>whoosh(t,4.6,300,950,380,.5,.06,musicBus)],[4.5,ecX(2,.05,1.7)],[6.2,ecX(1,.045,.8)],[7,ecX(0,.05,1.6)]],
+  kids:[[.5,ecT],[.5,ecW(900)],[.75,ecW(1100)],[1,ecW(900)],[1.15,ecW(1250)],[1.4,ecX(7,.04,.3,1)],[1.7,ecX(9,.04,.3,1)],[2,ecX(8,.04,.3,1)],[2.3,ecX(7,.04,.7,1)],   // sticks clacking, a playful dizi, guzheng answering
+    [3.2,ecT],[3.2,ecZ(5,.07,1)],[3.45,ecZ(4,.06,1)],[3.7,ecZ(2,.06,1)],[3.95,ecZ(4,.07,1.6)],[4.6,ecW(1000)],[4.8,ecW(1250)],[4.95,ecW(1000)],
+    [5.4,ecX(9,.04,.3,1)],[5.7,ecX(10,.04,.9,1)],[6.6,ecZ(0,.08,2.5)],[6.6,ecZ(-5,.06,2.5)]],
+  staff:[[.3,t=>bellAt(t,mRoot*.5,.13,musicBus,7)],[5.6,ecH(0,.04)]],   // a single low bell; one harmonic as the carving wears away
+  shade:[[.3,ecZ(-5,.09,3.4,.94)],[1,t=>nz(t,2.6,.035,'bandpass',500,1300,3,musicBus,1.2)],[2.4,t=>bellAt(t,mRoot*.53,.05,musicBus,4)],[4.4,ecH(1,.04)],[5.8,ecZ(-4,.07,2.6)]]};
+for(const k in END_CUE)END_CUE[k].sort((a,b)=>a[0]-b[0]);
+let endS=null,endPi=-1,endN=0;
+function endSched(now){const s=story;if(!s||s.credits)return;if(s!==endS||s.pi!==endPi){endS=s;endPi=s.pi;endN=0;}
+  const L=END_CUE[s.ids[s.pi]];if(!L)return;const t0=now-s.pt;   // audio time at which this panel began
+  while(endN<L.length&&t0+L[endN][0]<now+.5){const c=L[endN++],at=t0+c[0];if(at>now-.3)c[1](Math.max(at,now+.03));}}
 
 // ---------- state ----------
 let mode='title',titleSub='main',titleSel=0,diffSel=clamp(parseInt(store.get('gunpo-diff')||'1',10)||0,0,2),saveCache=null;
@@ -1325,13 +1447,13 @@ function startVault(){
   const spent=Math.floor(P.focus);P.focus-=spent;P.spent=spent;P.vaultDmg=Math.round(14+P.charge*18+spent*24);
   P.boomed=false;newHit();setP('vault');sfx.swing(5);}
 function knockOff(fromX){P.charge=0;setP('tumble');P.vx=(P.x<fromX?-1:1)*210;P.vy=-160;P.inv=Math.max(P.inv,1);
-  addText(P.x,P.y-112,'失足','#e0614f',18);inkBurst(P.x,P.y-40,4,160,7);}
-function enterThrust(pre){P.charge=pre||0;P.thrLv=thrLv(P.charge);P.vx=0;buf.heavy=0;buf.down=0;setP('thrustCharge');sfx.charge();stanceMark('戳');}
+  addText(P.x,P.y-112,'失足','#e0614f',18);sfx.knock();inkBurst(P.x,P.y-40,4,160,7);}
+function enterThrust(pre){P.charge=pre||0;P.thrLv=thrLv(P.charge);P.vx=0;buf.heavy=0;buf.down=0;setP('thrustCharge');sfx.thrCharge(pre);stanceMark('戳');}
 function startThrust(){
   const lv=P.thrLv|0,spent=lv?Math.floor(P.focus):0;P.focus-=spent;
   P.thr={lv,spent,dmg:Math.round(THR.dmg[lv]+spent*22),reach:THR.reach[lv]+spent*15,knock:THR.knock[lv]};
   spend(THR.st[lv]);P.queued=false;P.thrFx=false;newHit();setP('thrust');sfx.thrust(lv);}
-function startSweep(){if(P.exhaust&&P.st<10){setP('idle');return;}spend(10);P.midDone=false;newHit();setP('sweep');sfx.swing(3);}
+function startSweep(){if(P.exhaust&&P.st<10){setP('idle');return;}spend(10);P.midDone=false;newHit();setP('sweep');sfx.sweep();}
 function playerBox(){return{x:P.x-15,y:P.y-88,w:30,h:88};}
 function playerHit(x,face){
   const s=P.state,t=P.t,y=P.y;
@@ -1412,8 +1534,8 @@ function updatePlayer(dt){
     // ---- 立棍 ----
     case 'poleUp':case 'perch':{
       P.vx=0;P.vy=0;P.ground=false;P.charge=Math.min(1.4,P.charge+dt*(P.state==='perch'?1.2:1));take('up');
-      if(P.state==='poleUp'){const k=clamp((P.t-.06)/.18,0,1);P.y=GROUND-POLE_H*(1-(1-k)*(1-k));if(P.t>=.24)setP('perch');}
-      else{P.y=GROUND-POLE_H;P.st=Math.max(0,P.st-POLE_DRAIN*dt);if(P.st<=0)P.exhaust=true;if(move)P.face=move;}
+      if(P.state==='poleUp'){const k=clamp((P.t-.06)/.18,0,1);P.y=GROUND-POLE_H*(1-(1-k)*(1-k));if(P.t>=.24){setP('perch');sfx.perch(1);}}
+      else{P.y=GROUND-POLE_H;P.st=Math.max(0,P.st-POLE_DRAIN*dt);if(P.st<=0)P.exhaust=true;if(move)P.face=move;if(Math.random()<dt*.9)sfx.perch();}
       if(Math.random()<.4)parts.push({x:P.x+rnd(-26,26),y:P.y-rnd(0,90),vx:0,vy:-rnd(40,110),life:.5,max:.5,col:P.charge>1?'#ffd36b':'#d9a441',r:rnd(1,3),g:0});
       if(take('dodge'))tryDodge(move);
       else if(P.state==='perch'&&take('jump')){P.vy=-300;setP('jump');P.airUsed=false;sfx.jump();chargeStop();}
@@ -1421,13 +1543,13 @@ function updatePlayer(dt){
       break;}
     case 'vault':
       if(P.t<.1){P.vy=-240;P.vx=P.face*150;}else{P.vy=1500;P.vx=P.face*110;}
-      if(P.ground&&P.t>.1){setP('vaultLand');newHit();const sp=P.spent;sfx.slam(sp);shake=8+sp*3;kickZoom(1.07+sp*.02,.24);if(sp>=2)flashFx=.1;
+      if(P.ground&&P.t>.1){setP('vaultLand');newHit();const sp=P.spent;sfx.vaultLand(sp);shake=8+sp*3;kickZoom(1.07+sp*.02,.24);if(sp>=2)flashFx=.1;
         burst(P.x,GROUND,26+sp*8,sp?'#ffd36b':'#b9a77f',300,.7,600);ring(P.x,GROUND,150+sp*25,sp?'rgba(255,211,107,.9)':undefined);ring(P.x,GROUND,90,'rgba(20,14,10,.6)');
         inkBurst(P.x,GROUND-12,6+sp*2,260,10);inkSplat(P.x,6);
         if(ST.quake&&sp>0)for(const d of[-1,1])proj.push({kind:'quake',x:P.x+d*70,vx:d*520,life:.7,dmg:Math.round(P.vaultDmg*.4),set:new Set()});}
       break;
     case 'vaultLand':P.vx=0;if(P.t>.3&&take('dodge'))tryDodge(move);else if(P.t>=.5)setP('idle');break;
-    case 'tumble':P.vx*=.985;if(P.ground&&P.t>.05){setP('down');dust(P.x,10);shake=Math.max(shake,5);sfx.land();}break;
+    case 'tumble':P.vx*=.985;if(P.ground&&P.t>.05){setP('down');dust(P.x,10);shake=Math.max(shake,5);sfx.fall();}break;
     case 'down':P.vx*=.8;if(P.t>=.42)setP('idle');break;
     // ---- 戳棍 ----
     case 'thrustCharge':{
@@ -1449,7 +1571,7 @@ function updatePlayer(dt){
       break;}
     case 'sweep':
       P.vx=P.t<.1?P.face*120:P.vx*.85;
-      if(P.t>=.22&&!P.midDone){P.midDone=true;newHit();sfx.swing(2);}
+      if(P.t>=.22&&!P.midDone){P.midDone=true;newHit();}
       if(P.t>.36&&take('dodge'))tryDodge(move);else if(P.t>=.52)setP('idle');
       break;
     case 'spirit':updateSpiritCast(dt,move);break;
@@ -1617,7 +1739,7 @@ function updateWolf(e,dt){
   else if(e.state==='idle'){e.vx*=.8;if(ad<520&&P.state!=='dead'){e.state='chase';e.t=0;}}
   else if(e.state==='chase'){e.face=dx>0?1:-1;e.vx=e.face*165;if(ad<150&&e.t>.3/aggr()){e.state='wind';e.t=0;e.vx=0;sfx.growl();}if(P.state==='dead')e.state='idle';}
   else if(e.state==='wind'){e.vx=-e.face*25;e.face=dx>0?1:-1;if(e.t>=(e.w2?.34:.48)){
-    if(e.elite&&!e.w2){e.state='feint';e.t=0;e.vx=e.face*430;sfx.growl();}   // 精狼: a stutter-step feint first, then two real lunges
+    if(e.elite&&!e.w2){e.state='feint';e.t=0;e.vx=e.face*430;sfx.feint();}   // 精狼: a stutter-step feint first, then two real lunges
     else{e.state='lunge';e.t=0;e.vx=e.face*500;}}}
   else if(e.state==='feint'){e.vx*=.8;if(e.t>=.26){e.state='wind';e.t=0;e.w2=1;e.lunges=0;}}
   else if(e.state==='lunge'){e.vx*=.95;if(e.t>=.42){if(e.elite&&e.w2&&e.lunges<1){e.lunges++;e.state='wind';e.t=0;}else{e.state='recover';e.t=0;e.w2=0;}}}
@@ -1635,7 +1757,7 @@ function updateShield(e,dt){
     case 'recover':e.vx*=.8;if(e.t>=.85){e.state='guard';e.t=0;e.cd=rnd(.8,1.6);}break;
     case 'hurt':e.vx*=.86;if(e.t>=e.stun){e.state='guard';e.t=0;e.cd=rnd(.3,.8);}break;
     case 'broken':e.vx*=.88;if(e.t>=1.4){e.state='guard';e.t=0;e.cd=.5;}break;
-    case 'bashWind':e.vx=-e.face*30;if(e.t<.2)turnSlow(e,dx,dt,.05);if(e.t>=.36){e.state='bash';e.t=0;e.vx=e.face*360;sfx.heave();}break;   // 精盾 counter-bash (eliteBash)
+    case 'bashWind':e.vx=-e.face*30;if(e.t<.2)turnSlow(e,dx,dt,.05);if(e.t>=.36){e.state='bash';e.t=0;e.vx=e.face*360;sfx.bash();}break;   // 精盾 counter-bash (eliteBash)
     case 'bash':e.vx*=.86;if(e.t>=.3){e.state='recover';e.t=0;}break;
   }
   e.bashCd=Math.max(0,(e.bashCd||0)-dt);
@@ -1649,7 +1771,7 @@ function updateArcher(e,dt){
       if(ad<280)e.vx=-e.face*150;else if(ad>480)e.vx=e.face*90;else e.vx*=.8;
       e.cd-=dt*aggr();if(e.cd<=0&&ad<650&&P.state!=='dead'){e.state='aim';e.t=0;e.vx=0;sfx.draw();}break;
     case 'aim':e.face=dx>0?1:-1;e.vx=0;
-      if(e.t>=(e.elite?1.1:.9)){e.state='loose';e.t=0;sfx.arrow();
+      if(e.t>=(e.elite?1.1:.9)){e.state='loose';e.t=0;if(e.elite)sfx.fan();else sfx.arrow();
         if(e.elite)for(const k of ARROW_FAN)proj.push({kind:'arrow',x:e.x+e.face*34,y:e.y-64,vx:e.face*610,vy:k*610,life:1.6,dmg:11});   // 精弓: three-arrow fan
         else proj.push({kind:'arrow',x:e.x+e.face*34,y:e.y-64,vx:e.face*640,life:1.6,dmg:12});}break;
     case 'loose':if(e.t>.45){e.state='move';e.t=0;e.cd=rnd(1.9,2.9);}break;
@@ -1846,7 +1968,7 @@ function updateImp(e,dt){
     case 'chase':e.face=dx>0?1:-1;e.vx=e.face*205;if(ad<95&&P.state!=='dead'){e.state='wind';e.t=0;e.vx=0;sfx.fuse();}if(P.state==='dead')e.state='idle';break;
     case 'wind':e.vx*=.8;if(e.t>=.6){sfx.blast();shake=Math.max(shake,5);burst(e.x,e.y-20,28,'#ff8a3a',240,.7,300);ring(e.x,GROUND,110,'rgba(255,140,60,.9)');
       proj.push({kind:'burst',x:e.x,r:105,life:.12,dmg:16});e.dead=true;e.state='dead';e.t=0;e.hp=0;
-      if(e.elite)proj.push({kind:'firepatch',x:e.x,r:66,t:0,life:3.4,dmg:7});}break;   // 精炎靈: leaves a burning patch
+      if(e.elite){proj.push({kind:'firepatch',x:e.x,r:66,t:0,life:3.4,dmg:7});sfx.patch();}}break;   // 精炎靈: leaves a burning patch
     case 'hurt':e.vx*=.85;if(e.t>=e.stun){e.state='chase';e.t=0;}break;
   }
   e.x+=e.vx*dt;e.x=clamp(e.x,30,SHRINE_X-40);
@@ -1871,7 +1993,7 @@ function updatePango(e,dt){
       if(pd){e.state='burrow';e.t=0;e.vx=0;}
       else if(e.cd<=0&&ad<120){e.state='wind';e.t=0;e.vx=0;sfx.glint();}
       else if(e.t>2.4||(ad>280&&e.t>.6)){e.state='burrow';e.t=0;e.vx=0;sfx.dig();}break;
-    case 'wind':e.vx=0;if(e.t<.2)e.face=dx>0?1:-1;if(e.t>=.48){e.state='slash';e.t=0;e.vx=e.face*280;sfx.claw();}break;
+    case 'wind':e.vx=0;if(e.t<.2)e.face=dx>0?1:-1;if(e.t>=.48){e.state='slash';e.t=0;e.vx=e.face*280;sfx.claw(1);}break;
     case 'slash':e.vx*=.88;if(e.t>=.32){e.state='recover';e.t=0;}break;
     case 'recover':e.vx*=.8;if(e.t>=.65/A){e.state='burrow';e.t=0;sfx.dig();}break;
     case 'burrow':e.vx=0;if(e.t>=.22&&!e.under){e.under=true;burst(e.x,GROUND,14,'#6b5a42',160,.5,600);}if(e.t>=.55){e.state='tunnel';e.t=0;}break;
@@ -1962,7 +2084,7 @@ function updateCinder(e,dt){
     case 'spawn':e.vx*=Math.pow(.05,dt);if(e.t>=.5){e.state='chase';e.t=0;}break;
     case 'chase':e.face=dx>0?1:-1;e.vx+=((ad>95&&!pd?e.face*150:0)-e.vx)*Math.min(1,dt*4);e.cd-=dt*A;
       if(!pd&&e.cd<=0&&ad<160){e.state='wind';e.t=0;sfx.hiss();}break;
-    case 'wind':e.vx+=(-e.face*40-e.vx)*Math.min(1,dt*6);if(e.t>=.42){e.state='dash';e.t=0;e.vx=e.face*520;}break;
+    case 'wind':e.vx+=(-e.face*40-e.vx)*Math.min(1,dt*6);if(e.t>=.42){e.state='dash';e.t=0;e.vx=e.face*520;sfx.cinder();}break;
     case 'dash':e.vx*=Math.pow(.15,dt);if(Math.random()<.7)parts.push({x:e.x,y:e.y-44+rnd(-6,6),vx:-e.vx*.1,vy:rnd(-20,20),life:.3,max:.3,col:Math.random()<.5?'#ff8a3a':'#4a4440',r:rnd(1.5,3),g:0});
       if(e.t>=.3){e.state='recover';e.t=0;}break;
     case 'recover':e.vx*=.85;if(e.t>=.75/A){e.state='chase';e.t=0;e.cd=rnd(.7,1.3);}break;
@@ -1986,28 +2108,29 @@ const ngPace=()=>ngOn()?1+.22*run.ng:1;   // the story bosses pick their next mo
 const ARROW_FAN=[-.24,0,.1];                       // slopes (vy/vx): the high arrow catches a jump, the low one skims the shins
 const RIFT_AT=[.8,1.65],RIFT_ON=.16;                // rift eruptions (s after the slam) and how long the spikes stay up
 const MAGMA=[[1.05,26],[2.05,44],[2.9,62]],MAGMA_ON=.3;   // surge times (s) and lava heights (px): jump, 立棍 or dodge through each
-function eliteBash(e){if(e.bashCd>0||(e.state!=='guard'&&e.state!=='idle'))return;e.state='bashWind';e.t=0;e.vx=0;e.bashCd=2.4;e.guardFlash=.3;sfx.glint();}
-function mirrorNova(o){o.mirror=0;const b=enemyBox(o);proj.push({kind:'nova',x:o.x,y:b.y+b.h*.5,r:112,t:0,warn:.42,dmg:12,hit:false,life:1});sfx.hbell(2);addText(o.x,b.y-30,'鏡返','#cfeeff',22);}
+function eliteBash(e){if(e.bashCd>0||(e.state!=='guard'&&e.state!=='idle'))return;e.state='bashWind';e.t=0;e.vx=0;e.bashCd=2.4;e.guardFlash=.3;sfx.bashGlint();}
+function mirrorNova(o){o.mirror=0;const b=enemyBox(o);proj.push({kind:'nova',x:o.x,y:b.y+b.h*.5,r:112,t:0,warn:.42,dmg:12,hit:false,life:1});sfx.mirror();addText(o.x,b.y-30,'鏡返','#cfeeff',22);}
 function bossArc(e,dt,face){const s=e.spd,w=e.wind;e.vx=0;
   if(!e.thrown){if(e.t<w*.7)face();
     if(Math.random()<.6)parts.push({x:e.x+e.face*rnd(130,160),y:GROUND-rnd(0,6),vx:-e.face*rnd(40,160),vy:-rnd(60,220),life:.35,max:.35,col:Math.random()<.5?'#ffe7a8':'#e2763b',type:'streak',g:0});
-    if(e.t>=w){e.thrown=true;sfx.swing(6);sfx.dash();shake=Math.max(shake,6);burst(e.x+e.face*120,GROUND,16,'#e2763b',220,.5,500);ring(e.x+e.face*120,GROUND,90,'rgba(255,170,90,.8)');
+    if(e.t>=w){e.thrown=true;sfx.moon(0);sfx.dash();shake=Math.max(shake,6);burst(e.x+e.face*120,GROUND,16,'#e2763b',220,.5,500);ring(e.x+e.face*120,GROUND,90,'rgba(255,170,90,.8)');
       proj.push({kind:'arc',x:e.x+e.face*90,y:GROUND-32,r:32,vx:e.face*900*s,dir:e.face,t:0,ret:false,dmg:16,life:1});}}
   else if(e.t>w+2.8/s||!proj.some(p=>p.kind==='arc')){e.state='recover';e.t=0;}
 }
 function spawnMirror(e){let sd=P.x>e.x?1:-1;if(P.x+sd*250<arena.l+70||P.x+sd*250>arena.r-70)sd=-sd;const x=clamp(P.x+sd*250,arena.l+70,arena.r-70);   // across the player from the real crane, on screen
   proj.push({kind:'mirror',x,y:GROUND-180,sx:x,sy:GROUND-180,tx:x,face:x<P.x?1:-1,t:0,st:'hover',st_t:0,warn:9,r:60,dmg:15,anim:0,life:1});
-  sfx.shard(false);sfx.screech();burst(x,GROUND-200,26,'#d8f0ff',220,.7);ring(x,GROUND,120,'rgba(190,230,255,.7)');addText(x,GROUND-270,'霜鏡','#cfeeff',24);}
+  sfx.mirrorClone();sfx.screech();burst(x,GROUND-200,26,'#d8f0ff',220,.7);ring(x,GROUND,120,'rgba(190,230,255,.7)');addText(x,GROUND-270,'霜鏡','#cfeeff',24);}
 function updateNg(dt){
   if(!P)return;const pb=playerBox(),dodged=()=>P.state==='dodge'&&P.t<.28,bz=boss&&!boss.dead?boss:null,held=bz&&bz.frozen>0;
   if(mode==='play'&&!bossStarted&&run.ng>0)for(const e of enemies)if(e.elite&&!e.dead&&Math.abs(e.x-P.x)<560){hint('elite','精英：身燃赤焰、頂「精」印的妖怪氣血更厚，各有一手新招；擊倒得雙倍靈蘊');break;}
+  for(const e of enemies)if(e.elite&&!e.auraS&&!e.dead&&Math.abs(e.x-P.x)<520){e.auraS=1;sfx.aura();}   // an elite closing in: a faint flame crackle
   for(const p of proj){
     switch(p.kind){
       case 'rift':{p.t+=dt;const at=RIFT_AT[p.n];
         if(at===undefined){if(p.t>RIFT_AT[RIFT_AT.length-1]+.6)p.life=0;break;}
         p.warn=at;
         if(p.t<at){if(at-p.t<.45&&Math.random()<.5)parts.push({x:p.x+rnd(-p.hw,p.hw),y:GROUND-2,vx:rnd(-10,10),vy:-rnd(40,120),life:.35,max:.35,col:'#d8f0ff',r:rnd(1.5,3),g:0});break;}
-        if(!p['b'+p.n]){p['b'+p.n]=1;sfx.shard(false);shake=Math.max(shake,4);burst(p.x,GROUND-20,16,'#cfeeff',220,.5,500);ring(p.x,GROUND,p.hw+20,'rgba(190,230,255,.8)');}
+        if(!p['b'+p.n]){p['b'+p.n]=1;sfx.rift(p.n);shake=Math.max(shake,4);burst(p.x,GROUND-20,16,'#cfeeff',220,.5,500);ring(p.x,GROUND,p.hw+20,'rgba(190,230,255,.8)');}
         if(p.t<at+RIFT_ON){if(!p.hit&&overlap(pb,{x:p.x-p.hw,y:GROUND-70,w:p.hw*2,h:70})&&(hurtPlayer(p.dmg,p.x)||dodged()))p.hit=true;}
         else{p.n++;p.hit=false;}
         break;}
@@ -2016,11 +2139,11 @@ function updateNg(dt){
           if(P.y>GROUND-26&&P.state!=='dodge'&&Math.abs(P.x-p.x)<p.r+12)hurtPlayer(p.dmg,p.x);}   // P.inv throttles the ticks; a dodge or a jump crosses it unhurt
         break;}
       case 'nova':{p.t+=dt;
-        if(p.t>=p.warn&&!p.boomed){p.boomed=true;sfx.toll();sfx.wardBreak();shake=Math.max(shake,4);ring(p.x,GROUND,p.r+10,'rgba(200,236,255,.9)');burst(p.x,p.y,22,'#d8f0ff',280,.5);}
+        if(p.t>=p.warn&&!p.boomed){p.boomed=true;sfx.nova();shake=Math.max(shake,4);ring(p.x,GROUND,p.r+10,'rgba(200,236,255,.9)');burst(p.x,p.y,22,'#d8f0ff',280,.5);}
         if(p.t>=p.warn&&p.t<p.warn+.14&&!p.hit&&overlap(pb,{x:p.x-p.r,y:GROUND-150,w:p.r*2,h:150})&&(hurtPlayer(p.dmg,p.x)||dodged()))p.hit=true;
         if(p.t>p.warn+.4)p.life=0;break;}
       case 'arc':{if(held)break;p.t+=dt;const k=p.ret?1:0;
-        if(!p.ret){p.x+=p.vx*dt;p.vx*=Math.pow(.2,dt);if(p.t>.95||Math.abs(p.vx)<120||(arena&&(p.x<arena.l+30||p.x>arena.r-30))){p.ret=true;p.tr=p.t;sfx.swing(6);}}
+        if(!p.ret){p.x+=p.vx*dt;p.vx*=Math.pow(.2,dt);if(p.t>.95||Math.abs(p.vx)<120||(arena&&(p.x<arena.l+30||p.x>arena.r-30))){p.ret=true;p.tr=p.t;sfx.moon(1);}}
         else{const bx=bz?bz.x:p.x,d=bx-p.x,sp=Math.min(860,180+(p.t-p.tr)*900);p.vx=(Math.sign(d)||1)*sp;p.x+=p.vx*dt;
           if(Math.abs(d)<40||!bz||p.t>4.5){p.life=0;if(bz){sparks(bz.x+bz.face*30,GROUND-120,10,'#ffe7a8');sfx.clang();}break;}}
         if(Math.random()<.7)parts.push({x:p.x-Math.sign(p.vx)*rnd(0,20),y:GROUND-rnd(2,40),vx:-p.vx*.15,vy:-rnd(20,90),life:.35,max:.35,col:Math.random()<.5?'#ffd08a':'#e2763b',r:rnd(1.5,3),g:0});
@@ -2029,7 +2152,7 @@ function updateNg(dt){
       case 'mirror':{if(held)break;p.t+=dt;p.st_t+=dt;p.anim+=dt;
         if(!bz||bz.state==='dying'){p.life=0;burst(p.x,p.y-60,24,'#d8f0ff',220,.6);break;}
         if(p.st==='hover'){p.y=GROUND-180+Math.sin(p.t*4+1)*10;p.face=P.x>p.x?1:-1;
-          if((bz.state==='landed'&&bz.t>.05)||!bz.mirror||p.t>3.6){p.st='wind';p.st_t=0;p.sx=p.x;p.sy=p.y;p.tx=clamp(P.x,arena.l+50,arena.r-50);sfx.screech();sfx.shard(false);}}
+          if((bz.state==='landed'&&bz.t>.05)||!bz.mirror||p.t>3.6){p.st='wind';p.st_t=0;p.sx=p.x;p.sy=p.y;p.tx=clamp(P.x,arena.l+50,arena.r-50);sfx.screech();sfx.iceDive();}}
         if(p.st==='wind'){if(p.st_t<.3)p.tx=clamp(P.x,arena.l+50,arena.r-50);p.face=p.tx>p.x?1:-1;p.y=p.sy-ease(p.st_t/.6)*30;p.warn=p.t+(.6-p.st_t)+.3;
           if(p.st_t>=.6){p.st='dive';p.st_t=0;p.sx=p.x;p.sy=p.y;}}
         else if(p.st==='dive'){const k=clamp(p.st_t/.3,0,1);p.x=p.sx+(p.tx-p.sx)*k;p.y=p.sy+(GROUND-p.sy)*k*k;
@@ -2043,7 +2166,7 @@ function updateNg(dt){
         p.t+=dt;const S=MAGMA[p.n];
         if(!S){if(p.end===undefined)p.end=p.t;if(p.t>p.end+.5)p.life=0;break;}
         p.warn=S[0];p.h=S[1];
-        if(p.t>=S[0]-.6&&p.t<S[0]&&!p['w'+p.n]){p['w'+p.n]=1;sfx.tremor();}
+        if(p.t>=S[0]-.6&&p.t<S[0]&&!p['w'+p.n]){p['w'+p.n]=1;sfx.surge(p.n);}
         if(p.t>=S[0]&&!p['b'+p.n]){p['b'+p.n]=1;sfx.erupt();sfx.pillar();shake=Math.max(shake,6+p.n*2);}
         if(p.t>=S[0]&&p.t<S[0]+MAGMA_ON){const top=GROUND-S[1];
           if(Math.random()<.9)parts.push({x:rnd(arena.l,arena.r),y:top,vx:rnd(-20,20),vy:-rnd(80,240),life:.5,max:.5,col:Math.random()<.5?'#ffd36b':'#ff7a2a',r:rnd(2,4),g:500});
@@ -5107,7 +5230,7 @@ function castSpirit(){
   P.soul=0;P.spiritKind=k;P.spiritSet=new Set();P.spiritStep=0;P.spiritCast={kills:0};setP('spirit');
   if(!run.dojo){achData.s|=1<<k;if((achData.s&14)===14)achUnlock('spirits');achUnlock('spirit');achSave();}P.inv=Math.max(P.inv,k===1?.62:k===2?.5:.8);
   run.stats.spirits=(run.stats.spirits||0)+1;
-  glyphFx(P.x,P.y-150,SPIRITS[k].glyph,96);flashFx=.12;kickZoom(1.08,.35,{x:P.x+P.face*80,y:P.y-70});sfx.clone();
+  glyphFx(P.x,P.y-150,SPIRITS[k].glyph,96);flashFx=.12;kickZoom(1.08,.35,{x:P.x+P.face*80,y:P.y-70});sfx.spirit(k);
   inkBurst(P.x,P.y-50,6,180,10);
 }
 function spiritHit(box,set,hb,ox,main,cast){
@@ -5124,13 +5247,13 @@ function updateSpiritCast(dt,move){
     else if(t<.42){P.vx=P.face*1100;spiritHit({x:P.x-55,y:P.y-150,w:110,h:150},P.spiritSet,{dmg:68,heavy:true,breaker:true,knock:320},P.x-P.face*60,true);
       if(Math.random()<.7)wisps(P.x-P.face*30,P.y-30,1,30);
       if(spiritFx.length<40)spiritFx.push({kind:'ghost',x:P.x,y:P.y,face:P.face,t:0,life:.28,anim:P.anim});}
-    else{P.vx*=.8;if(P.spiritStep===0){P.spiritStep=1;P.spiritSet=new Set();sfx.heavy();shake=Math.max(shake,7);ring(P.x+P.face*40,GROUND,120,'rgba(220,235,255,.9)');
+    else{P.vx*=.8;if(P.spiritStep===0){P.spiritStep=1;P.spiritSet=new Set();sfx.bite();shake=Math.max(shake,7);ring(P.x+P.face*40,GROUND,120,'rgba(220,235,255,.9)');
       spiritFx.push({kind:'bite',x:P.x+P.face*60,y:P.y-60,face:P.face,t:0,life:.32});}
       if(t<.5)spiritHit({x:P.x-95,y:P.y-120,w:190,h:120},P.spiritSet,{dmg:44,heavy:true,breaker:true,knock:280},P.x,true);}
     if(t>=.62)setP('idle');
   }else if(k===2){
     P.vx=0;
-    if(t>=.16&&P.spiritStep===0){P.spiritStep=1;sfx.screech();
+    if(t>=.16&&P.spiritStep===0){P.spiritStep=1;sfx.screech();sfx.volley();
       for(let i=0;i<7;i++){const a=-.32+i*.09;spiritFx.push({kind:'feather',x:P.x+P.face*30,y:P.y-72+i*3,vx:Math.cos(a)*940*P.face,vy:Math.sin(a)*940,t:0,life:.75,set:new Set(),cast:P.spiritCast});}
       burst(P.x+P.face*40,P.y-70,22,'#d8f0ff',220,.6);}
     if(t>=.5)setP('idle');
@@ -5156,7 +5279,7 @@ function updateSpiritFx(dt){
       else spiritHit({x:f.x-16,y:f.y-8,w:32,h:16},f.set,{dmg:18,heavy:false,breaker:true,knock:160,chill:true},f.x-f.vx*.05,false,f.cast);
       if(Math.random()<.5)parts.push({x:f.x,y:f.y,vx:-f.vx*.05,vy:rnd(-20,20),life:.35,max:.35,col:'rgba(220,240,255,.8)',r:rnd(1,2.4),g:0});}
     else if(f.kind==='lava'&&f.t>=0){
-      if(!f.boomed){f.boomed=true;sfx.boom();shake=Math.max(shake,8);burst(f.x,GROUND,16,'#ff9a4a',320,.6,500);inkBurst(f.x,GROUND-10,4,200,8);}
+      if(!f.boomed){f.boomed=true;sfx.geyser();shake=Math.max(shake,8);burst(f.x,GROUND,16,'#ff9a4a',320,.6,500);inkBurst(f.x,GROUND-10,4,200,8);}
       if(f.t<.3)spiritHit({x:f.x-34,y:GROUND-240,w:68,h:240},f.set,{dmg:46,heavy:true,breaker:true,knock:300},f.x-P.face*30,true,f.cast);
       if(Math.random()<.9)parts.push({x:f.x+rnd(-22,22),y:GROUND-rnd(0,40),vx:rnd(-30,30),vy:-rnd(300,640),life:.5,max:.5,col:Math.random()<.5?'#ffb35a':'#d8452c',r:rnd(2,5),g:0});}
   }
@@ -5353,13 +5476,13 @@ function dojoHit(e,dmg,hb,main,mult){   // from damageEnemy: record the hit, kee
   S.total+=dmg;S.last=dmg;S.max=Math.max(S.max,dmg);S.lastLabel=hitLabel(hb,main,mult);D.log.push({t:now,d:dmg});
   if(e.hp<e.maxHp*.5)e.hp=e.maxHp;
   burst(e.x+rnd(-8,8),e.y-rnd(70,118),hb.heavy?9:4,'#c9a865',150,.7,520);
-  if(ac&&canPlay('dj',2,.05))woodAt(ac.currentTime,hb.heavy?300:440,.07,sfxBus);
+  sfx.dummy(hb.heavy);
 }
 // ---- timing feedback: every dummy strike gets one verdict (識破 / 太早 / 稍早 / 太晚 …) ----
 const FB={perfect:['識破！','#ffd36b'],early:['太早','#9fc3d8'],earlyok:['稍早','#d9cfb8'],late:['太晚','#e0614f'],none:['未閃避','#e0614f'],nost:['沒閃出','#e0614f'],
   out:['閃出範圍','#c9bfa8'],jump:['躍過下段','#9fd3ff'],wjump:['躍過地波','#9fd3ff'],wdodge:['閃過地波','#c9bfa8'],wperfect:['識破地波！','#ffd36b'],whit:['被地波擊中','#e0614f']};
 const sec=v=>Math.abs(v).toFixed(2)+' 秒';
-function dojoFb(kind,sub,x,float){const f=FB[kind];D.fb={kind,text:f[0],col:f[1],sub,t:clock};
+function dojoFb(kind,sub,x,float){const f=FB[kind];D.fb={kind,text:f[0],col:f[1],sub,t:clock};sfx.fb(kind);
   if(x!=null){D.marks.push({x,kind,t:clock});if(D.marks.length>6)D.marks.shift();}
   if(float)addText(P.x,P.y-150,f[0],f[1],19);}
 function dojoTick(dt){   // from update(), after enemies and projectiles
