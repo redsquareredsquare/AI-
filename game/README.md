@@ -40,7 +40,7 @@
 | 蓄力方式 | 按住 / 切換：「切換」時按一下重棍開始蓄力、再按一下出棍（立棍砸下、戳棍戳出同理），不必一直按住；在空中按重棍照樣是落棍。提示與招式表會跟著改寫 |
 | 傷害數字 | 開 / 關（關閉時不顯示命中與受傷數值，識破、定！等提示照常） |
 | 觸控按鈕大小 | 小 / 中 / 大（只影響觸控裝置） |
-| 畫面效果 | 高 / 低：底片顆粒、色調、光束與地面霧氣。手機預設為低 |
+| 畫面效果 | 高 / 低：底片顆粒、色調、光束與地面霧氣。手機預設為低。設為高時若畫面持續跟不上（最近約 3 秒的影格間隔第 95 百分位超過 20 毫秒，連續 4 次檢查），本次遊玩會自動降為低；只會調低、不會調高，也不寫入存檔，之後在設定裡再選回高就不再自動調整 |
 | 按鍵設定 | 進入按鍵設定頁 |
 
 靜音鍵（預設 M）獨立於音量設定。
@@ -295,3 +295,5 @@ Boss 本身的出招間隔另有倍率（`e.cd-=dt*aggr()*倍率`）：狼王 0.
 二周目在敵人區段的「二周目」小節：`ngRemix`（`spawnChapter` 的精英與客串，`NG_ELITE` / `NG_GUEST`）、`ngOn()`（故事旅程且 `run.ng>0`）、`ngPace()`；精英行為寫在各自的 `update*` 裡、以 `e.elite` 區分（`eliteBash`、`ARROW_FAN`、`mirrorNova`、`ashDie`），妖王新招是 `bossArc`、`spawnMirror` 與熔山的 `magma` 狀態。新的飛行物（`rift` `firepatch` `nova` `arc` `mirror` `magma`）由 `updateNg` 更新、`drawNg` 繪製；精英的墨焰與「精」印是 `ngMark(e,前/後)`，在每隻敵人的繪製前後各呼叫一次。
 
 棍式在玩家區段（`startPole` / `startVault` / `knockOff` / `enterThrust` / `startThrust` / `startSweep`，數值在 `POLE_*` 與 `THR`），玩家狀態為 `poleUp → perch → vault → vaultLand`（被打落時 `tumble → down`）與 `thrustCharge → thrust → sweep`；判定在 `playerHit`（未蓄力戳棍帶 `single`，`applyHits` 只打最近的一隻），立棍時 `perched()` 讓火柱略過、讓落下的火石冰羽改用整條柱狀判定。繪圖用 `mkPose` / `staffAngle` 的新狀態、`staffGeom`（伸長或插地的鐵棍）、`thrustStroke`、`sweepRing`。分身照樣跟著這些狀態出招。
+
+效能：背景、山層、雲、松樹、地面、霧帶、Boss 戰的天空、終章畫面的靜態部分都畫成裝置解析度的離屏快取（`VIS`，鍵含解析度，`resize` 時清掉別的解析度；山層 `layerCache` 最多保留 9 張，最久沒用的先丟），每格只做 1:1 貼圖。天空的垂直漸層畫進 1 像素寬的直條再橫向拉開（`skyFill`），暗角（`vignette`）、太陽月亮與火山的光暈（`glowSpr`）、底片顆粒的放大版都快取起來。快取是在畫到時才建，第一次建可能要上百毫秒，所以 `warmPlan` 依目前畫面先排好之後會用到的（Boss 第二階段的天空、下一回、終章的下一幅與謝幕、標題畫面選到的章節）：`warmDraw` 把繪圖函式在 1×1 的暫存畫布上空跑一次，所有快取都經由 `mkCanvas` 建立，超過每格約 3 毫秒的預算就中止、下一格接著做，等於每格最多建一張。預熱期間與終章時配樂多排 0.6 秒（平時 0.3 秒），偶爾的長格不會讓音樂斷掉。自動降低畫面效果見「設定」。`__game.aq`、`__game.warmJobs` 可在測試裡查看。
