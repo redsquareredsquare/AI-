@@ -1,5 +1,5 @@
 // Headless balance/soak test.
-// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [story=1] [miss=0.15] [shop=0,8,2,…] [states=1] [generic=…]
+// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [story=1] [miss=0.15] [ng=1] [shop=0,8,2,…] [states=1] [generic=…]
 // Requires playwright. Plays full runs with a scripted player and prints win rate, deaths and what hurt the bot.
 // rush=… plays the listed Boss 挑戰 fights (picked through the title menu, like a player would) instead of the story;
 // add story=1 to run both. Boss numbers that the rush menu does not offer are reported and skipped.
@@ -15,6 +15,8 @@
 //     heals when nothing can reach it, and uses 定身術 / 分身術 / 精魄 when they pay off.
 // Unknown enemy types (e.g. a future boss) fall back to generic rules from their state names and from the
 // timings of the hits they land on the bot.
+// ng=N: plays the journey N times first (upgrades carry over through the save), then measures the (N+1)周目 run: elites and the
+// bosses' 二周目 moves are known (threat models below), and still fall back to the generic rules if renamed.
 // miss=p: each enemy attack (per wind-up / swing / combo step) and each projectile is overlooked with probability p,
 // like a human misreading a tell. The jitter multiplier alone only delays reactions (dodge timing stays inside the
 // 識破 window), so the bot hardly dies below jitter ~6; miss= adds the attrition that real players suffer.
@@ -27,6 +29,7 @@ const RUSH=kv.rush?kv.rush.split(',').map(s=>s.trim()).filter(Boolean):null;
 const STORY=RUSH?kv.story==='1':kv.story!=='0';
 const GENERIC=kv.generic?kv.generic.split(','):[]; // e.g. generic=boss,wave: play that enemy / projectile kind with the unknown-type fallback (tests it)
 const MISS=Math.max(0,Math.min(1,parseFloat(kv.miss||'0')||0));
+const NG=Math.max(0,parseInt(kv.ng||'0',10)||0); // ng=1: measure 二周目 story runs (after playing the journey once with the same bot)
 // shrine shopping order (UPG indices): 氣血 first like most players, then 裂地, 棍力, 識破, 筋骨, 葫蘆, 定身, 聚勢, 分身; shop=8,0,2,… overrides
 const PRI=kv.shop?kv.shop.split(',').map(Number):[0,8,2,7,1,4,5,3,6];
 const URL='file://'+path.resolve(__dirname,'..','index.html');
@@ -46,6 +49,7 @@ function installBot(opts){
  const ov=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
  const ag=()=>1/([1.4,1,.88][g.run?g.run.diff:1]||1); // mirrors DIFF[].cd in index.html
  const BOSS_PACE={boss:.85,crane:1.1,golem:1.35}; // mirrors the per-boss idle cooldown factors in update{Boss,Crane,Golem}
+ const ngPace=()=>{const r=g.run;return r&&r.ng>0&&!r.rush&&!r.dojo?1+.22*r.ng:1;}; // mirrors ngPace() (二周目 bosses act sooner)
  const isBossy=e=>!!BOSSY[e.type]||(!!g.boss&&e===g.boss);
  const halfW=e=>e.type==='golem'&&e.rolling?62:(HALF[e.type]||30);
  const reachOf=e=>REACH[e.type]!==undefined?REACH[e.type]:230;
@@ -79,12 +83,14 @@ function installBot(opts){
   const P=g.P,s=e.spd||1,t=e.t,tw=sgn(P.x-e.x)||e.face||1,src=e.type+':'+e.state,M={melee:true,once:true};
   switch(GEN.has(e.type)?'?':e.type){
    case 'wolf':
-    if(e.state==='wind'){const [x,w]=front(e,0,-10,174);T(list,src,x,e.y-55,w,50,.48-t,.8-t,M);}
+    if(e.state==='wind'){const W=e.w2?.34:.48,[x,w]=front(e,0,-10,174);if(!e.elite||e.w2)T(list,src,x,e.y-55,w,50,W-t,W+.32-t,M);} // 二周目 精狼: the first wind-up ends in a harmless feint
     else if(e.state==='lunge'&&t<.32){const [x,w]=front(e,e.face,-10,70+104*(1-t/.32));T(list,src,x,e.y-55,w,50,0,.32-t,M);}
     break;
    case 'shield':
     if(e.state==='wind'){const [x,w]=front(e,e.face,-5,200);T(list,src,x,e.y-104,w,44,.6-t,.76-t,M);}
     else if(e.state==='thrust'&&t<.16){const [x,w]=front(e,e.face,-5,200);T(list,src,x,e.y-104,w,44,0,.16-t,M);}
+    else if(e.state==='bashWind'){const [x,w]=front(e,e.face,-5,150);T(list,src,x,e.y-112,w,108,.36-t,.5-t,M);} // 精盾 counter-bash
+    else if(e.state==='bash'&&t<.14){const [x,w]=front(e,e.face,-5,150);T(list,src,x,e.y-112,w,108,0,.14-t,M);}
     break;
    case 'brute':
     if(e.state==='raise'){const [x,w]=front(e,e.face,-20,200);T(list,src,x,e.y-110,w,110,.9-t,1.05-t,M);
@@ -99,7 +105,8 @@ function installBot(opts){
     if(e.state==='wind')T(list,'imp>burst',e.x-105,GR-80,210,80,.6-t,.72-t,{once:true});
     break;
    case 'archer':
-    if(e.state==='aim')T(list,'archer>arrow',e.x+tw*34-14,e.y-68,28,8,.9-t,2.5-t,{vx:tw*640});
+    if(e.state==='aim'){if(e.elite)for(const k of [-.24,0,.1])T(list,'archer>arrow',e.x+tw*34-14,e.y-68,28,8,1.1-t,2.7-t,{vx:tw*610,vy:k*610}); // 精弓 fan
+     else T(list,'archer>arrow',e.x+tw*34-14,e.y-68,28,8,.9-t,2.5-t,{vx:tw*640});}
     break;
    case 'boss':{
     if(e.state==='slash'){const w=e.wind;
@@ -108,6 +115,7 @@ function installBot(opts){
     else if(e.state==='dash'){
      if(!e.dashStarted)for(const ff of [-1,1])T(list,src,e.x-60,e.y-150,120,150,.55/s-t,.55/s-t+.45,{melee:true,once:true,vx:ff*760*s});
      else if(t<.45)T(list,src,e.x-60,e.y-150,120,150,0,.45-t,{melee:true,once:true,vx:e.face*760*s});}
+    else if(e.state==='arc'&&!e.thrown){const f=t<e.wind*.7?tw:e.face;T(list,src+'>arc',e.x+f*90-30,GR-60,60,60,e.wind-t,e.wind-t+.6,{vx:f*560*s});} // 二周目 回月斬
     else if(e.state==='leap'&&!e.landed){const wind=.4/s,air=.75/s,Tl=wind+air-t,tx=e.tx!==undefined?e.tx:e.x;
      const lx=e.lx!==undefined?e.lx:e.x;
      if(t<wind)T(list,src+'>body',lx-50,GR-150,100,150,Math.max(0,.15-t),wind-t,M);
@@ -162,6 +170,13 @@ function installBot(opts){
     case 'feather':{const vy=p.vy||0,tg=vy>0?(GR-2-p.y)/vy:p.life;T(list,'feather',p.x-10,p.y-6,20,12,0,Math.min(p.life,tg),{vx:p.vx||0,vy});break;}
     case 'pillar':if(!p.hit)T(list,'pillar',p.x-32,GR-230,64,230,p.warn-p.t,p.warn+.45-p.t,{once:true});break;
     case 'rain':if(!p.hit)T(list,'rain',p.x-22,GR-110,44,110,p.warn-p.t,p.warn+.15-p.t,{once:true});break;
+    case 'arc':{const k=p.ret?1:0;if(p['h'+k])break;let vx;if(!p.ret)vx=(p.vx||0)*.6;else{const bx=g.boss?g.boss.x:p.x;vx=sgn(bx-p.x)*Math.min(860,180+(p.t-(p.tr||0))*900);}
+     T(list,'arc',p.x-30,GR-60,60,60,0,.6,{vx,once:true});if(!p.ret&&g.boss)T(list,'arc',p.x-30,GR-60,60,60,.5,1.4,{vx:sgn(g.boss.x-p.x)*500,once:true});break;}
+    case 'rift':if(!p.hit&&p.warn!==undefined)T(list,'rift',p.x-p.hw,GR-70,2*p.hw,70,p.warn-p.t,p.warn-p.t+.16,{once:true});break;
+    case 'firepatch':if(p.life>.3)T(list,'firepatch',p.x-p.r-12,GR-26,2*p.r+24,26,Math.max(0,.4-p.t),p.life-.3);break;
+    case 'nova':if(!p.hit)T(list,'nova',p.x-p.r,GR-150,2*p.r,150,p.warn-p.t,p.warn-p.t+.14,{once:true});break;
+    case 'mirror':if(p.st!=='hover'){const land=p.st==='wind'?(.6-p.st_t)+.3:.3-p.st_t;T(list,'mirror',p.tx-115,GR-110,230,110,land-.12,land+.12,{once:true});}break;
+    case 'magma':if(!p.hit&&p.n<3&&g.arena)T(list,'magma',g.arena.l-15,GR-p.h,g.arena.r-g.arena.l+30,p.h,p.warn-p.t,p.warn-p.t+.3,{once:true});break;
     case 'blade':{let vx;if(!p.ret)vx=(p.vx||0)*.8;else{const bx=g.boss?g.boss.x:p.x;vx=sgn(bx-p.x)*Math.min(950,250+p.t*450);}
      T(list,'blade',p.x-34,p.y-22,68,44,0,.7,{vx});break;}
     default:{ // unknown projectile/zone (future content): moving box, timed zone or short-lived area
@@ -187,7 +202,7 @@ function installBot(opts){
  }
  // ---- earliest time an enemy could hurt the player in melee (for deciding whether it is safe to commit)
  function pn(b,e){
-  const s=e.spd||1,t=e.t,A=ag()*(BOSS_PACE[e.type]||1),st=e.state,fz=e.frozen>0?e.frozen:0;let r=1;
+  const s=e.spd||1,t=e.t,A=ag()*(BOSS_PACE[e.type]?BOSS_PACE[e.type]*ngPace():1),st=e.state,fz=e.frozen>0?e.frozen:0;let r=1;
   switch(GEN.has(e.type)?'?':e.type){
    case 'boss':{const nx=.45/s;
     r=st==='intro'?(1.6-t)+e.cd/A+nx:st==='idle'?Math.max(0,e.cd)/A+nx:
@@ -205,9 +220,9 @@ function installBot(opts){
      st==='geyser'?(2.4/s-t)+.6/s/A+nx:st==='meteor'?(3.1-t)+.5/s/A+nx:st==='roll'?0:st==='recover'?(.95/s-t)+.5/s/A+nx:
      st==='stagger'?(1.8-t)+.4/A+nx:st==='roar'?(1.6-t)+.5/A+nx:1;break;}
    case 'brute':r=st==='walk'?Math.max(0,e.cd)/A+.9:st==='raise'?.9-t:st==='slam'?(.3-t)+1.1+1/A+.9:st==='recover'?(1.1-t)+1/A+.9:st==='stagger'?(1.3-t)+.6/A+.9:1;break;
-   case 'shield':r=st==='guard'?Math.max(0,e.cd)/A+.6:st==='wind'?.6-t:st==='thrust'?(t<.16?0:(.3-t)+.85+.8/A+.6):st==='recover'?(.85-t)+.8/A+.6:
+   case 'shield':r=st==='bashWind'?.36-t:st==='bash'?(t<.14?0:(.3-t)+.85):st==='guard'?Math.max(0,e.cd)/A+.6:st==='wind'?.6-t:st==='thrust'?(t<.16?0:(.3-t)+.85+.8/A+.6):st==='recover'?(.85-t)+.8/A+.6:
      st==='hurt'?(e.stun-t)+.3/A+.6:st==='broken'?(1.4-t)+.5/A+.6:1;break;
-   case 'wolf':r=st==='chase'?Math.max(0,.3/A-t)+.48:st==='wind'?.48-t:st==='lunge'?(t<.32?0:(.42-t)+.75/A+.48):st==='recover'?(.75/A-t)+.48:st==='hurt'?(e.stun-t)+.48:1;break;
+   case 'wolf':r=st==='chase'?Math.max(0,.3/A-t)+.48:st==='feint'?(.26-t)+.34:st==='wind'?(e.w2?.34:.48)-t:st==='lunge'?(t<.32?0:(.42-t)+.75/A+.48):st==='recover'?(.75/A-t)+.48:st==='hurt'?(e.stun-t)+.48:1;break;
    case 'imp':r=st==='wind'?.6-t:st==='hurt'?(e.stun-t)+.6:.6;break;
    case 'bat':r=st==='hover'?Math.max(0,e.cd)/A+.6:st==='swoopWind'?.6-t:st==='swoop'?0:st==='hurt'?(e.stun-t)+.6:1;break;
    case 'archer':r=9;break;
@@ -413,11 +428,22 @@ function observe(b){
 }
 
 // ---------------------------------------------------------------- run loops (in page)
-function storyRuns({d,N,SKILL,PRI}){
+function storyRuns({d,N,SKILL,PRI,NG}){
  const g=__game,out=[];
+ // ng=N: each sample first plays the journey N times (upgrades and 靈蘊 carry over like a player's save), then goes back to the
+ // title and picks 繼續旅程, so the measured run is the (N+1)周目 with whatever the earlier cycles bought.
+ const toNext=()=>{for(let k=0;k<60*40&&g.mode!=='title';k++){g.step(1/60);if(k%20===0){g.press('start');g.release('start');}}
+  if(g.mode!=='title')return false;g.press('start');g.release('start');for(let k=0;k<30;k++)g.step(1/60);return g.mode==='play';};
  for(let r=0;r<N;r++){
   try{localStorage.clear();}catch(e){}
   g.press('start');g.release('start');g.newRun(d);
+  let res=null;
+  for(let c=0;c<=(NG||0);c++){res=cycle();if(!res.won)break;if(c<(NG||0)&&!toNext()){res.won=false;res.fail='ng-continue';break;}}
+  if(NG&&g.run&&res.won&&g.run.ng<NG)res.fail='ng '+g.run.ng;
+  out.push(res);
+ }
+ return out;
+ function cycle(){
   const b=__bot.newBrain(SKILL);
   let t=0,deaths={1:0,2:0,3:0},bossDeaths={1:0,2:0,3:0},fail=null,shopped={},stuckT=0,lastX=0,steps=0;
   // per chapter: hits / damage taken on the stage and in the boss arena, time spent in boss fights (all attempts) and in the winning one
@@ -448,10 +474,9 @@ function storyRuns({d,N,SKILL,PRI}){
    g.step(dt);
   }
   b.releaseAll();
-  out.push({hits:b.hits,shits:b.shits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout':null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],
-   ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),ess:g.run?g.run.ess:0,ch:g.worldCh,stats:b.stats,errs:[...b.errs],M});
+  return {hits:b.hits,shits:b.shits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout':null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],
+   ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),ess:g.run?g.run.ess:0,ch:g.worldCh,ng:g.run?g.run.ng||0:0,stats:b.stats,errs:[...b.errs],M};
  }
- return out;
 }
 // Pick a Boss 挑戰 entry through the title menu (fresh page: menu cursor on 開始旅程, rush cursor on the first boss, difficulty 修行).
 function rushEnter({c,d}){
@@ -512,11 +537,11 @@ async function freshPage(b,errs){
 }
 (async()=>{
  const b=await chromium.launch();const errs=[],botErrs=new Set();
- console.log(`runs ${N}  jitter ${SKILL}${MISS?'  miss '+MISS:''}`);
+ console.log(`runs ${N}  jitter ${SKILL}${MISS?'  miss '+MISS:''}${NG?'  story at '+(NG+1)+'周目 (ng='+NG+')':''}`);
  if(STORY){
   const pg=await freshPage(b,errs);
   for(const d of DIFFS){
-   const res=await pg.evaluate(storyRuns,{d,N,SKILL,PRI});
+   const res=await pg.evaluate(storyRuns,{d,N,SKILL,PRI,NG});
    res.forEach(r=>r.errs.forEach(e=>botErrs.add(e)));
    const w=res.filter(r=>r.won).length,avg=k=>avgOf(res,k);
    console.log(hitsLine(res));
