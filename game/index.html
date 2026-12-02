@@ -575,7 +575,7 @@ const shadeOpen=()=>achSet.has('journey')||achSet.has('gauntlet');
 function achCounter(){if(run&&run.dojo)return;achData.c++;if(achData.c>=10)achUnlock('counter');else achSave();}
 function achLore(){if(loreCount()>=LORE.length)achUnlock('lore');}
 function achBoss(e){
-  if(run.rush){if(!run.stats.taken)achUnlock('nohit');if(run.gauntlet&&run.ch>=3)achUnlock('gauntlet');if(e.type==='shade')achUnlock('shade');return;}
+  if(run.rush){if((run.stats.taken||0)===(run.bossTaken0||0))achUnlock('nohit');if(run.gauntlet&&run.ch>=3)achUnlock('gauntlet');if(e.type==='shade')achUnlock('shade');return;}
   if(!bossSip)achUnlock('nosip');
   if(worldCh<3)achUnlock('ch'+worldCh);else{achUnlock('journey');if(run.diff===2)achUnlock('hard');}}
 const LORE_TABS=['百妖錄','成就','戰績'];
@@ -689,7 +689,7 @@ function drawStats(){
   const cell=(v,x,y,col)=>{ctx.textAlign='center';ctx.fillStyle=v?col||'#efe6d2':dim;ctx.fillText(v||'—',x,y);};
   const head=y=>{ctx.textAlign='center';ctx.fillStyle='#d9a441';ctx.font='500 14px '+FONT;DIFF.forEach((d,i)=>ctx.fillText(d.name,cols[i],y));};
   // 旅程: per difficulty
-  let y=112;statPanel(L,y,CW,170,'旅','旅程','走完 '+sum(S.clears)+' 回');head(y+66);
+  let y=112;statPanel(L,y,CW,170,'旅','旅程','走完 '+sum(S.clears)+' 次');head(y+66);
   [['開始旅程',S.runs],['走完旅程',S.clears],['二周目以上走完',S.ng]].forEach(([n,a],r)=>{const yy=y+92+r*24;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText(n,L+18,yy);ctx.font='900 16px '+FONT;a.forEach((v,i)=>cell(v,cols[i],yy));});
   {const yy=y+92+72;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('最佳通關',L+18,yy);ctx.font='900 14px '+FONT;[0,1,2].forEach(i=>{const b=getBest(i);cell(b?fmtTime(b):0,cols[i],yy,'#ffe6a0');});}
   // Boss 挑戰: best time per boss and difficulty, ● = beaten without a hit
@@ -830,7 +830,8 @@ function heldTick(){   // a latched 蓄力 ends once the charge (or pole / thrus
   else if(heavyLatch.seen||clock-heavyLatch.t>.5){heavyLatch=null;held.heavy=false;}
 }
 function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;pauseSel=0;if(paused){heavyLatch=null;for(const k in held)held[k]=false;}}
-function pauseQuit(){gauntletNext=0;shopSoon=0;paused=false;mode='title';titleSub='main';saveCache=loadSave();}
+const okK=()=>dev()==='touch'?'輕觸':dev()==='pad'?klp('attack'):'Enter',backK=()=>dev()==='pad'?klp('dodge'):'Esc';
+function pauseQuit(){dojoUI=null;if(run&&run.rush&&!run.dojo){backToRush();return;}gauntletNext=0;shopSoon=0;paused=false;mode='title';titleSub='main';saveCache=loadSave();}
 const PAUSE_ACTS=[()=>{paused=false;},()=>openPauseSettings(),pauseQuit];
 function pauseInput(k){   // 繼續 / 設定 / 回到標題
   if(k==='up'||k==='jump'){pauseSel=(pauseSel+2)%3;sfx.menu(k);}
@@ -844,11 +845,11 @@ addEventListener('keydown',e=>{const c=normCode(e.code);
   const k=(inMenu()&&MENU_KEYS[c])||KEYMAP[c];if(!k)return;
   e.preventDefault();lastDev='kb';if(e.repeat)return;keyDown[c]=k;press(k);});
 addEventListener('keyup',e=>{const c=normCode(e.code),k=keyDown[c]||KEYMAP[c];delete keyDown[c];if(k)release(k);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play'&&!paused&&!shopOpen)togglePause();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play'&&!paused&&!shopOpen&&!dojoUI)togglePause();else if(document.hidden&&mode==='story'&&story&&story.ending)paused=true;});
 function take(k){if(buf[k]>0){buf[k]=0;return true;}return false;}
 const pad=document.getElementById('pad');
 const touchUI=matchMedia('(pointer: coarse)').matches;
-{const mq=matchMedia('(orientation: portrait)');const onRot=e=>{if(e.matches&&touchUI&&mode==='play'&&!paused&&!shopOpen)togglePause();};if(mq.addEventListener)mq.addEventListener('change',onRot);}
+{const mq=matchMedia('(orientation: portrait)');const onRot=e=>{if(!e.matches||!touchUI||paused)return;if(mode==='play'&&!shopOpen&&!dojoUI)togglePause();else if(mode==='story'&&story&&story.ending)paused=true;};if(mq.addEventListener)mq.addEventListener('change',onRot);}
 if(touchUI)pad.classList.add('on');
 // touch pad: one entry per finger; a finger sliding between ◀ and ▶ switches direction without lifting
 const padPtr={},padSwipe={};
@@ -890,7 +891,7 @@ function pollPad(){
   for(const a in PADB){const i=PADB[a];if(i!=null&&down[i])st[a]=true;}
   for(const i in PAD_FIXED)if(down[i])st[PAD_FIXED[i]]=true;
   const ax=gp.axes[0]||0,ay=gp.axes[1]||0;
-  if(ax<-.4)st.left=true;if(ax>.4)st.right=true;if(ay>.5)st.down=true;if(ay<-.6&&st.heavy)st.up=true; // stick up counts only while heavy is held (立棍)
+  if(ax<-.4)st.left=true;if(ax>.4)st.right=true;if(ay>.5)st.down=true;if(ay<-.6&&(st.heavy||heavyLatch||mode!=='play'||paused||shopOpen||setOpen))st.up=true; // in play stick up counts only while charging (立棍); in menus it navigates
   const startHeld=!!st.pause;if(startHeld&&mode==='title'){delete st.pause;st.start=true;}
   for(const k of new Set([...Object.keys(st),...Object.keys(gpPrev)])){if(st[k]&&!gpPrev[k]){if(capturing)continue;lastDev='pad';press(k);}else if(!st[k]&&gpPrev[k])release(k);}
   gpPrev=st;if(startHeld){gpPrev.pause=true;gpPrev.start=true;}
@@ -1004,7 +1005,7 @@ applySettings();
 // A key already used by another action is swapped: that action takes this slot's old key (or loses it when the slot was empty, with a warning).
 const BIND_ROWS=[
   {a:'left',name:'向左移動'},{a:'right',name:'向右移動'},{a:'up',name:'上',sub:'跳躍、立棍、進土地祠'},{a:'down',name:'下',sub:'戳棍、切換精魄'},
-  {a:'jump',name:'跳躍'},{a:'attack',name:'輕棍',sub:'選單中也是確定'},{a:'heavy',name:'重棍',sub:'按住蓄力'},{a:'dodge',name:'閃避',sub:'選單中也是返回'},
+  {a:'jump',name:'跳躍'},{a:'attack',name:'輕棍',sub:'選單中也是確定'},{a:'heavy',name:'重棍',get sub(){return SET.hold?'按一下開始蓄力':'按住蓄力';}},{a:'dodge',name:'閃避',sub:'選單中也是返回'},
   {a:'spell',name:'定身術'},{a:'clone',name:'分身術'},{a:'spirit',name:'精魄'},{a:'heal',name:'葫蘆'},
   {a:'interact',name:'互動',sub:'土地祠、修行設定'},{a:'pause',name:'暫停',sub:'鍵盤 Esc 固定可用'},{a:'mute',name:'聲音開關'},{a:'shake',name:'畫面震動',sub:'關 / 弱 / 標準 循環'}];
 const actName=a=>(BIND_ROWS.find(r=>r.a===a)||{name:a}).name;
@@ -1135,7 +1136,7 @@ function newRun(d){
   hintsSeen={};startStory('序',PROLOGUE,()=>startPlay('start'));
 }
 function continueRun(){run=loadSave();if(!run){saveCache=null;return;}run.stats=Object.assign({hits:0,perfect:0,deaths:0,counters:0,taken:0},run.stats||{});hintsSeen={};startPlay(run.cp||'start');}
-function startPlay(cp){gauntletNext=0;shopSoon=0;mode='play';paused=false;shopOpen=false;checkpoint=cp;resetWorld(cp);clearBuf();for(const k in held)held[k]=false;}
+function startPlay(cp){dojoUI=null;gauntletNext=0;shopSoon=0;mode='play';paused=false;shopOpen=false;checkpoint=cp;resetWorld(cp);clearBuf();for(const k in held)held[k]=false;}
 function nearShrine(){if(mode!=='play'||bossStarted||!P||P.state==='dead')return null;return SHRINES.find(s=>Math.abs(P.x-s.x)<70)||null;}
 function openShop(sh){
   if(!sh)return;shopTalk=(CH[worldCh].talk||[])[sh.id==='start'?0:1]||'';P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;P.exhaust=false;checkpoint=sh.id;if(sh.id==='shrine')shrineLit=true;
@@ -1201,7 +1202,7 @@ function resetWorld(cp){
   camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;
 }
 function startBoss(){
-  bossStarted=true;bossSip=false;arena=ARENA;hintMsg=null;hintQueue=[];
+  bossStarted=true;bossSip=false;arena=ARENA;if(run)run.bossTaken0=run.stats.taken||0;hintMsg=null;hintQueue=[];
   enemies.forEach(e=>{if(!e.dead&&e.x<arena.l+40){burst(e.x,e.y-30,20,'#3c3f44',160,.8);e.dead=true;e.t=0;}});
   boss=worldCh===1?makeBoss(3300):worldCh===2?makeCrane(3300):worldCh===4?makeShade(3260):makeGolem(3300);enemies.push(boss);
   startCine(CH[worldCh].boss,CH[worldCh].bossSub,worldCh);if(worldCh===2)sfx.screech();else if(worldCh===4)sfx.mind();else sfx.roar();sfx.gong();shake=worldCh===4?5:10;kickZoom(1.12,1.6,{x:boss.x,y:GROUND-(worldCh===4?80:110)});
@@ -1252,7 +1253,7 @@ function startCounter(){P.counterT=0;P.face=P.lastAtkX>P.x?1:-1;newHit();setP('c
   sfx.counter();addText(P.x,P.y-135,'反擊','#ffd36b',26);speedLines=.28;kickZoom(1.08,.25);}
 // ---- staff stances (棍式): 立棍 pillar vault and 戳棍 thrust, unlocked at the shrine (UPG pole / thrust) ----
 // 立棍: while charging a heavy (hold K) press up: the staff is planted and grows, lifting the monkey POLE_H above the
-// ground (poleUp -> perch). Ground waves, sweeps, bursts and lava pillars pass under; anything that still reaches him
+// ground (poleUp -> perch). Ground waves, sweeps and bursts pass under (lava pillars are tall enough to reach him); anything that still reaches him
 // knocks him off (tumble -> down). He keeps charging up there; releasing K (or J) drops into a smash (vault -> vaultLand).
 // 戳棍: down + K takes the thrust stance (thrustCharge, 3 levels); releasing thrusts a long line (thrust). Level 0 stops at
 // the first enemy and is blocked by shields; levels 1-2 pierce, break guards and push back. J after a thrust: 旋棍 sweep.
@@ -1441,7 +1442,7 @@ function endClones(){clones.forEach(c=>burst(c.x,c.y-50,18,'#d9a441',140,.6));cl
 function damageEnemy(e,hb,mult,ox,main){
   if(e.state==='dying'||e.dead)return;
   if(e.type==='shade'){if(e.state==='dodge'&&e.t<SHADE_INV){if(!e.evaded){e.evaded=true;addText(e.x,e.y-150,'識破','#c8382c',26);}return;}e.struck=true;}
-  if((e.ward>0&&wardHit(e,hb,main))||(XEN[e.type]&&XEN[e.type].pre&&XEN[e.type].pre(e,hb,main)))return;
+  if((e.ward>0&&wardHit(e,hb,main,mult))||(XEN[e.type]&&XEN[e.type].pre&&XEN[e.type].pre(e,hb,main)))return;
   if(e.type==='shield'&&e.frozen<=0&&GUARD[e.state]&&Math.sign(ox-e.x)===e.face&&!hb.breaker){
     sparks(e.x+e.face*24,e.y-78,10);sfx.clang();e.guardFlash=.15;
     if(main){P.vx=-P.face*200;hitstop=.05;addText(e.x,e.y-140,'格擋','#9aa3a8',18);}
@@ -1529,7 +1530,7 @@ function enemyHit(e){
     case 'shield':return e.state==='thrust'&&e.t<.16?{x:e.face>0?e.x:e.x-165,y:e.y-104,w:165,h:44,dmg:16}:null;
     case 'brute':return e.state==='slam'&&e.t<.15?{x:e.face>0?e.x-20:e.x-200,y:e.y-110,w:220,h:110,dmg:24}:null;
     case 'bat':{if(e.state!=='swoop')return null;const k=e.t/.75;return k>.2&&k<.8?{x:e.x-20,y:e.y-12,w:40,h:28,dmg:10}:null;}
-    case 'pango':return e.state==='burst'&&e.t<.18?{x:e.x-44,y:GROUND-134,w:88,h:134,dmg:15}:e.state==='slash'&&e.t<.16?{x:e.face>0?e.x-5:e.x-97,y:e.y-74,w:102,h:66,dmg:12}:null;
+    case 'pango':return e.state==='burst'&&e.t<.18?{x:e.x-44,y:GROUND-124,w:88,h:124,dmg:15}:e.state==='slash'&&e.t<.16?{x:e.face>0?e.x-5:e.x-97,y:e.y-74,w:102,h:66,dmg:12}:null;
     case 'bell':return e.state==='strike'&&e.t<.14?{x:e.x-114,y:e.y-104,w:228,h:104,dmg:13}:null;
     case 'ash':return e.state==='slash'&&e.t>=.04&&e.t<.22?{x:e.face>0?e.x-10:e.x-126,y:e.y-104,w:136,h:94,dmg:14}:null;
     case 'cinder':return e.state==='dash'&&e.t<.22?{x:e.x-20,y:e.y-62,w:40,h:40,dmg:8}:null;
@@ -1821,9 +1822,9 @@ function wardTargets(e){const t=enemies.filter(o=>o!==e&&!o.dead&&o.state!=='dyi
 function giveWard(o,by){o.ward=o.wardMax=Math.round(34*DIFF[run.diff].hp*(1+.4*(run.ng||0)));o.wardT=9;o.wardBy=by;o.wardAt=clock;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,14,'#bfe6ff',160,.6);}
 function shatterWard(o,loud){if(!(o.ward>0))return;o.ward=0;o.wardBy=null;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,loud?22:10,'#d8f0ff',loud?260:140,.6,loud?500:0);
   if(loud){sfx.wardBreak();addText(o.x,b.y-22,'破罩','#9fd3ff',22);}}
-function wardHit(e,hb,main){ // true = the blow was soaked by the ward
+function wardHit(e,hb,main,mult){ // true = the blow was soaked by the ward
   if(hb.heavy||hb.breaker){shatterWard(e,true);return false;}
-  e.ward-=hb.dmg*ST.dmg;e.wardHitAt=clock;const b=enemyBox(e);sparks(e.x+(P.x<e.x?-1:1)*(b.w*.5+10),b.y+b.h*.45,6,'#cfeeff');
+  e.ward-=hb.dmg*(mult||1)*ST.dmg;e.wardHitAt=clock;const b=enemyBox(e);sparks(e.x+(P.x<e.x?-1:1)*(b.w*.5+10),b.y+b.h*.45,6,'#cfeeff');
   if(main){hitstop=.04;P.focus=Math.min(3,P.focus+.05*ST.focus);sfx.wardHit();}
   if(e.ward<=0)shatterWard(e,true);
   return true;
@@ -2955,7 +2956,7 @@ function drawPlayer(){
     :(s==='heavy'&&P.spent)||s==='counter'||((s==='vault'||s==='vaultLand')&&P.spent)||(s==='thrust'&&P.thr&&P.thr.lv)?1:0;
   // 旋棍: when the staff swings behind, the hands follow it; while it passes in front it is drawn over the body
   const swC=s==='sweep'?Math.cos(sweepPh(P.t)):1,sAng=swC<0?Math.PI-ang:ang,staffFront=s==='sweep'&&Math.sin(sweepPh(P.t))>0;
-  for(const c of clones){const a=.5+(P.cloneT<1.5?Math.sin(clock*30)*.2:0);
+  for(const c of clones){const a=.5+(P.cloneT<1.5?(SET.flash?-.15:Math.sin(clock*30)*.2):0);
     if(pole)poleBase(c.x+P.face*8);
     drawSlash(c.x,c.y,P.face,.6);ctx.globalAlpha=a;if(!staffFront)drawStaff(c.x,c.y,P.face,sAng,.6,sg.ext,sg.ends);drawMonkey(c.x,c.y,P.face,s==='dead'?'idle':s,P.anim+c.off,a,true,s==='dead'?undefined:sAng);
     if(staffFront)drawStaff(c.x,c.y,P.face,sAng,.6,sg.ext,sg.ends);ctx.globalAlpha=1;if(s==='sweep')sweepRing(c.x,c.y,P.face,.6,true);}
@@ -4069,7 +4070,7 @@ function drawBell(e){
 // frost ward (霜罩) around any enemy covered by a 寒鈴僧
 function drawWard(e){
   const b=enemyBox(e),cx=e.x,cy=b.y+b.h*.5,rx=b.w*.5+15,ry=b.h*.5+13,k=clamp(e.ward/(e.wardMax||1),0,1),hit=clock-(e.wardHitAt||-9)<.14,born=clamp((clock-(e.wardAt||-9))/.3,0,1);
-  const end=e.wardT<2?.55+.45*Math.sin(clock*18):1;
+  const end=e.wardT<2?(SET.flash?.7:.55+.45*Math.sin(clock*18)):1;
   ctx.save();ctx.globalAlpha=(.5+.5*k)*end*e.alpha*born;ctx.translate(cx,cy);ctx.scale(.7+.3*ease(born),.7+.3*ease(born));
   ctx.fillStyle=hit?'rgba(225,246,255,.34)':'rgba(150,212,245,.12)';ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);ctx.fill();
   const n=10,rot=clock*.25,V=[];for(let i=0;i<n;i++){const a=rot+i/n*Math.PI*2,r=i%2?.93:1;V.push([Math.cos(a)*rx*r,Math.sin(a)*ry*r]);}
@@ -4720,23 +4721,23 @@ function drawOverlay(){
     ctx.globalAlpha=a;brushStroke(W/2-120,H/2-40,240*ease((deadT-.6)/.45),62,'rgba(4,2,2,.72)',4.2);
     ctx.textAlign='center';ctx.fillStyle='#c0362c';ctx.font='900 64px '+FONT;ctx.fillText('敗',W/2,H/2-20);
     ctx.fillStyle='#e9dfc8';ctx.font='500 18px '+FONT;ctx.fillText(run.rush?'勝敗乃兵家常事。':'勝敗乃兵家常事。靈蘊仍在身上。',W/2,H/2+22);
-    if(deadT>1.2){ctx.fillStyle='#d9a441';ctx.font='900 18px '+FONT;ctx.fillText((checkpoint==='rush'?'再戰':checkpoint==='shrine'?'自土地祠再戰':'重新出發')+'（Enter／輕觸）',W/2,H/2+64);
-      if(run.rush)panelText(touchUI?'返回挑戰選單':'Esc 返回挑戰選單',H/2+110,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
+    if(deadT>1.2){ctx.fillStyle='#d9a441';ctx.font='900 18px '+FONT;ctx.fillText((checkpoint==='rush'?'再戰':checkpoint==='shrine'?'自土地祠再戰':'重新出發')+'（'+okK()+'）',W/2,H/2+64);
+      if(run.rush)panelText(touchUI?'返回挑戰選單':backK()+' 返回挑戰選單',H/2+110,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
   if(mode==='clear'){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
     ctx.fillStyle='#c9bfa8';ctx.font='500 20px '+FONT;ctx.fillText(CH[clearedCh].name+' 終',W/2,H/2-112);
     brushStroke(W/2-185,H/2-70,370*ease(winT/.7),74,'rgba(0,0,0,.6)',2.2);ctx.fillStyle='#d9a441';ctx.font='900 58px '+FONT;ctx.fillText(CH[clearedCh].clear,W/2,H/2-52);
     ctx.fillStyle='#efe6d2';ctx.font='500 17px '+FONT;ctx.fillText(CH[clearedCh].epi,W/2,H/2-6);
     ctx.fillStyle='#c9bfa8';ctx.font='500 16px '+FONT;ctx.fillText(`目前用時 ${fmtTime(run.elapsed)}　身上靈蘊 ${run.ess}`,W/2,H/2+32);
     ctx.font='500 14px '+FONT;ctx.fillText(run.ng?'進度已存。下一回開始時可先於土地祠修習。':'進度已存。獲得精魄「'+SPIRITS[clearedCh].name+'」：'+SPIRITS[clearedCh].desc+'（'+kl('spirit')+'）',W/2,H/2+58);
-    if(winT>2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.fillText('進入'+CH[clearedCh+1].name+' · '+CH[clearedCh+1].place+'（Enter／輕觸）',W/2,H/2+102);}ctx.globalAlpha=1;}
+    if(winT>2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.fillText('進入'+CH[clearedCh+1].name+' · '+CH[clearedCh+1].place+'（'+okK()+'）',W/2,H/2+102);}ctx.globalAlpha=1;}
   if(mode==='win'&&run.rush){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
     ctx.fillStyle='#c9bfa8';ctx.font='500 20px '+FONT;ctx.fillText('挑戰成功 · '+DIFF[run.diff].name,W/2,H/2-96);
     brushStroke(W/2-185,H/2-54,370*ease(winT/.7),74,'rgba(0,0,0,.6)',3.1);ctx.fillStyle='#d9a441';ctx.font='900 58px '+FONT;ctx.fillText(run.gauntlet?'三王伏誅':CH[run.ch].clear,W/2,H/2-36);
     ctx.fillStyle='#e9dfc8';ctx.font='500 18px '+FONT;const st=run.stats;
     ctx.fillText(`用時 ${fmtTime(run.elapsed)}　命中 ${st.hits}　識破 ${st.perfect}　反擊 ${st.counters}　倒下 ${st.deaths}`,W/2,H/2+8);
     ctx.fillStyle=rushRecord?'#ffd36b':'#c9bfa8';ctx.fillText((rushRecord?'新紀錄！':'最佳紀錄 '+fmtTime(rushBest(rushKey(),run.diff)))+(st.taken?'':'　無傷擊敗！'),W/2,H/2+40);
-    if(winT>1.2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.fillText('再戰一次（Enter／輕觸）',W/2,H/2+90);
-      panelText(touchUI?'返回挑戰選單':'Esc 返回挑戰選單',H/2+136,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
+    if(winT>1.2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.fillText('再戰一次（'+okK()+'）',W/2,H/2+90);
+      panelText(touchUI?'返回挑戰選單':backK()+' 返回挑戰選單',H/2+136,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
   else if(mode==='win'){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
     ctx.fillStyle='#c9bfa8';ctx.font='500 20px '+FONT;ctx.fillText('全劇終',W/2,H/2-96);
     brushStroke(W/2-185,H/2-54,370*ease(winT/.7),74,'rgba(0,0,0,.6)',5.3);ctx.fillStyle='#d9a441';ctx.font='900 58px '+FONT;ctx.fillText(CH[3].clear,W/2,H/2-36);
@@ -4744,7 +4745,7 @@ function drawOverlay(){
     ctx.fillText(`${DIFF[run.diff].name}　總用時 ${fmtTime(run.elapsed)}　命中 ${st.hits}　識破 ${st.perfect}　反擊 ${st.counters}　倒下 ${st.deaths}`,W/2,H/2+8);
     const b=getBest(run.diff);ctx.fillStyle=newRecord?'#ffd36b':'#c9bfa8';ctx.fillText(run.ng?'二周目不計入最佳紀錄':newRecord?'新紀錄！':'最佳紀錄 '+fmtTime(b),W/2,H/2+40);
     ctx.fillStyle='#d9a441';ctx.font='500 15px '+FONT;ctx.fillText('技藝與靈蘊已保留，可從標題「繼續旅程」進入'+(run.ng+2)+'周目（敵人更強）',W/2,H/2+66);
-    if(winT>2){ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;ctx.fillText('Enter／輕觸 回到標題',W/2,H/2+104);}ctx.globalAlpha=1;}
+    if(winT>2){ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;ctx.fillText(okK()+' 回到標題',W/2,H/2+104);}ctx.globalAlpha=1;}
   if(paused&&setOpen)drawSettings();
   else if(paused){ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
     ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,92);
@@ -4752,15 +4753,15 @@ function drawOverlay(){
     const lock='（土地祠修習後可用）',T=dev()==='touch',stance=T?[['立棍',ST.pole?'按住 重 往上滑，放開 重 砸下':lock,!ST.pole],['戳棍／旋棍',ST.thrust?'按住 重 往下滑，放開戳出；再按 棍 旋棍':lock,!ST.thrust]]
       :[['立棍',ST.pole?(SET.hold?'按一下 '+kl('heavy')+' 後':'按住 '+kl('heavy')+' 時')+'按 '+kl('up')+'，'+relL()+' 砸下':lock,!ST.pole],
         ['戳棍／旋棍',ST.thrust?'按住 '+kl('down')+' + '+(SET.hold?'按一下 ':'')+kl('heavy')+'，'+relL()+' 戳出；再按 '+kl('attack')+' 旋棍':lock,!ST.thrust]];
-    const rows=T?[['移動','◀ ▶（可滑動切換）'],['跳躍','躍'],['輕棍（四段）','棍'],['蓄力重棍','按住 重'],['空中迴旋／落棍','空中 棍／重'],...stance,['閃避','閃'],['識破後反擊','閃避瞬間躲過攻擊，再按 棍'],['定身術／分身術／精魄','定／化／魄'],['葫蘆','葫'],['土地祠修習','輕觸畫面提示'],['聲音、震動','設定']]
+    const rows=T?[['移動','◀ ▶（可滑動切換）'],['跳躍','躍'],['輕棍（四段）','棍'],['蓄力重棍','按住 重'],['空中迴旋／落棍','空中 棍／重'],...stance,['閃避','閃'],['識破後反擊','閃避瞬間躲過攻擊，再按 棍'],['定身術／分身術／精魄','定／化／魄'],['葫蘆','葫'],...(run.rush||run.dojo?[]:[['土地祠修習','輕觸畫面提示']]),['聲音、震動','設定']]
       :[['移動',moveL()],['跳躍',jumpL()],['輕棍（四段）',kl('attack')],['蓄力重棍',holdL()],['空中迴旋／落棍','空中 '+kl('attack')+'／'+kl('heavy')],...stance,['閃避',kl('dodge',1)],
-      ['識破後反擊','閃避瞬間躲過攻擊，再按 '+kl('attack')],['定身術／分身術／精魄',kl('spell')+'／'+kl('clone')+'／'+kl('spirit')],['葫蘆',kl('heal')],['土地祠修習','靠近後按 '+kl('interact')],
+      ['識破後反擊','閃避瞬間躲過攻擊，再按 '+kl('attack')],['定身術／分身術／精魄',kl('spell')+'／'+kl('clone')+'／'+kl('spirit')],['葫蘆',kl('heal')],...(run.rush||run.dojo?[]:[['土地祠修習','靠近後按 '+kl('interact')]]),
       ['聲音開關',(klb('mute')||'設定')+'（目前：'+(muted?'關':'開')+'）'],['畫面震動',(klb('shake')||'設定')+'（目前：'+SHAKE_N[shakeLv]+'）']];
     const rh=rows.length>12?21:24,ry=rows.length>12?146:156;
     ctx.font='500 '+(rows.length>12?15:16)+'px '+FONT;rows.forEach((r,i)=>{ctx.textAlign='right';ctx.fillStyle=r[2]?'rgba(217,164,65,.5)':'#d9a441';ctx.fillText(r[0],W/2-16,ry+i*rh);ctx.textAlign='left';ctx.fillStyle=r[2]?'rgba(201,191,168,.5)':'#c9bfa8';ctx.fillText(r[1],W/2+16,ry+i*rh);});
     // 繼續 / 設定 / 回到標題: ↑ ↓ (pauseSel) and Enter on keyboard and pad, a tap on touch
     const go=T?'輕觸畫面繼續':dev()==='pad'?'繼續（Start）　十字鍵選擇　'+klp('attack')+' 確定':'繼續（Esc）　'+navKey('up','ArrowUp')+' / '+navKey('down','ArrowDown')+' 選擇　Enter 確定';
-    [[go,448],['設定',484],[run.dojo?'離開修行場，回到標題':'回到標題（進度停在上次存檔）',520]].forEach(([s,y],i)=>{const on=!T&&pauseSel===i;
+    [[go,448],['設定',484],[run.dojo?'離開修行場，回到標題':run.rush?'返回挑戰選單':'回到標題（進度停在上次存檔）',520]].forEach(([s,y],i)=>{const on=!T&&pauseSel===i;
       const r=panelText(s,y,on?'#ffe6a0':i===2?'#c9bfa8':'#e9dfc8',15,()=>{pauseSel=i;PAUSE_ACTS[i]();});
       if(on){ctx.strokeStyle='#d9a441';ctx.lineWidth=1.5;ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);}});}
 }
@@ -5023,7 +5024,7 @@ function dojoStomp(e,c){
 function hitLabel(hb,main,mult){
   if(hb.counter)return'反擊';if(hb.chill)return'鶴魄';if(P.state==='spirit')return SPIRITS[P.spiritKind]?SPIRITS[P.spiritKind].name:'精魄';
   if(!main)return mult<1?'分身':hb.knock===220?'裂地':'精魄';
-  if(hb.knock===300&&P.state!=='plunge'&&P.state!=='plungeLand')return'岩魄';
+  if(hb.knock===300&&P.state!=='plunge'&&P.state!=='plungeLand'&&P.state!=='sweep')return'岩魄';
   const L=HIT_LABEL[P.state];return L?(typeof L==='function'?L():L):'棍法';
 }
 function dojoHit(e,dmg,hb,main,mult){   // from damageEnemy: record the hit, keep the dummy standing
@@ -5371,8 +5372,8 @@ function drawStory(){
     tt+=.42;});
   ctx.globalAlpha=1;story.dur=tt;
   const done=story.all||story.t>tt;
-  if(done){ctx.globalAlpha=.55+Math.sin(clock*3)*.45;ctx.fillStyle='#efe6d2';ctx.font='900 17px '+FONT;ctx.fillText(touchUI?'輕觸繼續':'按 Enter 繼續',W/2,H-30);ctx.globalAlpha=1;}
-  else{ctx.fillStyle='rgba(201,191,168,.55)';ctx.font='500 14px '+FONT;ctx.fillText(touchUI?'輕觸顯示全文':'Enter 顯示全文　Esc 略過',W/2,H-30);}
+  if(done){ctx.globalAlpha=.55+Math.sin(clock*3)*.45;ctx.fillStyle='#efe6d2';ctx.font='900 17px '+FONT;ctx.fillText(touchUI?'輕觸繼續':'按 '+okK()+' 繼續',W/2,H-30);ctx.globalAlpha=1;}
+  else{ctx.fillStyle='rgba(201,191,168,.55)';ctx.font='500 14px '+FONT;ctx.fillText(touchUI?'輕觸顯示全文':okK()+' 顯示全文　'+backK()+' 略過',W/2,H-30);}
   ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='900 15px '+FONT;ctx.fillText('略過 ›',W-36,52);
   hitRects.push({x:W-130,y:26,w:110,h:38,act:storyFinish});
 }
@@ -6000,7 +6001,7 @@ function render(){
   if(fadeIn>0)drawInkFade(fadeIn);
   if(shopOpen)drawShop();
   drawOverlay();
-  if(toastMsg)panelText(toastMsg.text,shopOpen?506:paused&&!setOpen?36:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:(hintMsg&&!shopOpen)?172:130,'#d9a441',hs(14));   // the pause list keeps its bottom rows clear
+  if(toastMsg)panelText(toastMsg.text,shopOpen?506:paused&&!setOpen?36:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:(hintMsg&&!shopOpen)||(run&&run.dojo)?172:130,'#d9a441',hs(14));   // the pause list keeps its bottom rows clear
 }
 function drawAmbient(p2){
   if(worldCh===4&&mode!=='title'){ctx.fillStyle='rgba(16,14,20,.4)';ctx.beginPath();for(const a of ambient){const r=a.s*.9+.7;ctx.moveTo(a.x+r,a.y);ctx.arc(a.x,a.y,r,0,Math.PI*2);}ctx.fill();
