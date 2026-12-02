@@ -94,47 +94,76 @@ const UPG=[
 const ESS={wolf:10,shield:20,archer:15,bat:8,brute:30,imp:12,pango:18,bell:22,ash:20,cinder:5,boss:200,crane:300,golem:420,shade:500};
 const upgCost=(it,lv)=>Math.round(it.cost*(1+lv*.8));
 // ---------- story text (original) ----------
-const PROLOGUE=['山河失序之年','天上三盞明燈墜落人間','月燈落入黑松嶺','霜燈沉進竹海寒寺','火燈陷入焚天谷底','得燈之妖，各自稱王','崩山之下，一隻石猿睜開了眼','不記來處，只握一根鐵棍','棍上刻著四字：【棍破山河】'];
+const PROLOGUE=['山河失序之年','天上三盞明燈，墜落人間','月燈落入黑松嶺','霜燈沉進竹海寒寺','火燈陷入焚天谷底','得燈之妖，各自稱王','四季停轉，土地祠一座座冷了','崩山之下，一隻石猿睜開了眼','不記來處，只握著一根鐵棍','棍上刻著四字：【棍破山河】'];
 // 終章: one caption (vertical columns) per illustrated panel, see startEnding; the last one only in 二周目+ while 心猿 is unbeaten
 const ENDING=[['火燈回到天上','三盞明燈重新排成一列'],['四季又開始輪轉'],['土地祠的香火','一座座亮起'],['沒有人知道','石猿去了哪裡'],['只聽說山腳下的孩子','撿到過一根鐵棍'],['棍上的字','已經磨平了']];
 const ENDING_SHADE=['只有墨池裡那個影子','還不肯停下'];
-Object.assign(CH[1],{verse:'松濤如墨夜如鐵，狼牙咬碎半輪月。',last:'這月光……原來不刺眼。',epi:'月燈回到天上。黑松嶺的狼，第一次在夜裡睡著了。',
-  talk:['土地：靈蘊是妖散去後留下的氣，留著無用，不如拿來修習。','土地：狼王的刀有時會停一下再落，別急著閃。']});
-Object.assign(CH[2],{verse:'萬竿翠影藏古寺，一聲寒鐘落白霜。',last:'飛了三百年……原來落地是這種感覺。',epi:'霜燈回到天上。寒鐘停了，竹葉上的雪開始融化。',
-  talk:['土地：寺裡的石僧挨得住打，等他砸完地再出手。','土地：那隻鶴在天上待不久，等牠俯衝落地，就是你的機會。']});
-Object.assign(CH[3],{verse:'谷底熔漿千年沸，岩中一顆不冷心。',last:'心……終於涼了。',epi:'火燈回到天上。',
-  talk:['土地：炎靈一閃紅光就要炸，別讓牠貼著你。','土地：魔君胸口那團火就是牠的心，打到牠站不穩，心就露出來了。']});
-Object.assign(CH[4],{verse:'心猿不定意馬馳，墨池一照影難欺。',last:'跑了這麼久……原來我只想停下來。',epi:'心猿歸位。石猿合上眼，第一次睡得很沉。',
-  talk:['土地：心猿學的是你的棍法，你出手越急，牠越看得透。','土地：牠也會識破。別一味搶攻，等牠出完招再還手。']});
+// say: the boss's entrance line and its phase-2 line (bossSay); last: its dying words; epi: the chapter-clear line.
+// talk: what the 土地公 says at the chapter's two shrines (shrineTalk): start / shrine are shown in turn (the first line
+// is the first-visit line; in 二周目+ the ng lines take its place), and a die line greets the monkey when he comes back after a fall (three or more on this journey).
+Object.assign(CH[1],{verse:'松濤如墨夜如鐵，狼牙咬碎半輪月。',say:['這嶺上，再也不許天黑。','燈不夠亮？那就燒了整座嶺！'],
+  last:'這月光……原來不刺眼。',epi:'月燈回到天上。黑松嶺的狼，第一次在夜裡睡著了。',
+  talk:{start:['土地：你總算醒了。月燈落進黑松嶺之後，這嶺上的夜，就再也不黑了。','土地：靈蘊是妖散去後留下的氣，留著無用，不如拿來修習。',
+      '土地：地上鼓起土堆，就是穿山甲鑽過來了。往旁閃開，等牠鑽出來發暈再打。','土地：盾兵只顧得了前面。重棍、落棍砸得開那面盾，繞到背後更省事。',
+      '土地：弓手放箭前會瞄上好一陣，那道紅線就是箭路。輕棍也打得落箭。','土地：老朽這座祠小，香火斷了好些年。你肯進來坐坐，就算是客了。'],
+    shrine:['土地：前頭就是蒼牙嶺。狼王的刀有時會停一下再落，別急著閃。','土地：狼王跳起砸地，兩側都會掀起地波。學了立棍，站上棍頂就讓它過去。',
+      '土地：牠半血之後會把刀擲出來，那刀還會飛回去，回程一樣要躲。','土地：牠最怕黑，被逼急了會放火燒嶺。腳下亮起火圈，就快走開。'],
+    die:['土地：又倒下了？不打緊，靈蘊還在你身上。先修習幾樣，再上路不遲。','土地：急不得。看清楚牠出手前的樣子，閃得晚一點，反而躲得過。'],
+    ng:{start:['土地：咦，月燈不是回天上去了嗎？……這嶺上的狼，怎麼又醒了。'],
+      shrine:['土地：這一回，狼王的刀更快、更重。老朽能說的，你大概都知道了。','土地：你身上帶著三道精魄。命中與識破都能積魄，魄滿了就放出來。']}}});
+Object.assign(CH[2],{verse:'萬竿翠影藏古寺，一聲寒鐘落白霜。',say:['三百年經聲都度不了我，憑你一根棍？','下雪吧。讓這座寺，永遠停在冬天。'],
+  last:'飛了三百年……原來落地是這種感覺。',epi:'霜燈回到天上。寒鐘停了，竹葉上的雪開始融化。',
+  talk:{start:['土地：這片竹海原本四季常青。霜燈落進寒寺之後，雪就沒停過。','土地：石僧挨得住打，輕棍推不動他。等他砸完地、冰浪過了，再用重棍。',
+      '土地：那個搖鈴的老和尚，三聲鈴響完，身邊的妖就罩上一層霜。趁他搖鈴時打斷他。','土地：飛蝠在半空打不著。跳起來迴旋一棍，或等牠撲下來再打。',
+      '土地：狼王的魄跟著你了。命中、識破都能積魄，魄滿了就放出來。','土地：老朽年輕時也在寺裡聽過經。聽懂了沒有？……不好說。'],
+    shrine:['土地：那隻鶴在天上待不久，等牠俯衝落地，就是你的機會。','土地：牠俯衝之前，會先畫下一道虛線，那就是牠要落下的地方。',
+      '土地：鶴在天上時，用定身術定住牠，牠就直接摔下來。','土地：牠搧風時會把你往後推，羽毛一高一低飛來，看準了跳或閃。'],
+    die:['土地：寒氣傷身。葫蘆在祠裡都補滿了，喝一口，暖暖再去。','土地：倒下幾回也無妨。那隻鶴聽了三百年經都沒悟，你急什麼。'],
+    ng:{start:['土地：雪又下了。……石猿，這條路，你是不是走過一回？'],
+      shrine:['土地：鶴魄的霜羽定得住小妖，也打得碎霜罩；對付那隻鶴，還是得靠你的棍。']}}});
+Object.assign(CH[3],{verse:'谷底熔漿千年沸，岩中一顆不冷心。',say:['冷……還是好冷。把你也燒進來吧。','再旺一點……就快暖了……'],
+  last:'心……終於涼了。',epi:'火燈回到天上。焚天谷的火，終於肯睡了。',
+  talk:{start:['土地：焚天谷燒了千年。火燈落下來以前，這裡也有過一條河。','土地：炎靈一閃紅光就要炸，別讓牠貼著你。',
+      '土地：燼魂被輕棍打散，會分成兩團燼星。用重棍收尾，就散得乾乾淨淨。','土地：燼魂在遠處吸氣，就是要吐灰了。那團灰飄得慢，跳過去或閃過去。',
+      '土地：戳棍蓄足了力，一口氣能貫穿整排妖怪，盾牌也擋不住。','土地：谷裡太熱，老朽祠裡的香，都不用點，自己就著了。'],
+    shrine:['土地：魔君胸口那團火就是牠的心，打到牠站不穩，心就露出來了。','土地：牠橫掃時要跳，砸地時要閃；火柱一根接一根往前噴，別站著等。',
+      '土地：橫掃、翻滾都貼著地走，立棍站上棍頂就過去了；天上落的火石可不行。','土地：牠原本只是一座冷山。老朽常想，牠吞下火燈，也許只是想暖一暖。'],
+    die:['土地：熱昏頭了吧？歇一歇，葫蘆已經裝滿了。','土地：別跟牠比力氣。等牠出完招，再一棍一棍敲。'],
+    ng:{start:['土地：火又燒起來了。……這一趟，你走得比上回還穩。'],shrine:['土地：牠的心還是那麼燙。打完這一回，你也該歇歇了。']}}});
+Object.assign(CH[4],{verse:'心猿不定意馬馳，墨池一照影難欺。',say:['三盞燈都還了。你還要往哪裡去？','停不下來的，從來不是我。'],
+  last:'跑了這麼久……原來我只想停下來。',epi:'心猿歸位。石猿合上眼，第一次睡得很沉。',
+  talk:{start:['土地：心猿學的是你的棍法，你出手越急，牠越看得透。'],shrine:['土地：牠也會識破。別一味搶攻，等牠出完招再還手。']}}); // 心境 has no shrine yet
 const BOSS_CH={boss:1,crane:2,golem:3,shade:4};
+// boss voice in the bottom subtitle: i=0 at the entrance (life 6.9 keeps it hidden until the name card has faded), 1 in phase 2
+function bossSay(e,i){const c=CH[BOSS_CH[e.type]];if(c&&c.say&&c.say[i])subtitle={text:c.boss+'：「'+c.say[i]+'」',life:i?4.6:6.9};}
 const LORE=[
-  {id:'player',name:'石猿',title:'崩山之下醒來的猿',where:0,poem:['石中一睡不知年','醒來唯有棍相伴','不問前身誰點化','但隨燈影過千山'],
-   lore:'自崩山之下醒來，不記來處。身旁只有一根鐵棍，棍身刻著「棍破山河」四字。',tip:'閃避的瞬間躲過攻擊就是識破，識破後立刻出棍就是反擊。'},
+  {id:'player',name:'石猿',title:'崩山之下醒來的猿',where:0,poem:['石中一睡不知年','醒來身畔一棍寒','不問前身誰點化','但隨燈影過千山'],
+   lore:'自崩山之下醒來，不記來處。身旁只有一根鐵棍，棍身刻著「棍破山河」四字。一路上從不開口，話都讓鐵棍去說。',tip:'攻擊臨身的一瞬才閃避，就是識破；識破後立刻出棍，便是反擊。'},
   {id:'wolf',name:'黑松狼',title:'嶺上遊牙',where:1,poem:['松影深處眼如燈','三步一嗅五步停','忽然撲起無聲息','月下只聞牙咬風'],
-   lore:'月燈墜嶺之後，狼群夜夜不眠，眼裡映著偷來的光。',tip:'眼睛轉紅就要撲咬。往旁閃開，趁牠收勢出棍。'},
+   lore:'月燈墜嶺之後，嶺上夜夜通明。狼群睡不著，眼裡映著偷來的光。',tip:'眼睛轉紅就要撲咬。閃過這一撲，趁牠收勢出棍。'},
   {id:'shield',name:'狼盾兵',title:'鐵壁前鋒',where:1,poem:['圓盾舊痕三百道','長槍只朝一方挑','前門鐵壁千斤重','身後空門無人瞧'],
-   lore:'狼王的親兵，只學會了守住前方。',tip:'正面輕棍會被格擋。用重棍、落棍、反擊，或繞到牠背後。'},
+   lore:'狼王的親兵。盾上的舊痕一道比一道深，牠只學會了守住前方。',tip:'正面輕棍會被格擋。重棍、落棍、反擊與蓄過力的戳棍都能破防，或繞到牠背後。'},
   {id:'archer',name:'狼弓手',title:'松間冷箭',where:1,poem:['不近人前不露形','弦聲未響眼先瞄','一支冷箭橫穿嶺','落葉驚飛鳥離巢'],
    lore:'總在遠處，總在瞄準。射偏的箭插滿了黑松嶺的樹幹。',tip:'紅色虛線就是箭的去向。跳起或閃避，輕棍也能把箭打落。'},
   {id:'pango',name:'穿山甲',title:'地底伏爪',where:1,poem:['鱗甲層層似瓦堆','千山穿盡不須開','忽聞腳下松根響','一爪先從地底來'],
-   lore:'嶺下睡了千年的穿山甲，被月燈的光吵醒。狼王許牠吃不完的松根，牠便替狼群在嶺下挖地道。',tip:'地面隆起就往旁閃開，牠鑽出後會暈一下。落棍或重棍打中土堆，能把牠震出地面。'},
-  {id:'boss',name:'蒼牙狼王',title:'嶺上妖王',where:1,poem:['披甲持刀鎮嶺頭','偷來月色刃中留','生來怕黑貪燈火','一嶺狼嚎不肯休'],
-   lore:'狼群裡最怕黑的那一隻。得了月燈，便再也不讓夜晚降臨。',tip:'連斬有時會停頓再出刀。半血後會擲出回旋刀，去程回程都要躲。'},
+   lore:'嶺下睡了千年的穿山甲，被月燈的光吵醒。狼王許牠吃不完的蟻窩，牠便替狼群在嶺下挖地道。',tip:'地面隆起就往旁閃開，牠鑽出後會暈一下。落棍或重棍打中土堆，能把牠震出地面。'},
+  {id:'boss',name:'蒼牙狼王',title:'嶺上妖王',where:1,poem:['披甲持刀鎮嶺頭','偷來月色刃中留','平生怕黑貪燈火','一嶺狼嚎不肯休'],
+   lore:'狼群裡最怕黑的那一隻。得了月燈，便把它掛在嶺上，從此夜裡也亮如白晝。',tip:'連斬有時停頓再落刀；跳斬落地會向兩側掀起地波。半血後擲出回旋刀，回程也要躲。'},
   {id:'bat',name:'寒寺飛蝠',title:'鐘下黑影',where:2,poem:['寒鐘一響萬蝠驚','倒掛梁間聽佛經','聽了千年不成佛','反把鐘聲當獵聲'],
-   lore:'棲在寒鐘之下，被霜燈的冷光養大。',tip:'盤旋時打不到。跳起空中迴旋，或等牠俯衝時出棍。'},
-  {id:'brute',name:'石僧',title:'守寺石像',where:2,poem:['本是山門一尊像','霜燈照久便成僧','手中石杵三千斤','敲碎經文不念經'],
-   lore:'寺裡原本的石雕護法，被霜燈照了太久，忘了自己為何站在那裡。',tip:'輕棍打不退牠。躲過砸地再進攻，重棍能打破牠的架勢。'},
+   lore:'棲在寒鐘之下，被霜燈的冷光養大。鐘聲一響，便成群撲下。',tip:'盤旋時打不到。跳起空中迴旋，或等牠俯衝時出棍。'},
+  {id:'brute',name:'石僧',title:'守寺石像',where:2,poem:['本是山門一尊像','霜燈照久便成僧','手中石杵千鈞重','敲碎經文不念經'],
+   lore:'寺裡原本的石雕護法，被霜燈照了太久，忘了自己為何站在那裡。',tip:'輕棍打不退他。砸地會送出冰浪，躍過或閃過再進攻；重棍能打破他的架勢。'},
   {id:'bell',name:'寒鈴僧',title:'振鈴護法',where:2,poem:['一聲寒鈴一層霜','罩得群妖似鐵牆','鈴舌一停霜便化','滿階冰水映斜陽'],
    lore:'寒鐘寺裡專司打鐘的老僧，霜燈墜寺那夜沒有逃走。如今他搖響的每一聲鈴，都替群妖凝出一層霜罩。',tip:'搖鈴時打斷他，或先擊倒他，霜罩便散。重棍、落棍、反擊能直接擊碎霜罩。'},
-  {id:'crane',name:'玄鶴禪仙',title:'寒寺妖仙',where:2,poem:['聽經三百年未悟','銜燈飛上寺頂樓','羽落如刀霜滿地','一聲長唳竹林秋'],
-   lore:'在寒鐘寺聽經三百年仍未開悟，索性叼走霜燈，自封為仙。',tip:'升空時跳起迴旋可以打中。定身術能讓牠直接墜地。'},
-  {id:'imp',name:'炎靈',title:'谷底火種',where:3,poem:['熔漿濺起一星火','化作頑童滿谷跑','見人便要撲懷抱','抱完只剩一縷焦'],
+  {id:'crane',name:'玄鶴禪仙',title:'寒寺妖仙',where:2,poem:['聽經三百年未悟','銜燈飛上最高樓','羽落如刀霜滿地','一聲長唳竹林秋'],
+   lore:'在寒鐘寺聽經三百年仍未開悟，索性叼走霜燈，自封為仙。',tip:'升空時跳起迴旋可以打中，定身術能讓牠直接墜地；俯衝落地後是還手的好時機。'},
+  {id:'imp',name:'炎靈',title:'谷底火種',where:3,poem:['熔漿濺起一星火','化作頑童滿谷飄','見人便要撲懷抱','抱完只剩一縷焦'],
    lore:'火燈的碎屑化成的小妖，不懂危險，只懂靠近。',tip:'身上閃紅光就要自爆。先手打倒牠，或閃避、跳開。'},
   {id:'ash',name:'燼魂',title:'餘燼不滅',where:3,poem:['谷風捲起舊時灰','輕敲一散兩團來','須教重棍千鈞落','一擊化作滿天埃'],
    lore:'焚天谷燒了千年，被燒成灰的草木鳥獸有些不肯散去，聚成了燼魂。打散了牠，餘燼又會各自燃起。',tip:'輕棍打倒會分成兩團燼星，用重棍、落棍或反擊收尾就不會分裂。灰霧要跳過或閃過。'},
-  {id:'golem',name:'熔山魔君',title:'焚天谷主',where:3,poem:['熔山千丈壓谷底','吞下火燈當作心','燒了千年燒不暖','一身岩甲一身冰'],
-   lore:'原本只是谷底一座冷山。吞下火燈當作心臟之後，便再也停不下燃燒。',tip:'橫掃要跳起，火柱會順著腳下一路噴發。打到破勢時核心外露。'},
-  {id:'shade',name:'心猿',title:'鏡中心魔',where:4,poem:['墨池照影影成形','學盡猿棍不學停','急招一出先遭破','心猿歸處自然寧'],
+  {id:'golem',name:'熔山魔君',title:'焚天谷主',where:3,poem:['熔山千丈臥谷深','吞下火燈當作心','燒了千年燒不暖','一身岩骨冷森森'],
+   lore:'原本只是谷底一座冷山，羨慕火的溫暖，便吞下火燈當作心臟。從此燒了千年，停不下來，也從沒暖過。',tip:'橫掃要跳起，火柱會沿著地面一路噴發，半血後還會天降火石。打到破勢時核心外露。'},
+  {id:'shade',name:'心猿',title:'石猿之影',where:4,poem:['墨池照影影成形','學盡猿棍不學停','急招一出先遭破','心猿歸處自然寧'],
    lore:'石猿走完山河，回頭看見自己的影子。牠學會了石猿所有的棍法，只是從來不肯停下。心猿意馬，說的便是牠。',tip:'別亂按輕棍，牠會閃開再反刺。半血後招招留下墨影，「定」字成形時算準時機閃過。'}];
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let scale=1,dpr=1;
@@ -1137,8 +1166,17 @@ function newRun(d){
 function continueRun(){run=loadSave();if(!run){saveCache=null;return;}run.stats=Object.assign({hits:0,perfect:0,deaths:0,counters:0,taken:0},run.stats||{});hintsSeen={};startPlay(run.cp||'start');}
 function startPlay(cp){gauntletNext=0;shopSoon=0;mode='play';paused=false;shopOpen=false;checkpoint=cp;resetWorld(cp);clearBuf();for(const k in held)held[k]=false;}
 function nearShrine(){if(mode!=='play'||bossStarted||!P||P.state==='dead')return null;return SHRINES.find(s=>Math.abs(P.x-s.x)<70)||null;}
+// the 土地公's line for this visit (pools in CH[].talk): next in turn for this shrine (二周目+: ng lines in place of the
+// first-visit line); a die line instead when the monkey comes back after a fall, three or more on this journey.
+// Turn counts live as long as the run object.
+function shrineTalk(sh){
+  const T=CH[worldCh].talk,s=shrineTalk.s||(shrineTalk.s={});if(!T||!T[sh.id])return'';
+  const d=run.stats.deaths|0;if(s.run!==run){s.run=run;s.n={};s.d=d;}
+  const fell=d>s.d;s.d=d;if(fell&&d>=3&&T.die)return T.die[d%T.die.length];
+  const ng=run.ng&&T.ng&&T.ng[sh.id],L=ng?ng.concat(T[sh.id].slice(1)):T[sh.id],k=worldCh+sh.id,n=s.n[k]=(s.n[k]||0)+1;
+  return L[(n-1)%L.length];}
 function openShop(sh){
-  if(!sh)return;shopTalk=(CH[worldCh].talk||[])[sh.id==='start'?0:1]||'';P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;P.exhaust=false;checkpoint=sh.id;if(sh.id==='shrine')shrineLit=true;
+  if(!sh)return;shopTalk=shrineTalk(sh);P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;P.exhaust=false;checkpoint=sh.id;if(sh.id==='shrine')shrineLit=true;
   shopOpen=true;shopSel=0;sfx.shrine();saveRun(sh.id);setP('idle');P.vx=0;for(const k in held)held[k]=false;clearBuf();
 }
 function closeShop(){shopOpen=false;clearBuf();toast('已歇息，進度已存');}
@@ -1205,6 +1243,7 @@ function startBoss(){
   enemies.forEach(e=>{if(!e.dead&&e.x<arena.l+40){burst(e.x,e.y-30,20,'#3c3f44',160,.8);e.dead=true;e.t=0;}});
   boss=worldCh===1?makeBoss(3300):worldCh===2?makeCrane(3300):worldCh===4?makeShade(3260):makeGolem(3300);enemies.push(boss);
   startCine(CH[worldCh].boss,CH[worldCh].bossSub,worldCh);if(worldCh===2)sfx.screech();else if(worldCh===4)sfx.mind();else sfx.roar();sfx.gong();shake=worldCh===4?5:10;kickZoom(1.12,1.6,{x:boss.x,y:GROUND-(worldCh===4?80:110)});
+  bossSay(boss,0);
 }
 function startOrRetry(){
   if(mode==='dead'&&deadT>1.2){if(run.rush)restartChallenge();else startPlay(checkpoint);}
@@ -2169,6 +2208,7 @@ function update(rdt){
   if(mode==='story'){if(story){if(story.ending)endingTick(rdt);else story.t+=rdt;}return;}
   if(mode==='title'||paused||shopOpen||dojoUI)return;
   if(subtitle){subtitle.life-=rdt;if(subtitle.life<=0)subtitle=null;}
+  if(boss&&boss.phase===2&&!boss.said2&&boss.state!=='dying'){boss.said2=1;bossSay(boss,1);}
   if(gauntletNext>0){gauntletNext-=rdt;if(gauntletNext<=0&&mode==='play'){run.carry={hp:Math.min(P.maxHp,P.hp+30),gourd:Math.min(P.maxGourd,P.gourd+1),focus:P.focus,soul:P.soul||0};run.ch++;resetWorld('rush');clearBuf();return;}}
   if(shopSoon>0){shopSoon-=rdt;if(shopSoon<=0&&mode==='play'){openShop(SHRINES[0]);return;}}
   for(const k in buf)buf[k]=Math.max(0,buf[k]-rdt);
@@ -2219,7 +2259,7 @@ function update(rdt){
       hint('shrine',()=>dev()==='touch'?'靠近土地祠輕觸下方提示，可用靈蘊修習技藝':'靠近土地祠按 '+kl('interact')+'，可用靈蘊修習技藝');}
     if(!bossStarted&&P.x>BOSS_TRIGGER)startBoss();
     for(const e of enemies){if(e.dead)continue;const ad=Math.abs(e.x-P.x);
-      if(e.type==='shield'&&ad<520)hint('shield','盾兵：正面輕棍會被格擋，用重棍、落棍或繞到背後破防');
+      if(e.type==='shield'&&ad<520)hint('shield','盾兵：正面輕棍會被格擋；用重棍、落棍破防，或繞到背後');
       if(e.type==='archer'&&ad<640)hint('archer','弓手：跳躍或閃避躲箭，輕棍可擊落箭矢');
       if(e.type==='bat'&&ad<520)hint('bat','飛蝠：跳起空中迴旋，或趁牠俯衝時出棍');
       if(e.type==='imp'&&ad<520)hint('imp','炎靈：靠近會自爆，先手擊殺，或在紅光閃爍時閃避、跳開');
@@ -5778,7 +5818,7 @@ const END_DRAW={lamps:endLamps,seasons:endSeasons,shrines:endShrines,peak:endPea
 // ---- credits: a hanging scroll rising past the three lamps ----
 function creditsLayout(){
   const it=[],add=(h,f)=>it.push({h,f});
-  add(150,crTitle);add(40,null);add(52,y=>crHead('三　回',y));
+  add(150,crTitle);add(40,null);add(52,y=>crHead('回　目',y));
   for(const c of [1,2,3,4])add(122,y=>crChapter(c,y));
   add(26,null);add(52,y=>crHead('百　妖',y));
   const mobs=LORE.filter(l=>l.where&&!BOSS_CH[l.id]);for(let i=0;i<mobs.length;i+=3){const row=mobs.slice(i,i+3);add(32,y=>crNames(row,y));}
