@@ -430,6 +430,7 @@ function observe(b){
 // ---------------------------------------------------------------- run loops (in page)
 function storyRuns({d,N,SKILL,PRI,NG}){
  const g=__game,out=[];
+ if(g.tutorialOff)g.tutorialOff(); // no 新手教學 for the scripted player (it survives the localStorage.clear() below)
  // ng=N: each sample first plays the journey N times (upgrades and 靈蘊 carry over like a player's save), then goes back to the
  // title and picks 繼續旅程, so the measured run is the (N+1)周目 with whatever the earlier cycles bought.
  const toNext=()=>{for(let k=0;k<60*40&&g.mode!=='title';k++){g.step(1/60);if(k%20===0){g.press('start');g.release('start');}}
