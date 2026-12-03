@@ -687,10 +687,56 @@ const ATK=[
 const GUARD={idle:1,guard:1,wind:1,bashWind:1};   // bashWind: an elite shield soldier keeps the shield up while winding up its counter-bash
 function loadSave(){try{const s=JSON.parse(store.get('gunpo-save')||'null');return s&&s.up&&CH[s.ch]&&DIFF[s.diff]?s:null;}catch(e){return null;}}
 function saveRun(cp){if(!run||run.rush||run.dojo)return;run.cp=cp;store.set('gunpo-save',JSON.stringify(run));}
-const rushBest=(c,d)=>parseFloat(store.get('gunpo-rush-'+c+'-'+d))||null;
-let rushSel=0,rushRecord=false,gauntletNext=0;
+// ---------- Boss 挑戰 records and grades ----------
+// localStorage 'gunpo-rush' = {v:1, ng:0|1 (the menu's 一周目 / 二周目 switch), r:{'<1|2|3|4|g>-<diff>-<variant>': {t: best time (s),
+// g: best grade (0 下, 1 中, 2 上, 3 上上; -1 none yet), nh: 1 after a no-hit clear, h: fewest hits taken (-1 none), w: wins, a: attempts}}}.
+// variant 1 = the 二周目 form (run.rushNg). Each field is checked on load; anything unreadable starts that entry (or the whole store) over.
+// The older per-key best times (gunpo-rush-<c>-<d>, gunpo-rushnh-<c>-<d>) stay in sync for 一周目 and seed the store if it is lost.
+const RUSH_KEY='gunpo-rush',RUSH_V=1,RUSH_IDS=[1,2,3,4,'g'],GRADE_N=['下','中','上','上上'];
+const rushRk=(c,d,v)=>c+'-'+d+'-'+(v?1:0);
+function rushLoad(){
+  let d=null;try{d=JSON.parse(store.get(RUSH_KEY)||'null');}catch(e){}
+  const ok=d&&typeof d==='object'&&!Array.isArray(d)&&d.v===RUSH_V,src=ok&&d.r&&typeof d.r==='object'&&!Array.isArray(d.r)?d.r:{},R={};
+  const num=v=>typeof v==='number'&&isFinite(v)&&v>0&&v<36000?v:0,int=v=>Number.isInteger(v)&&v>=0&&v<1e7?v:0;
+  for(const c of RUSH_IDS)for(const df of [0,1,2])for(const v of [0,1]){const k=rushRk(c,df,v),s=src[k];
+    if(!s||typeof s!=='object'||Array.isArray(s))continue;
+    const e={t:num(s.t),g:Number.isInteger(s.g)&&s.g>=0&&s.g<=3?s.g:-1,nh:s.nh===1?1:0,h:Number.isInteger(s.h)&&s.h>=0&&s.h<1e5?s.h:-1,w:int(s.w),a:int(s.a)};
+    if(!e.t){e.g=-1;e.nh=0;e.h=-1;e.w=0;}else e.w=Math.max(1,e.w);   // no time, no clear
+    e.a=Math.max(e.a,e.w);if(e.t||e.a)R[k]=e;}
+  for(const c of RUSH_IDS)for(const df of [0,1,2]){const t=parseFloat(store.get('gunpo-rush-'+c+'-'+df));if(!(t>0&&t<36000))continue;
+    const k=rushRk(c,df,0),e=R[k]||(R[k]={t:0,g:-1,nh:0,h:-1,w:1,a:1});if(!e.t||t<e.t)e.t=t;if(store.get('gunpo-rushnh-'+c+'-'+df)==='1'){e.nh=1;e.h=0;}}
+  return{r:R,ng:ok&&d.ng===1?1:0};}
+const RREC=rushLoad();
+function rushSave(){store.set(RUSH_KEY,JSON.stringify({v:RUSH_V,ng:RREC.ng,r:RREC.r}));}
+const rushRec=(c,d,v)=>RREC.r[rushRk(c,d,v)]||null;
+const rushBest=(c,d,v)=>{const r=rushRec(c,d,v);return r&&r.t||null;};
+const rushNH=(c,d,v)=>{const r=rushRec(c,d,v);return !!(r&&r.nh);};
+let rushSel=0,rushRes=null,gauntletNext=0;
 const rushKey=()=>run.gauntlet?'g':run.ch;
-const rushNH=(c,d)=>store.get('gunpo-rushnh-'+c+'-'+d)==='1';
+// the 二周目 forms open once the journey has been walked to the end (or a save has reached 二周目); 心猿 has only one form
+const rushNgOpen=()=>achHas('journey')||!!(saveCache&&saveCache.ng>0)||stats.clears.some(n=>n>0);
+const rushNgFor=c=>c!==4&&RREC.ng===1&&rushNgOpen();
+// the 二周目 cycle a fight uses: the journey's run.ng, or the Boss 挑戰 二周目 form (run.rushNg); the 修行場 is always 0
+const ngLv=()=>!run||run.dojo?0:run.rush?(run.rushNg?1:0):(run.ng|0);
+// 評等: 100 points = 速 40 (full at or under par, none at twice par) + 穩 40 (8 off per hit taken; 三王連戰 spreads it over its
+// three fights) + 巧 20 (識破 against a target: full at the target). 上上 ≥ 85, 上 ≥ 65, 中 ≥ 40, otherwise 下.
+// RUSH_PAR: par seconds on 修行 [一周目, 二周目], about 0.9 × the expert balance bot's average; 遊歷 / 渡劫 scale with DIFF[].hp.
+// RUSH_PERF: the 識破 target on 修行 (about the expert bot's average); 遊歷 / 渡劫 bosses attack less / more often (RUSH_PERF_D).
+const RUSH_PAR={1:[24,32],2:[29,36],3:[38,63],4:[30,30],g:[89,126]},RUSH_PERF={1:[4,6],2:[4,5],3:[6,7],4:[5,5],g:[13,16]},RUSH_PERF_D=[.5,1,1.15],GRADE_AT=[0,40,65,85];
+function rushGrade(c,d,v,t,taken,perfect){
+  const n=c==='g'?3:1,k=v&&c!==4?1:0,par=(RUSH_PAR[c]||RUSH_PAR[1])[k]*DIFF[d].hp,goal=Math.max(2,Math.round((RUSH_PERF[c]||RUSH_PERF[1])[k]*RUSH_PERF_D[d]));
+  const sp=Math.round(40*clamp((2*par-t)/par,0,1)),hp=Math.round(40*clamp(1-taken/(5*n),0,1)),pp=Math.round(20*Math.min(1,perfect/goal));
+  const tot=sp+hp+pp;let g=0;for(let i=3;i>0;i--)if(tot>=GRADE_AT[i]){g=i;break;}
+  return{g,sp,hp,pp,tot,par,goal};}
+function rushTry(){const r=run,k=rushRk(r.gauntlet?'g':r.ch,r.diff,r.rushNg),e=RREC.r[k]||(RREC.r[k]={t:0,g:-1,nh:0,h:-1,w:0,a:0});e.a++;rushSave();}
+// a Boss 挑戰 clear: grade it, keep the bests, and remember what changed for the result screen (rushRes)
+function rushFinish(){
+  const c=rushKey(),d=run.diff,v=run.rushNg?1:0,k=rushRk(c,d,v),st=run.stats,t=run.elapsed,taken=st.taken|0,perfect=st.perfect|0;
+  const e=RREC.r[k]||(RREC.r[k]={t:0,g:-1,nh:0,h:-1,w:0,a:0}),old={t:e.t,g:e.g,nh:e.nh},G=rushGrade(c,d,v,t,taken,perfect);
+  rushRes={c,d,v,t,taken,perfect,counters:st.counters|0,hits:st.hits|0,G,prevT:old.t,prevG:old.g,first:!old.t,newT:!old.t||t<old.t,newG:G.g>old.g,nh:!taken,firstNH:!taken&&!old.nh};
+  if(rushRes.newT)e.t=t;if(G.g>e.g)e.g=G.g;if(!taken)e.nh=1;if(e.h<0||taken<e.h)e.h=taken;e.w++;e.a=Math.max(e.a,e.w);rushSave();
+  if(!v){if(rushRes.newT)store.set('gunpo-rush-'+c+'-'+d,String(t));if(!taken)store.set('gunpo-rushnh-'+c+'-'+d,'1');}
+  achGrade();}
 const getBest=d=>parseFloat(store.get('gunpo-best-'+d))||null;
 saveCache=loadSave();
 let story=null,subtitle=null,shopTalk='',loreSel=0;
@@ -717,7 +763,9 @@ const ACH=[
   {id:'spiritkill',name:'魄滅群妖',cond:'一次精魄擊倒三隻以上的妖怪'},
   {id:'shade',name:'降伏心猿',cond:'擊敗隱藏妖王心猿'},
   {id:'relic',name:'拾遺',cond:'首次尋得法寶'},
-  {id:'relics',name:'囊括山河',cond:'尋得全部 6 件法寶',goal:6,prog:()=>relicCount()}];   // 法寶: see the relic section
+  {id:'relics',name:'囊括山河',cond:'尋得全部 6 件法寶',goal:6,prog:()=>relicCount()},   // 法寶: see the relic section
+  {id:'grade',name:'上上籤',cond:'Boss 挑戰中取得「上上」評等'},
+  {id:'nohitall',name:'心如止水',cond:'Boss 挑戰中無傷擊敗四位妖王',goal:4,prog:()=>rushNHBosses()}];
 const achData=(()=>{try{const d=JSON.parse(store.get('gunpo-ach')||'null');if(d&&Array.isArray(d.u))return{u:d.u,c:d.c|0,s:d.s|0};}catch(e){}return{u:[],c:0,s:0};})();
 const achSet=new Set(achData.u),achQ=[];
 let loreTab=0,achSel=0,bossSip=false;
@@ -752,15 +800,15 @@ function drawLoreTabs(){
 function drawAch(){
   const n=ACH.filter(a=>achHas(a.id)).length;
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已達成 '+n+' / '+ACH.length+'　旅程與 Boss 挑戰皆可達成',W/2,98);
-  const rows=Math.ceil(ACH.length/3),big=rows<=4,tight=rows>5,gx=40,gy=tight?108:112,cw=284,ch=big?86:tight?59:70,gap=14,gv=big?9:tight?5:6,ty=big?0:tight?-10:-6,cr=big?24:tight?19:21;
+  const rows=Math.ceil(ACH.length/3),big=rows<=4,tight=rows>5,dense=rows>6,gx=40,gy=tight?108:112,cw=284,ch=big?86:dense?52:tight?59:70,gap=14,gv=big?9:dense?4:tight?5:6,ty=big?0:dense?-13:tight?-10:-6,cr=big?24:dense?17:tight?19:21;   // 7 rows (20+ achievements) stay above the footer
   ACH.forEach((a,i)=>{const x=gx+(i%3)*(cw+gap),y=gy+Math.floor(i/3)*(ch+gv),has=achHas(a.id),sel=i===achSel;
     ctx.fillStyle=has?'rgba(46,34,18,.94)':'rgba(20,17,14,.88)';ctx.fillRect(x,y,cw,ch);
     ctx.strokeStyle=sel?'#d9a441':has?'rgba(217,164,65,.55)':'rgba(217,164,65,.18)';ctx.lineWidth=sel?2:1;ctx.strokeRect(x+.5,y+.5,cw-1,ch-1);
     if(has){const gl=ctx.createRadialGradient(x+42,y+ch/2,4,x+42,y+ch/2,cr*2.5);gl.addColorStop(0,'rgba(217,164,65,.22)');gl.addColorStop(1,'rgba(217,164,65,0)');ctx.fillStyle=gl;ctx.fillRect(x+1,y+1,cw/2,ch-2);}
     ctx.beginPath();ctx.arc(x+42,y+ch/2,cr,0,Math.PI*2);
     if(has){ctx.fillStyle='#a8322a';ctx.fill();ctx.strokeStyle='#d9a441';ctx.lineWidth=1.5;ctx.stroke();}else{ctx.strokeStyle='rgba(201,191,168,.25)';ctx.lineWidth=1.5;ctx.stroke();}
-    ctx.textAlign='center';ctx.fillStyle=has?'#ffe6a0':'rgba(201,191,168,.3)';ctx.font='900 22px '+FONT;ctx.fillText(has?a.name[0]:'？',x+42,y+ch/2+8);
-    ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#efe6d2'):'rgba(201,191,168,.55)';ctx.font='900 19px '+FONT;ctx.fillText(a.name,x+78,y+34+ty);
+    ctx.textAlign='center';ctx.fillStyle=has?'#ffe6a0':'rgba(201,191,168,.3)';ctx.font=(dense?'900 18px ':'900 22px ')+FONT;ctx.fillText(has?a.name[0]:'？',x+42,y+ch/2+(dense?6:8));
+    ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#efe6d2'):'rgba(201,191,168,.55)';ctx.font=(dense?'900 17px ':'900 19px ')+FONT;ctx.fillText(a.name,x+78,y+34+ty);
     ctx.fillStyle=has?'#d9a441':'rgba(201,191,168,.5)';ctx.font='500 13px '+FONT;ctx.fillText(a.cond,x+78,y+60+ty*(tight?1.5:1.6));
     if(a.goal&&!has){ctx.textAlign='right';ctx.fillStyle='rgba(217,164,65,.6)';ctx.font='500 12px '+FONT;ctx.fillText(Math.min(a.prog?a.prog():achData.c,a.goal)+' / '+a.goal,x+cw-12,y+34+ty);}
     if(has){ctx.textAlign='right';ctx.fillStyle='rgba(217,164,65,.8)';ctx.font='500 12px '+FONT;ctx.fillText('達成',x+cw-12,y+34+ty);}
@@ -770,6 +818,10 @@ function drawAch(){
   ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});}
 if(achSet.has('lore')&&loreCount()<LORE.length){achSet.delete('lore');achSave();}   // old saves: earned before the book grew to its current size
 achLore();
+// Boss 挑戰 grades: 上上 once; every boss (心猿 too) beaten without a hit, in any difficulty or form (a no-hit 三王連戰 counts for its three)
+function rushNHBosses(){const nh=c=>[0,1,2].some(d=>rushNH(c,d,0)||rushNH(c,d,1));return[1,2,3,4].filter(c=>nh(c)||(c<4&&nh('g'))).length;}
+function achGrade(){if(rushRes&&rushRes.G.g===3)achUnlock('grade');if(rushNHBosses()>=4)achUnlock('nohitall');}
+achGrade();   // old saves whose no-hit flags already cover all four
 // ---------- lifetime stats (戰績) ----------
 // localStorage 'gunpo-stats' = {v:1, time:{story,rush,dojo} seconds, runs / clears / ng: per difficulty [遊歷,修行,渡劫]
 // (journeys started, finished, finished in 二周目+), rushTry / rushWin: Boss 挑戰 attempts and wins per difficulty,
@@ -1083,6 +1135,7 @@ function menuInput(k){sfx.menu(k);
     else if(k==='up'||k==='jump')diffSel=(diffSel+2)%3;
     else if(k==='down')diffSel=(diffSel+1)%3;
     else if(k==='start'||k==='attack')startChallenge(rushSel===4?'g':rushSel+1);
+    else if(k==='heavy'||k==='interact')rushNgToggle();   // 一周目 / 二周目
     else if(k==='dodge'||k==='pause'||k==='heal')titleSub='main';}
   else{
     if(k==='left'||k==='up')diffSel=(diffSel+2)%3;
@@ -1280,14 +1333,21 @@ function drawBinds(){
   ctx.fillText(dev()==='touch'?'輕觸格子後按下鍵盤按鍵或手把按鈕（觸控按鈕不需設定），輕觸畫面取消':dev()==='pad'?'十字鍵選擇　'+klp('attack')+' 變更　'+klp('dodge')+' 返回':'↑ ↓ ← → 選擇　Enter 變更　Esc 返回　按鍵衝突時兩個動作互換',W/2,py+ph-12);
   if(keyCap)hitRects.push({x:0,y:0,w:W,h:H,act:()=>capDone('已取消')});
 }
+// run.ng stays 0 (the journey's cycle); the 二周目 form is run.rushNg, read through ngLv() for the bosses' extra moves and stats.
+// Loadouts: the fixed mid-level one, and for the 二周目 forms a stronger one (棍力 3, 氣血 3, 筋骨 2, 聚勢 1, 分身 1), in the spirit of
+// the build a 二周目 journey carries (the story's +110% boss health assumes it). 識破, 葫蘆 and 定身 stay as they are, so the fights are
+// still clearly harder than 一周目: about 1.3–1.6× as long, with more hits taken.
+const RUSH_UP={hp:2,st:1,atk:1,gourd:1,spell:1,parry:1,quake:1,pole:1,thrust:1};
+const RUSH_UP_NG={hp:3,st:2,atk:3,focus:1,gourd:1,spell:1,clone:1,parry:1,quake:1,pole:1,thrust:1};
 function startChallenge(c){
   if(c===4&&!shadeOpen()){sfx.deny();toast('走完旅程，或完成三王連戰後解鎖');return;}
   store.set('gunpo-diff',String(diffSel));
   const g=c==='g';statRushTry(diffSel);
-  run={diff:diffSel,ch:g?1:c,ng:0,up:{hp:2,st:1,atk:1,gourd:1,spell:1,parry:1,quake:1,pole:1,thrust:1},ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'rush',rush:true,gauntlet:g};
-  hintsSeen={shrine:1,air:1,clone:1,focus:1};gauntletNext=0;startPlay('rush');
+  const ng=rushNgFor(c)?1:0;
+  run={diff:diffSel,ch:g?1:c,ng:0,rushNg:ng,up:Object.assign({},ng?RUSH_UP_NG:RUSH_UP),ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'rush',rush:true,gauntlet:g};
+  rushTry();rushRes=null;hintsSeen={shrine:1,air:1,clone:1,focus:1};gauntletNext=0;startPlay('rush');
 }
-function restartChallenge(){statRushTry(run.diff);if(run.gauntlet)run.ch=1;run.carry=null;run.stats={hits:0,perfect:0,deaths:0,counters:0,taken:0};gauntletNext=0;startPlay('rush');}
+function restartChallenge(){statRushTry(run.diff);if(run.gauntlet)run.ch=1;run.carry=null;run.stats={hits:0,perfect:0,deaths:0,counters:0,taken:0};rushTry();rushRes=null;gauntletNext=0;startPlay('rush');}
 function backToRush(){gauntletNext=0;paused=false;mode='title';titleSub='rush';saveCache=loadSave();clearBuf();}
 function newRun(d){
   store.set('gunpo-diff',String(d));
@@ -1343,8 +1403,9 @@ function applyStats(){
 function newPlayer(x){return{x,y:GROUND,vx:0,vy:0,face:1,hp:ST.maxHp,maxHp:ST.maxHp,st:ST.maxSt,maxSt:ST.maxSt,exhaust:false,focus:0,gourd:ST.maxGourd,maxGourd:ST.maxGourd,
   state:'idle',t:0,combo:0,queued:false,inv:0,charge:0,hitSet:new Set(),atkId:0,spellCd:0,cloneCd:0,cloneT:0,anim:0,ground:true,
   healed:false,perfect:false,counterT:0,lastAtkX:0,airUsed:false,heavyDmg:0,spent:0,boomed:false,midDone:false,trail:[],dodgeDir:1,soul:0};}
-// base(): 二周目+ scales health +40% per cycle (the story bosses +110%: a carried-over build with all three spirits hits much harder); hurtPlayer scales damage +25% per cycle
-function base(type,x,hp,extra){hp=Math.round(hp*DIFF[run.diff].hp*(1+(BOSS_CH[type]?1.1:.4)*(run.ng||0)));return Object.assign({type,x,y:GROUND,vx:0,vy:0,face:-1,hp,maxHp:hp,state:'idle',t:0,frozen:0,stun:0,
+// base(): 二周目+ scales health +40% per cycle (the bosses +110%: a carried-over build with all three spirits hits much harder); hurtPlayer scales damage +25% per cycle
+// (ngLv(): the journey's cycle, or 1 for a Boss 挑戰 fight in its 二周目 form)
+function base(type,x,hp,extra){hp=Math.round(hp*DIFF[run.diff].hp*(1+(BOSS_CH[type]?1.1:.4)*ngLv()));return Object.assign({type,x,y:GROUND,vx:0,vy:0,face:-1,hp,maxHp:hp,state:'idle',t:0,frozen:0,stun:0,
   anim:rnd(0,6),dead:false,alpha:1,flash:0,guardFlash:0,home:x,cd:rnd(.5,1.5),poise:100},extra||{});}
 const wolf=x=>base('wolf',x,48);
 const shieldWolf=x=>base('shield',x,80);
@@ -1686,9 +1747,7 @@ function bossDefeated(e){
   unlockLore(e.type);achBoss(e);statBoss(e);
   if(run.rush){
     if(run.gauntlet&&run.ch<3){gauntletNext=3.2;showBanner('下一位',CH[run.ch+1].boss+' · 氣血延續，葫蘆 +1',2.8);return;}
-    mode='win';winT=0;step=0;const k=rushKey(),b=rushBest(k,run.diff);rushRecord=!b||run.elapsed<b;
-    if(rushRecord)store.set('gunpo-rush-'+k+'-'+run.diff,String(run.elapsed));
-    if(!run.stats.taken)store.set('gunpo-rushnh-'+k+'-'+run.diff,'1');return;}
+    mode='win';winT=0;step=0;rushFinish();return;}
   gainEss(e);
   if(worldCh<3){mode='clear';winT=0;step=0;clearedCh=worldCh;run.ch=worldCh+1;saveRun('start');}
   else{mode='win';winT=0;step=0;newRecord=false;const b=getBest(run.diff);
@@ -2031,7 +2090,7 @@ function pangoReact(e,hb,dir){if(e.state==='stagger'){e.vx=dir*80;return;}e.stun
 // Hitting him mid-chant breaks the spell; killing him shatters every ward he keeps. Strikes the bell (shockwave) when crowded.
 const WARD_R=420;
 function wardTargets(e){const t=enemies.filter(o=>o!==e&&!o.dead&&o.state!=='dying'&&!isBoss(o)&&o.type!=='bell'&&!(o.ward>0)&&!o.under&&Math.abs(o.x-e.x)<WARD_R);return t.length?t.slice(0,3):e.ward>0?[]:[e];}
-function giveWard(o,by){o.ward=o.wardMax=Math.round(34*DIFF[run.diff].hp*(1+.4*(run.ng||0)));o.wardT=9;o.wardBy=by;o.wardAt=clock;o.mirror=by.elite?1:0;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,14,'#bfe6ff',160,.6);}
+function giveWard(o,by){o.ward=o.wardMax=Math.round(34*DIFF[run.diff].hp*(1+.4*ngLv()));o.wardT=9;o.wardBy=by;o.wardAt=clock;o.mirror=by.elite?1:0;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,14,'#bfe6ff',160,.6);}
 function shatterWard(o,loud){if(!(o.ward>0))return;o.ward=0;o.wardBy=null;o.mirror=0;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,loud?22:10,'#d8f0ff',loud?260:140,.6,loud?500:0);
   if(loud){sfx.wardBreak();addText(o.x,b.y-22,'破罩','#9fd3ff',22);}}
 function wardHit(e,hb,main,mult){ // true = the blow was soaked by the ward
@@ -2115,14 +2174,15 @@ const XEN={ // per-type hooks for damageEnemy (pre: true = blow ignored; react: 
   bell:{pre:bellPre,die:bellDie},
   ash:{pre:(e,hb)=>{e.lastHeavy=!!hb.heavy;return false;},die:ashDie},
   cinder:{pre:e=>e.state==='spawn'&&e.t<.3}};
-// ---------- 二周目 (NG+): elite behaviours and the bosses' extra moves (only when ngOn(); rush and dojo runs keep run.ng=0) ----------
+// ---------- 二周目 (NG+): elite behaviours and the bosses' extra moves (only when ngOn(); rush and dojo runs keep run.ng=0, and a
+// Boss 挑戰 in its 二周目 form sets run.rushNg instead, so ngLv() gives its bosses the moves and stats without touching the journey) ----------
 // Elites (e.elite, see ngRemix): 精狼 feint + two lunges (updateWolf), 精盾 counter-bash after blocking a light blow (eliteBash),
 // 精弓 three-arrow fan (ARROW_FAN), 精石僧 frost rift that erupts twice (rift), 精炎靈 burning patch after it bursts (firepatch),
 // 精穿山甲 surfaces twice (updatePango), 精寒鈴僧 mirror wards that answer the first light blow with a frost nova (mirrorNova),
 // 精燼魂 splits into three (ashDie). Boss moves: 蒼牙狼王 回月斬 (bossArc -> arc), 玄鶴禪仙 霜鏡分身 (spawnMirror -> mirror),
 // 熔山魔君 熔海三湧 (magma). 定身術 on a boss also halts its 二周目 projection (arc / mirror / magma).
-const ngOn=()=>!!run&&run.ng>0&&!run.rush&&!run.dojo;
-const ngPace=()=>ngOn()?1+.22*run.ng:1;   // the story bosses pick their next move sooner in each cycle
+const ngOn=()=>ngLv()>0;                    // story 二周目+, or a Boss 挑戰 fight in its 二周目 form (run.rushNg)
+const ngPace=()=>1+.22*ngLv();   // the bosses pick their next move sooner in each cycle
 const ARROW_FAN=[-.24,0,.1];                       // slopes (vy/vx): the high arrow catches a jump, the low one skims the shins
 const RIFT_AT=[.8,1.65],RIFT_ON=.16;                // rift eruptions (s after the slam) and how long the spikes stay up
 const MAGMA=[[1.05,26],[2.05,44],[2.9,62]],MAGMA_ON=.3;   // surge times (s) and lava heights (px): jump, 立棍 or dodge through each
@@ -2402,7 +2462,7 @@ function hurtPlayer(dmg,fromX){
       hint('counter',()=>'識破之後立刻按 '+kl('attack')+'，可施展「反擊」');}
     return false;
   }
-  dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*(run.ng||0))));
+  dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*ngLv())));
   P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;sfx.hurt();rumble(.7,160);shake=Math.max(shake,7);hitstop=.07;
   if(SET.dmg)addText(P.x,P.y-110,'-'+dmg,'#e0614f',22);burst(P.x,P.y-50,14,'#b8322a',180,.5,300);
   if(run.dojo&&P.hp<=0){P.hp=P.maxHp;addText(P.x,P.y-170,'木人手下留情','#9fd18b',16);}   // the dojo never knocks you out
@@ -5114,7 +5174,7 @@ function drawHUD(){
   const x=28,y=30;
   {const b=brushSprite('hud',440,110,'0,0,0',3);ctx.globalAlpha=.6;blit(b,b.res,0,0,440,110,x-34,y-44);}ctx.globalAlpha=1;
   ctx.fillStyle='#e9dfc8';ctx.font='900 15px '+FONT;ctx.textAlign='left';ctx.fillText('石猿',x,y-6);
-  ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 11px '+FONT;ctx.fillText((run.dojo?'修行場':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰'):CH[worldCh].name)+' · '+DIFF[run.diff].name+(run.ng?' · '+cyc(run.ng+1):''),x+42,y-7);
+  ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 11px '+FONT;ctx.fillText((run.dojo?'修行場':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰'):CH[worldCh].name)+' · '+DIFF[run.diff].name+(ngLv()?' · '+cyc(ngLv()+1):''),x+42,y-7);
   barLag(x,y,Math.min(360,240*P.maxHp/120),9,P.hp/P.maxHp,(P.hpLag??P.hp)/P.maxHp,'#d8d0bc','#3a1210');
   bar(x,y+15,Math.min(290,190*P.maxSt/100),5,P.st/P.maxSt,P.exhaust?(SET.flash||Math.floor(clock*6)%2?'#b8322a':'#7a2a20'):'#d9a441');
   for(let i=0;i<3;i++){const f=clamp(P.focus-i,0,1),cx=x+10+i*24,cy=y+38;
@@ -5194,42 +5254,7 @@ function drawTitle(){
     ctx.fillText(dev()==='touch'?'輕觸選項開始':navHint({ud:'選擇',ok:'確認'})+(dev()==='kb'?'　支援手把　按鍵可在「設定」更改':''),W/2+40,y0+(items.length-1)*gap+(items.length>5?34:cpt?40:48));
   }else if(titleSub==='settings'){drawSettings();
   }else if(titleSub==='lore'){drawLore();
-  }else if(titleSub==='rush'){
-    ctx.fillStyle='#efe6d2';ctx.font='900 40px '+FONT;ctx.fillText('Boss 挑戰',W/2,92);
-    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText('直接單挑一位妖王。使用統一的中段技藝配置，不影響旅程存檔。',W/2,120);
-    // four single-boss cards (the 4th, 心猿, stays sealed until the journey or the gauntlet is done), then 三王連戰
-    const tint=['rgba(200,90,40,','rgba(90,150,200,','rgba(230,80,30,','rgba(150,146,156,'],open4=shadeOpen();
-    [1,2,3,4].forEach((c,i)=>{const cw=182,chh=200,cx=W/2-382+i*194,cy=146,sel=i===rushSel,lift=sel?-6:0,locked=c===4&&!open4,mx=cx+cw/2;
-      const g=ctx.createLinearGradient(0,cy,0,cy+chh);g.addColorStop(0,locked?'rgba(70,70,74,'+(sel?'.32)':'.18)'):tint[i]+(sel?'.30)':'.14)'));g.addColorStop(1,'rgba(8,8,10,.6)');
-      ctx.fillStyle=g;ctx.fillRect(cx,cy+lift,cw,chh);
-      if(c===4&&!locked){ctx.save();ctx.globalAlpha=sel?.5:.3;ctx.fillStyle='#a8261e';ctx.fillRect(cx+cw-30,cy+lift+10,20,20);ctx.fillStyle='#f3e4d0';ctx.font='900 13px '+FONT;ctx.fillText('心',cx+cw-20,cy+lift+25);ctx.restore();}
-      ctx.strokeStyle=sel?(locked?'rgba(201,191,168,.6)':'#d9a441'):'rgba(217,164,65,.28)';ctx.lineWidth=sel?2:1;ctx.strokeRect(cx+.5,cy+lift+.5,cw-1,chh-1);
-      if(locked){ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 13px '+FONT;ctx.fillText('？？？ · 走完旅程後解鎖',mx,cy+lift+32);
-        ctx.fillStyle='rgba(201,191,168,'+(sel?.55:.32)+')';ctx.font='900 32px '+FONT;ctx.fillText('？？？',mx,cy+lift+86);
-        ctx.fillStyle='rgba(201,191,168,.45)';ctx.font='500 12px '+FONT;ctx.fillText('擊敗熔山魔君走完旅程',mx,cy+lift+140);ctx.fillText('或完成三王連戰',mx,cy+lift+160);
-        hitRects.push({x:cx,y:cy,w:cw,h:chh,act:()=>{if(rushSel===i)startChallenge(c);else rushSel=i;}});return;}
-      ctx.fillStyle='rgba(201,191,168,.8)';ctx.font='500 13px '+FONT;ctx.fillText(CH[c].name+' · '+CH[c].place,mx,cy+lift+32);
-      ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 30px '+FONT;ctx.fillText(CH[c].boss,mx,cy+lift+80);
-      ctx.fillStyle='#c9bfa8';ctx.font='500 12px '+FONT;ctx.fillText(CH[c].bossSub,mx,cy+lift+106);
-      const b=rushBest(c,diffSel);ctx.fillStyle=b?'#d9a441':'rgba(201,191,168,.45)';ctx.font='500 13px '+FONT;
-      ctx.fillText(b?DIFF[diffSel].name+'最佳 '+fmtTime(b):DIFF[diffSel].name+'：尚未擊敗',mx,cy+lift+148);
-      const done=[0,1,2].filter(d=>rushBest(c,d)).map(d=>DIFF[d].name);
-      ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 11px '+FONT;ctx.fillText(done.length?'已擊敗：'+done.join('、'):'　',mx,cy+lift+170);
-      if(rushNH(c,diffSel)){ctx.fillStyle='#a8261e';ctx.fillRect(mx-20,cy+lift+178,40,16);ctx.fillStyle='#f3e4d0';ctx.font='900 11px '+FONT;ctx.fillText('無傷',mx,cy+lift+190);}
-      hitRects.push({x:cx,y:cy,w:cw,h:chh,act:()=>{if(rushSel===i)startChallenge(c);else rushSel=i;}});});
-    {const x=W/2-382,w=764,y=360,sel=rushSel===4;
-      ctx.fillStyle=sel?'rgba(217,164,65,.2)':'rgba(8,8,10,.55)';ctx.fillRect(x,y+(sel?-3:0),w,40);ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.28)';ctx.lineWidth=sel?2:1;ctx.strokeRect(x+.5,y+(sel?-3:0)+.5,w-1,39);
-      ctx.textAlign='left';ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 18px '+FONT;ctx.fillText('三王連戰',x+18,y+26);
-      ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('蒼牙狼王 → 玄鶴禪仙 → 熔山魔君　氣血延續，每場葫蘆 +1',x+112,y+25);
-      const gb=rushBest('g',diffSel);ctx.textAlign='right';ctx.fillStyle=gb?'#d9a441':'rgba(201,191,168,.45)';ctx.fillText((gb?'最佳 '+fmtTime(gb):'尚未完成')+(rushNH('g',diffSel)?'　無傷':''),x+w-16,y+25);ctx.textAlign='center';
-      hitRects.push({x,y,w,h:40,act:()=>{if(rushSel===4)startChallenge('g');else rushSel=4;}});}
-    DIFF.forEach((d,i)=>{const w=96,x=W/2-150+i*104-w/2+48,y=414,sel=i===diffSel;
-      ctx.fillStyle=sel?'rgba(217,164,65,.2)':'rgba(8,8,10,.5)';ctx.fillRect(x,y,w,34);ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.3)';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,33);
-      ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(d.name,x+w/2,y+23);
-      hitRects.push({x,y,w,h:34,act:()=>{diffSel=i;}});});
-    ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 14px '+FONT;
-    ctx.fillText(dev()==='touch'?'輕觸選擇妖王，再輕觸一次開戰':navHint({lr:'選妖王',ud:'難度',ok:'開戰',back:'返回'}),W/2,480);
-    ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
+  }else if(titleSub==='rush'){drawRushMenu();
   }else{
     ctx.fillStyle='#efe6d2';ctx.font='900 40px '+FONT;ctx.fillText('擇道',W/2,96);
     ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('選擇難度，旅途中無法更改',W/2,126);
@@ -5246,6 +5271,138 @@ function drawTitle(){
     ctx.fillText(dev()==='touch'?'輕觸選擇，再輕觸一次開始':navHint({lr:'選擇',ok:'開始',back:'返回'}),W/2,436);
     ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
   }
+}
+// ---------- Boss 挑戰 menu, 評等 seal and result screen ----------
+const RUSH_NG_MOVE={1:'回月斬',2:'霜鏡分身',3:'熔海三湧'};
+// 評等 seal (p 0..1 presses it down with a small overshoot): 上上 / 上 white characters cut into vermilion (白文),
+// 中 vermilion characters in a vermilion frame (朱文), 下 a pale grey ink seal
+function gradeSeal(cx,cy,s,g,p,tilt){
+  if(g<0||p<=0)return;p=Math.min(1,p);
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(tilt||0);const sc=1+.75*(1-ease(p));ctx.scale(sc,sc);ctx.globalAlpha*=Math.min(1,p*2.2);
+  if(p<1){ctx.strokeStyle='rgba(184,50,42,'+(.5*(1-p))+')';ctx.lineWidth=2;ctx.strokeRect(-s*.75,-s*.75,s*1.5,s*1.5);}
+  const h=s/2,red='#a3261c',quad=()=>{ctx.beginPath();ctx.moveTo(-h+1,-h);ctx.lineTo(h,-h+1);ctx.lineTo(h-1,h);ctx.lineTo(-h,h-1.5);ctx.closePath();};
+  if(g>=2){if(g===3){ctx.shadowColor='rgba(255,211,107,.55)';ctx.shadowBlur=s*.22;}ctx.fillStyle=red;quad();ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(20,8,6,.22)';for(const [px,py,r] of [[-.3,-.36,.05],[.33,.2,.04],[-.18,.34,.035],[.38,-.3,.03]]){ctx.beginPath();ctx.arc(px*s,py*s,r*s,0,Math.PI*2);ctx.fill();}
+    ctx.strokeStyle='rgba(243,228,208,.62)';ctx.lineWidth=Math.max(1,s*.025);ctx.strokeRect(-h+s*.08,-h+s*.08,s*.84,s*.84);ctx.fillStyle='#f3e4d0';}
+  else if(g===1){ctx.fillStyle='rgba(243,228,208,.1)';quad();ctx.fill();ctx.strokeStyle='#b8322a';ctx.lineWidth=Math.max(1.5,s*.07);quad();ctx.stroke();
+    ctx.lineWidth=Math.max(1,s*.022);ctx.strokeRect(-h+s*.13,-h+s*.13,s*.74,s*.74);ctx.fillStyle='#c8382c';}
+  else{ctx.fillStyle='rgba(86,80,76,.9)';quad();ctx.fill();ctx.strokeStyle='rgba(201,191,168,.5)';ctx.lineWidth=Math.max(1,s*.025);ctx.strokeRect(-h+s*.08,-h+s*.08,s*.84,s*.84);ctx.fillStyle='#d8cdb6';}
+  ctx.textAlign='center';
+  if(g===3){ctx.font='900 '+Math.round(s*.36)+'px '+FONT;ctx.fillText('上',0,-s*.04);ctx.fillText('上',0,s*.34);}
+  else{ctx.font='900 '+Math.round(s*.6)+'px '+FONT;ctx.fillText(GRADE_N[g],0,s*.21);}
+  ctx.restore();}
+// one centred line in several colours: parts = [[text, colour], …]; a line wider than the screen shrinks to fit
+function segLine(parts,y,wt,size){ctx.font=wt+' '+size+'px '+FONT;let ws=parts.map(q=>ctx.measureText(q[0]).width),tw=ws.reduce((a,b)=>a+b,0);
+  if(tw>W-60){size=Math.max(10,Math.floor(size*(W-60)/tw));ctx.font=wt+' '+size+'px '+FONT;ws=parts.map(q=>ctx.measureText(q[0]).width);tw=ws.reduce((a,b)=>a+b,0);}
+  let x=W/2-tw/2;ctx.textAlign='left';parts.forEach((q,i)=>{ctx.fillStyle=q[1];ctx.fillText(q[0],x,y);x+=ws[i];});ctx.textAlign='center';}
+function fitText(t,x,y,wt,size,maxW){ctx.font=wt+' '+size+'px '+FONT;const w=ctx.measureText(t).width;if(w>maxW)ctx.font=wt+' '+Math.max(10,Math.floor(size*maxW/w))+'px '+FONT;ctx.fillText(t,x,y);}
+function rushNgToggle(v){
+  if(!rushNgOpen()){sfx.deny();toast('走完一次旅程後，開放妖王的二周目形態');return;}
+  if(rushSel===3){sfx.deny();toast('心猿只有一種形態');return;}
+  const n=v===undefined?1-RREC.ng:v;if(n!==RREC.ng){RREC.ng=n;rushSave();}}
+function lockIcon(x,y,col){ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(x,y-3,3.6,Math.PI,0);ctx.stroke();ctx.fillRect(x-5,y-3,10,8);ctx.restore();}
+function drawRushMenu(){
+  const open4=shadeOpen(),ngOpen=rushNgOpen(),vSel=RREC.ng&&ngOpen?1:0,d=diffSel,sc=rushSel===4?'g':rushSel+1;
+  ctx.textAlign='center';ctx.fillStyle='#efe6d2';ctx.font='900 40px '+FONT;ctx.fillText('Boss 挑戰',W/2,84);
+  ctx.fillStyle=vSel?'#e08a72':'#c9bfa8';
+  fitText(vSel?'二周目形態：妖王氣血 ×2.1、傷害 +25%、出招更快並各添一手新招；石猿棍力與氣血更高':'直接單挑一位妖王。使用統一的中段技藝配置，不影響旅程存檔。',W/2,112,'500',hs(14),W-80);
+  // four single-boss cards (the 4th, 心猿, stays sealed until the journey or the gauntlet is done), then 三王連戰
+  const tint=['rgba(200,90,40,','rgba(90,150,200,','rgba(230,80,30,','rgba(150,146,156,'];
+  [1,2,3,4].forEach((c,i)=>{const cw=182,chh=198,cx=W/2-382+i*194,cy=132,sel=i===rushSel,lift=sel?-6:0,locked=c===4&&!open4,mx=cx+cw/2,y=cy+lift,v=c===4?0:vSel;
+    const g=ctx.createLinearGradient(0,y,0,y+chh);g.addColorStop(0,locked?'rgba(70,70,74,'+(sel?'.32)':'.18)'):tint[i]+(sel?'.30)':'.14)'));g.addColorStop(1,'rgba(8,8,10,.62)');
+    ctx.fillStyle=g;ctx.fillRect(cx,y,cw,chh);
+    if(v){ctx.fillStyle='rgba(168,38,30,'+(sel?.22:.12)+')';ctx.fillRect(cx,y,cw,4);}
+    if(c===4&&!locked){ctx.save();ctx.globalAlpha=sel?.5:.3;ctx.fillStyle='#a8261e';ctx.fillRect(cx+cw-30,y+10,20,20);ctx.fillStyle='#f3e4d0';ctx.font='900 13px '+FONT;ctx.fillText('心',cx+cw-20,y+25);ctx.restore();}
+    ctx.strokeStyle=sel?(locked?'rgba(201,191,168,.6)':'#d9a441'):'rgba(217,164,65,.28)';ctx.lineWidth=sel?2:1;ctx.strokeRect(cx+.5,y+.5,cw-1,chh-1);
+    hitRects.push({x:cx,y:cy,w:cw,h:chh,act:()=>{if(rushSel===i)startChallenge(c);else rushSel=i;}});
+    if(locked){ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 13px '+FONT;ctx.fillText('？？？ · 走完旅程後解鎖',mx,y+30);
+      ctx.fillStyle='rgba(201,191,168,'+(sel?.55:.32)+')';ctx.font='900 32px '+FONT;ctx.fillText('？？？',mx,y+84);
+      ctx.fillStyle='rgba(201,191,168,.45)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText('擊敗熔山魔君走完旅程',mx,y+140);ctx.fillText('或完成三王連戰',mx,y+140+hs(12)+8);return;}
+    ctx.fillStyle='rgba(201,191,168,.8)';ctx.font='500 13px '+FONT;ctx.fillText(CH[c].name+' · '+CH[c].place,mx,y+30);
+    ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 30px '+FONT;ctx.fillText(CH[c].boss,mx,y+74);
+    if(v){ctx.fillStyle='#e07860';ctx.font='900 '+hs(13)+'px '+FONT;ctx.fillText('二周目 · '+RUSH_NG_MOVE[c],mx,y+100);}
+    else{ctx.fillStyle=c===4&&vSel?'rgba(224,138,114,.8)':'#c9bfa8';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText(c===4&&vSel?'只有一種形態':CH[c].bossSub,mx,y+100);}
+    brushLine(cx+16,y+116,cx+cw-16,1,'rgba(217,164,65,.3)');
+    const r=rushRec(c,d,v),won=!!(r&&r.t);ctx.textAlign='left';
+    if(won){ctx.fillStyle='rgba(201,191,168,.72)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText(DIFF[d].name+'最佳',cx+16,y+137);
+      ctx.fillStyle='#ffe6a0';ctx.font='900 '+hs(19)+'px '+FONT;ctx.fillText(fmtTime(r.t),cx+16,y+137+hs(19)+4);}
+    else{ctx.fillStyle='rgba(201,191,168,.45)';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText(DIFF[d].name+(r&&r.a?'：尚未擊敗':'：尚無紀錄'),cx+16,y+156);}
+    if(won&&r.g>=0)gradeSeal(cx+cw-34,y+147,SET.big?42:38,r.g,1,-.08);
+    if(r&&r.a){ctx.fillStyle='rgba(201,191,168,.62)';ctx.font='500 '+hs(11)+'px '+FONT;ctx.fillText('勝 '+r.w+' / 戰 '+r.a,cx+16,y+188);}
+    if(won&&r.nh){ctx.font='900 '+hs(11)+'px '+FONT;const bw=ctx.measureText('無傷').width+12;ctx.fillStyle='#a8261e';ctx.fillRect(cx+cw-16-bw,y+176,bw,hs(11)+5);ctx.fillStyle='#f3e4d0';ctx.textAlign='center';ctx.fillText('無傷',cx+cw-16-bw/2,y+176+hs(11));}
+    ctx.textAlign='center';});
+  {const x=W/2-382,w=764,y0=344,sel=rushSel===4,y=y0+(sel?-3:0),v=vSel,r=rushRec('g',d,v),won=!!(r&&r.t);
+    ctx.fillStyle=sel?'rgba(217,164,65,.2)':'rgba(8,8,10,.55)';ctx.fillRect(x,y,w,40);if(v){ctx.fillStyle='rgba(168,38,30,'+(sel?.22:.12)+')';ctx.fillRect(x,y,4,40);}
+    ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.28)';ctx.lineWidth=sel?2:1;ctx.strokeRect(x+.5,y+.5,w-1,39);
+    ctx.textAlign='left';ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 18px '+FONT;ctx.fillText('三王連戰',x+18,y+26);
+    ctx.fillStyle=v?'#e08a72':'#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText(v?'狼王 → 玄鶴 → 熔山　二周目形態　氣血延續，每場葫蘆 +1':'蒼牙狼王 → 玄鶴禪仙 → 熔山魔君　氣血延續，每場葫蘆 +1',x+112,y+25);
+    ctx.textAlign='right';ctx.fillStyle=won?'#d9a441':'rgba(201,191,168,.45)';ctx.font=(won?'900 ':'500 ')+hs(14)+'px '+FONT;
+    ctx.fillText(won?'最佳 '+fmtTime(r.t)+(r.nh?'　無傷':''):r&&r.a?'尚未完成':'尚無紀錄',x+w-(won&&r.g>=0?48:16),y+26);
+    if(won&&r.g>=0)gradeSeal(x+w-25,y+20,28,r.g,1,-.08);ctx.textAlign='center';
+    hitRects.push({x,y:y0,w,h:40,act:()=>{if(rushSel===4)startChallenge('g');else rushSel=4;}});}
+  // difficulty, then the 一周目 / 二周目 switch
+  const rowY=398,dx=218;
+  DIFF.forEach((df,i)=>{const w=96,x=dx+i*104,sel=i===d;
+    ctx.fillStyle=sel?'rgba(217,164,65,.2)':'rgba(8,8,10,.5)';ctx.fillRect(x,rowY,w,34);ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.3)';ctx.lineWidth=1;ctx.strokeRect(x+.5,rowY+.5,w-1,33);
+    ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(df.name,x+w/2,rowY+23);
+    hitRects.push({x,y:rowY,w,h:34,act:()=>{diffSel=i;}});});
+  {const sx=558,sw=92,na=rushSel===3&&open4;
+    ctx.fillStyle='rgba(217,164,65,.45)';ctx.font='500 22px '+FONT;ctx.fillText('｜',sx-18,rowY+25);
+    ['一周目','二周目'].forEach((s,i)=>{const x=sx+i*sw,on=vSel===i&&!(na&&i===1),lk=i===1&&!ngOpen,dim=lk||na;
+      ctx.fillStyle=on?(i?'rgba(168,38,30,.42)':'rgba(217,164,65,.2)'):'rgba(8,8,10,.5)';ctx.fillRect(x,rowY,sw,34);
+      ctx.strokeStyle=on?(i?'#e07860':'#d9a441'):'rgba(217,164,65,.3)';ctx.lineWidth=on?1.5:1;ctx.strokeRect(x+.5,rowY+.5,sw-1,33);
+      ctx.fillStyle=on?(i?'#ffd9c8':'#ffe6a0'):dim?'rgba(201,191,168,.38)':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(s,x+sw/2+(lk?7:0),rowY+23);
+      if(lk)lockIcon(x+18,rowY+19,'rgba(201,191,168,.45)');
+      hitRects.push({x,y:rowY,w:sw,h:34,act:()=>rushNgToggle(i)});});}
+  // the selection's record, and how the grade is reckoned
+  {const v=sc===4?0:vSel,r=rushRec(sc,d,v),hid=sc===4&&!open4,nm=sc==='g'?'三王連戰':hid?'？？？':CH[sc].boss,head=nm+' · '+DIFF[d].name+(v?' · 二周目':'');
+    if(hid)segLine([['走完旅程，或完成三王連戰後解鎖','rgba(201,191,168,.6)']],458,'500',hs(14));
+    else if(r&&r.t)segLine([[head+'　','#c9bfa8'],['最佳 '+fmtTime(r.t),'#ffe6a0'],['　評等 ','#c9bfa8'],[r.g>=0?GRADE_N[r.g]:'—',r.g>=2?'#e07860':'#ffe6a0'],
+      ['　最少受擊 '+(r.h>=0?r.h:'—')+'　勝 '+r.w+' / 戰 '+r.a,'#c9bfa8'],...(r.nh?[['　無傷','#e0614f']]:[])],458,'500',hs(14));
+    else segLine([[head+'　','#c9bfa8'],[r&&r.a?'尚未擊敗 · 已挑戰 '+r.a+' 次':'尚無紀錄','rgba(201,191,168,.55)']],458,'500',hs(14));
+    ctx.fillStyle='rgba(201,191,168,.55)';
+    fitText(!ngOpen&&!hid?'二周目形態：走完一次旅程後開放　·　評等依用時、受擊、識破計分':sc===4&&vSel&&!hid?'心猿沒有二周目形態，以一周目出戰':'評等依用時、受擊、識破計分（滿分 100）：上上 85 · 上 65 · 中 40',W/2,458+hs(12)+10,'500',hs(12),W-60);}
+  ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 14px '+FONT;
+  ctx.fillText(dev()==='touch'?'輕觸選擇妖王，再輕觸一次開戰；輕觸「一周目／二周目」切換':navHint({lr:'選妖王',ud:'難度',ok:'開戰',back:'返回'})+'　'+kl('heavy')+' 切換周目',W/2,512);
+  ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
+}
+// the Boss 挑戰 result: time and the fight's numbers, the 評等 seal pressed in, and what the clear did to the records
+function drawRushWin(){
+  const R=rushRes;if(!R)return;const a=Math.min(1,winT*.8);
+  ctx.fillStyle=`rgba(0,0,0,${.64*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
+  ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;ctx.fillText('挑戰成功 · '+DIFF[R.d].name+(R.v?' · 二周目':''),W/2,66);
+  brushStroke(W/2-185,78,370*ease(winT/.7),66,'rgba(0,0,0,.6)',3.1);ctx.fillStyle='#d9a441';ctx.font='900 52px '+FONT;ctx.fillText(R.c==='g'?'三王伏誅':CH[R.c].clear,W/2,128);
+  const px=150,py=150,pw=660,ph=200,k=ease(clamp((winT-.3)/.45,0,1));ctx.globalAlpha=a*k;
+  ctx.fillStyle='rgba(16,13,11,.88)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.38)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
+  ctx.fillStyle='rgba(217,164,65,.22)';ctx.fillRect(px+460,py+18,1,ph-36);
+  // left: time and the four counts
+  const lx=px+30;ctx.textAlign='left';ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 '+hs(14)+'px '+FONT;ctx.fillText('用時',lx,py+42);
+  ctx.fillStyle='#ffe6a0';ctx.font='900 34px '+FONT;ctx.fillText(fmtTime(R.t),lx+(hs(14)>14?44:38),py+46);
+  const cells=[['受擊',R.taken,R.taken?'#efe6d2':'#ff9a7a'],['識破',R.perfect,'#efe6d2'],['反擊',R.counters,'#efe6d2'],['命中',R.hits,'#efe6d2']];
+  cells.forEach(([n,v,col],i)=>{const x=lx+18+i*104;ctx.textAlign='center';ctx.fillStyle=col;ctx.font='900 28px '+FONT;ctx.fillText(v,x+20,py+104);
+    ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText(n,x+20,py+104+hs(13)+9);});
+  // the three parts of the grade, each a short bar
+  [['速',R.G.sp,40],['穩',R.G.hp,40],['巧',R.G.pp,20]].forEach(([n,v,m],i)=>{const x=lx+i*144,y=py+(SET.big?160:164),bw=SET.big?42:54;
+    ctx.textAlign='left';ctx.fillStyle='#d9a441';ctx.font='900 '+hs(14)+'px '+FONT;ctx.fillText(n,x,y+5);
+    const bx=x+hs(14)+6;ctx.fillStyle='rgba(201,191,168,.16)';ctx.fillRect(bx,y-3,bw,6);ctx.fillStyle=v>=m?'#ffd36b':'#c9a24e';ctx.fillRect(bx,y-3,bw*clamp(v/m,0,1)*clamp((winT-.6)/.5,0,1),6);
+    ctx.fillStyle='#efe6d2';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText(v+' / '+m,bx+bw+6,y+5);});
+  ctx.textAlign='left';ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText('合計 '+R.G.tot+' 分 · 識破目標 '+R.G.goal+'　上上 85 · 上 65 · 中 40',lx,py+188);
+  // right: the seal
+  const sx=px+560,sy=py+90,p=clamp((winT-.85)/.32,0,1);
+  if(p>0&&!R.stamped){R.stamped=1;sfx.buy();if(R.G.g===3)sfx.gong();shake=Math.max(shake,R.G.g>=2?5:3);}
+  ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('評等',sx,py+30);
+  gradeSeal(sx,sy+6,92,R.G.g,p,-.1);
+  if(p>=1&&R.newG&&R.prevG>=0){ctx.fillStyle='#ffd36b';ctx.font='900 '+hs(13)+'px '+FONT;ctx.fillText('評等新高（舊：'+GRADE_N[R.prevG]+'）',sx,py+ph-16);}
+  else if(p>=1&&R.prevG>=0&&!R.newG){ctx.fillStyle='rgba(201,191,168,.55)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText('最高評等 '+GRADE_N[R.prevG],sx,py+ph-16);}
+  // the records
+  ctx.globalAlpha=a*ease(clamp((winT-.7)/.4,0,1));const gap=R.prevT?Math.abs(R.t-R.prevT):0,dt=w=>gap<.05?w+'不到 0.1 秒':w+' '+gap.toFixed(1)+' 秒',fs=hs(18),nh=R.nh?[['　無傷擊敗！','#ff8a6a']]:[];
+  if(R.first)segLine([['首次擊敗！','#ffd36b'],...nh],py+ph+36,'900',fs);
+  else if(R.newT)segLine([['新紀錄！','#ffd36b'],['　舊紀錄 '+fmtTime(R.prevT)+'（'+dt('快')+'）','#e9dfc8'],...nh],py+ph+36,'900',fs);
+  else segLine([['最佳紀錄 '+fmtTime(R.prevT)+'（'+dt('慢')+'）','#c9bfa8'],...nh],py+ph+36,'900',fs);
+  ctx.globalAlpha=a;
+  if(winT>1.2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.textAlign='center';ctx.fillText('再戰一次（'+okK()+'）',W/2,py+ph+76);
+    panelText(touchUI?'返回挑戰選單':backK()+' 返回挑戰選單',py+ph+116,'#c9bfa8',14,backToRush);}   // clear of the toast line (H-34)
+  ctx.globalAlpha=1;
 }
 function drawShop(){
   ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);
@@ -5278,8 +5435,11 @@ function drawOverlay(){
     ctx.globalAlpha=a;brushStroke(W/2-120,H/2-40,240*ease((deadT-.6)/.45),62,'rgba(4,2,2,.72)',4.2);
     ctx.textAlign='center';ctx.fillStyle='#c0362c';ctx.font='900 64px '+FONT;ctx.fillText('敗',W/2,H/2-20);
     ctx.fillStyle='#e9dfc8';ctx.font='500 18px '+FONT;ctx.fillText(run.rush?'墨未乾，棍還在。':'墨未乾，棍還在。靈蘊仍在身上。',W/2,H/2+22);
-    if(deadT>1.2){ctx.fillStyle='#d9a441';ctx.font='900 18px '+FONT;ctx.fillText((checkpoint==='rush'?'再戰':checkpoint==='shrine'?'自土地祠再戰':'重新出發')+'（'+okK()+'）',W/2,H/2+64);
-      if(run.rush)panelText(touchUI?'返回挑戰選單':backK()+' 返回挑戰選單',H/2+110,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
+    const ry=run.rush?24:0;   // Boss 挑戰: how far the fight got, and the record to beat
+    if(run.rush){const bs=boss&&BOSS_CH[boss.type]?boss:null,b=rushBest(rushKey(),run.diff,run.rushNg);ctx.save();ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=6;ctx.fillStyle='rgba(222,212,190,.92)';ctx.font='500 '+hs(14)+'px '+FONT;
+      ctx.fillText((run.rushNg?'二周目 · ':'')+(run.gauntlet?'三王連戰 '+run.ch+'/3 · ':'')+(bs?CH[BOSS_CH[bs.type]].boss+' 餘血 '+Math.ceil(Math.max(0,bs.hp)/bs.maxHp*100)+'%':'')+'　用時 '+fmtTime(run.elapsed)+'　'+(b?'最佳 '+fmtTime(b):'尚未擊敗'),W/2,H/2+50);ctx.restore();}
+    if(deadT>1.2){ctx.fillStyle='#d9a441';ctx.font='900 18px '+FONT;ctx.fillText((checkpoint==='rush'?'再戰':checkpoint==='shrine'?'自土地祠再戰':'重新出發')+'（'+okK()+'）',W/2,H/2+64+ry);
+      if(run.rush)panelText(touchUI?'返回挑戰選單':backK()+' 返回挑戰選單',H/2+110+ry,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
   if(mode==='clear'){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
     ctx.fillStyle='#c9bfa8';ctx.font='500 20px '+FONT;ctx.fillText(CH[clearedCh].name+' 終',W/2,H/2-112);
     brushStroke(W/2-185,H/2-70,370*ease(winT/.7),74,'rgba(0,0,0,.6)',2.2);ctx.fillStyle='#d9a441';ctx.font='900 58px '+FONT;ctx.fillText(CH[clearedCh].clear,W/2,H/2-52);
@@ -5287,14 +5447,7 @@ function drawOverlay(){
     ctx.fillStyle='#c9bfa8';ctx.font='500 16px '+FONT;ctx.fillText(`目前用時 ${fmtTime(run.elapsed)}　身上靈蘊 ${run.ess}`,W/2,H/2+32);
     ctx.font='500 14px '+FONT;ctx.fillText(run.ng?'進度已存。下一回開始時可先於土地祠修習。':'進度已存。獲得精魄「'+SPIRITS[clearedCh].name+'」：'+SPIRITS[clearedCh].desc+'（'+kl('spirit')+'）',W/2,H/2+58);
     if(winT>2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.fillText('進入'+CH[clearedCh+1].name+' · '+CH[clearedCh+1].place+'（'+okK()+'）',W/2,H/2+102);}ctx.globalAlpha=1;}
-  if(mode==='win'&&run.rush){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
-    ctx.fillStyle='#c9bfa8';ctx.font='500 20px '+FONT;ctx.fillText('挑戰成功 · '+DIFF[run.diff].name,W/2,H/2-96);
-    brushStroke(W/2-185,H/2-54,370*ease(winT/.7),74,'rgba(0,0,0,.6)',3.1);ctx.fillStyle='#d9a441';ctx.font='900 58px '+FONT;ctx.fillText(run.gauntlet?'三王伏誅':CH[run.ch].clear,W/2,H/2-36);
-    ctx.fillStyle='#e9dfc8';ctx.font='500 18px '+FONT;const st=run.stats;
-    ctx.fillText(`用時 ${fmtTime(run.elapsed)}　命中 ${st.hits}　識破 ${st.perfect}　反擊 ${st.counters}　倒下 ${st.deaths}`,W/2,H/2+8);
-    ctx.fillStyle=rushRecord?'#ffd36b':'#c9bfa8';ctx.fillText((rushRecord?'新紀錄！':'最佳紀錄 '+fmtTime(rushBest(rushKey(),run.diff)))+(st.taken?'':'　無傷擊敗！'),W/2,H/2+40);
-    if(winT>1.2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.fillText('再戰一次（'+okK()+'）',W/2,H/2+90);
-      panelText(touchUI?'返回挑戰選單':backK()+' 返回挑戰選單',H/2+136,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
+  if(mode==='win'&&run.rush)drawRushWin();
   else if(mode==='win'){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
     ctx.fillStyle='#c9bfa8';ctx.font='500 20px '+FONT;ctx.fillText('全劇終',W/2,H/2-96);
     brushStroke(W/2-185,H/2-54,370*ease(winT/.7),74,'rgba(0,0,0,.6)',5.3);ctx.fillStyle='#d9a441';ctx.font='900 58px '+FONT;ctx.fillText(CH[3].clear,W/2,H/2-36);
@@ -5306,7 +5459,7 @@ function drawOverlay(){
   if(paused&&setOpen)drawSettings();
   else if(paused){ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
     ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,92);
-    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText((run.dojo?'修行場 · 寒寺庭院':CH[worldCh].name+' '+CH[worldCh].place)+' · '+DIFF[run.diff].name+' · 用時 '+fmtTime(run.elapsed),W/2,120);
+    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText((run.dojo?'修行場 · 寒寺庭院':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰')+' · '+CH[worldCh].boss:CH[worldCh].name+' '+CH[worldCh].place)+' · '+DIFF[run.diff].name+(run.rush&&run.rushNg?' · 二周目':'')+' · 用時 '+fmtTime(run.elapsed),W/2,120);
     const lock='（土地祠修習後可用）',T=dev()==='touch',stance=T?[['立棍',ST.pole?'按住 重 往上滑，放開 重 砸下':lock,!ST.pole],['戳棍／旋棍',ST.thrust?'按住 重 往下滑，放開戳出；再按 棍 旋棍':lock,!ST.thrust]]
       :[['立棍',ST.pole?(SET.hold?'按一下 '+kl('heavy')+' 後':'按住 '+kl('heavy')+' 時')+'按 '+kl('up')+'，'+relL()+' 砸下':lock,!ST.pole],
         ['戳棍／旋棍',ST.thrust?'按住 '+kl('down')+' + '+(SET.hold?'按一下 ':'')+kl('heavy')+'，'+relL()+' 戳出；再按 '+kl('attack')+' 旋棍':lock,!ST.thrust]];
@@ -7507,6 +7660,8 @@ Object.defineProperties(window.__game,{keys:{get:()=>KB},padKeys:{get:()=>PADB},
   bind:{get:()=>({tab:bindTab,r:bindR,c:bindC,s:bindS,msg:bindMsg&&bindMsg.text})},pauseSel:{get:()=>pauseSel},shakeLv:{get:()=>shakeLv},SET:{value:SET},hintMsg:{get:()=>hintMsg&&txt(hintMsg.text)},
   lastDev:{get:()=>lastDev,set:v=>{lastDev=v;}},kl:{value:kl},klk:{value:klk},klp:{value:klp},drawSettings:{value:drawSettings},hint:{value:hint},flashFx:{get:()=>flashFx,set:v=>{flashFx=v;}},shake:{get:()=>shake,set:v=>{shake=v;}}});
 Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>loreTab}});
+// Boss 挑戰 records and grades: rushRes (the last clear), rushRec (the stored entries and the menu's 周目 switch), rushGrade(c,d,v,t,taken,perfect), ngLv()
+Object.defineProperties(window.__game,{rushRes:{get:()=>rushRes},rushRec:{get:()=>RREC},rushGrade:{value:rushGrade},ngLv:{value:()=>ngLv()},rushNgOpen:{value:()=>rushNgOpen()},diffSel:{get:()=>diffSel}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
 // 法寶 hooks: the collection, this stage's sites, the trial and the pickup card; ST to check the effects
 Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
