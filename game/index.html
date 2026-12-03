@@ -715,7 +715,9 @@ const ACH=[
   {id:'spirit',name:'魄動',cond:'首次施展精魄'},
   {id:'spirits',name:'三魄歸一',cond:'狼、鶴、岩三種精魄都施展過',goal:3,prog:()=>[2,4,8].filter(b=>achData.s&b).length},
   {id:'spiritkill',name:'魄滅群妖',cond:'一次精魄擊倒三隻以上的妖怪'},
-  {id:'shade',name:'降伏心猿',cond:'擊敗隱藏妖王心猿'}];
+  {id:'shade',name:'降伏心猿',cond:'擊敗隱藏妖王心猿'},
+  {id:'relic',name:'拾遺',cond:'首次尋得法寶'},
+  {id:'relics',name:'囊括山河',cond:'尋得全部 6 件法寶',goal:6,prog:()=>relicCount()}];   // 法寶: see the relic section
 const achData=(()=>{try{const d=JSON.parse(store.get('gunpo-ach')||'null');if(d&&Array.isArray(d.u))return{u:d.u,c:d.c|0,s:d.s|0};}catch(e){}return{u:[],c:0,s:0};})();
 const achSet=new Set(achData.u),achQ=[];
 let loreTab=0,achSel=0,bossSip=false;
@@ -731,10 +733,10 @@ function achBoss(e){
   if(run.rush){if((run.stats.taken||0)===(run.bossTaken0||0))achUnlock('nohit');if(run.gauntlet&&run.ch>=3)achUnlock('gauntlet');if(e.type==='shade')achUnlock('shade');return;}
   if(!bossSip)achUnlock('nosip');
   if(worldCh<3)achUnlock('ch'+worldCh);else{achUnlock('journey');if(run.diff===2)achUnlock('hard');}}
-const LORE_TABS=['百妖錄','成就','戰績'];
+const LORE_TABS=['百妖錄','成就','戰績','法寶'];
 function achInput(k){
   if(k==='left'||k==='right'){loreTab=(loreTab+(k==='left'?LORE_TABS.length-1:1))%LORE_TABS.length;return true;}
-  if(loreTab===2)return k==='up'||k==='jump'||k==='down';   // 戰績 has nothing to select
+  if(loreTab>=2)return k==='up'||k==='jump'||k==='down';   // 戰績 and 法寶 have nothing to select
   if(loreTab!==1)return false;
   if(k==='up'||k==='jump')achSel=(achSel+ACH.length-1)%ACH.length;
   else if(k==='down')achSel=(achSel+1)%ACH.length;
@@ -1062,7 +1064,7 @@ function mainItems(){
 function dojoItem(){return{label:'修行場　· 木人樁練招',act:startDojo};}
 function rushLabel(){return 'Boss 挑戰'+(shadeOpen()&&!achHas('shade')?'　· 有影隨行':'');
 }
-function loreItem(){return{label:'百妖錄　'+loreCount()+' / '+LORE.length+' · 成就 '+achSet.size+' / '+ACH.length,act:()=>{titleSub='lore';}};
+function loreItem(){return{label:'百妖錄　'+loreCount()+' / '+LORE.length+' · 成就 '+achSet.size+' / '+ACH.length+(relicCount()?' · 法寶 '+relicCount()+' / '+RELICS.length:''),act:()=>{titleSub='lore';}};
 }
 function menuInput(k){sfx.menu(k);
   if(titleSub==='main'){const items=mainItems();titleSel=clamp(titleSel,0,items.length-1);
@@ -1307,11 +1309,13 @@ function shrineTalk(sh){
   const ng=run.ng&&T.ng&&T.ng[sh.id],L=ng?ng.concat(T[sh.id].slice(1)):T[sh.id],k=worldCh+sh.id,n=s.n[k]=(s.n[k]||0)+1;
   return L[(n-1)%L.length];}
 function openShop(sh){
-  if(!sh)return;shopTalk=shrineTalk(sh);P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;P.exhaust=false;checkpoint=sh.id;if(sh.id==='shrine')shrineLit=true;
+  if(!sh)return;shopTalk=shrineTalk(sh);{const rt=relicTalk(sh,shopTalk);if(rt)shopTalk=rt;}shopTab=0;relicSel=0;P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;P.exhaust=false;checkpoint=sh.id;if(sh.id==='shrine')shrineLit=true;
   shopOpen=true;shopSel=0;sfx.shrine();saveRun(sh.id);setP('idle');P.vx=0;for(const k in held)held[k]=false;clearBuf();
 }
 function closeShop(){shopOpen=false;clearBuf();toast('已歇息，進度已存');}
 function shopInput(k){sfx.menu(k,1);
+  if(k==='left'||k==='right'){shopTab=shopTab?0:1;return;}   // 修習 / 法寶 tabs
+  if(shopTab===1){relicShopInput(k);return;}
   const n=UPG.length+1;
   if(k==='up'||k==='jump')shopSel=(shopSel+n-1)%n;
   else if(k==='down')shopSel=(shopSel+1)%n;
@@ -1326,10 +1330,11 @@ function buy(i){
   sfx.buy();burst(P.x,P.y-50,30,'#ffd36b',180,.8);toast(it.max===1?'習得新招：'+it.name:it.name+' 修習至第 '+(lv+1)+' 層');saveRun(checkpoint);
 }
 function applyStats(){
-  const u=run.up,d=DIFF[run.diff],g=k=>u[k]||0;
+  const u=run.up,d=DIFF[run.diff],g=k=>u[k]||0,R=relicMods();   // R: the equipped 法寶 (neutral in Boss 挑戰, the 修行場 and for the balance bot)
   ST={maxHp:120+20*g('hp'),maxSt:100+15*g('st'),stRegen:1+.15*g('st'),dmg:1+.12*g('atk'),focus:1+.25*g('focus'),
-    maxGourd:d.gourd+g('gourd'),heal:48+10*g('gourd'),spellCd:14-3*g('spell'),freeze:.6*g('spell'),cloneT:8+2*g('clone'),cloneMult:.45+.15*g('clone'),
-    perfect:.22+d.pw+.04*g('parry'),counter:1+.3*g('parry'),quake:g('quake')>0,pole:g('pole')>0,thrust:g('thrust')>0};
+    maxGourd:Math.max(1,d.gourd+g('gourd')+R.gourd),heal:Math.round((48+10*g('gourd'))*R.heal),spellCd:14-3*g('spell'),freeze:.6*g('spell'),cloneT:8+2*g('clone'),cloneMult:.45+.15*g('clone'),
+    perfect:.22+d.pw+.04*g('parry')+R.pw,counter:1+.3*g('parry'),quake:g('quake')>0,pole:g('pole')>0,thrust:g('thrust')>0,
+    poleDrain:POLE_DRAIN*R.drain,soul:R.soul,chargeK:R.charge,chargeSt:R.chargeSt,counterSt:R.counterSt};
   if(P){P.maxHp=ST.maxHp;P.maxSt=ST.maxSt;P.maxGourd=ST.maxGourd;}
   pad.classList.toggle('pole',ST.pole);pad.classList.toggle('thrust',ST.thrust);
 }
@@ -1374,7 +1379,7 @@ function ngRemix(c,L){
 function resetWorld(cp){
   proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;
   arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;
-  applyStats();
+  applyStats();relicReset();
   if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
   if(cp==='dojo'){dojoReset();return;}
   if(cp==='shrine'){P=newPlayer(SHRINE_X+30);enemies=[];shrineLit=true;}
@@ -1419,6 +1424,7 @@ function dust(x,n){burst(x,GROUND,n,'#6b6458',80,.4);}
 function inkSplat(x,n,col){const blobs=[];for(let i=0;i<n;i++)blobs.push({dx:rnd(-48,48),dy:rnd(-3,14),r:rnd(5,20)});
   decals.push({x,life:14,max:14,blobs,col:col||'14,8,8'});if(decals.length>30)decals.shift();}
 function gainEss(e){
+  if(e.noEss)return;   // 法寶 trial waves give no 靈蘊 (no farming by failing and retrying)
   const v=Math.round(ESS[e.type]*DIFF[run.diff].ess*(1+.5*(run.ng||0))*(e.elite?2:1));run.ess+=v;const bx=enemyBox(e);
   for(let i=0;i<Math.min(10,2+v/12);i++)parts.push({type:'orb',x:e.x+rnd(-20,20),y:bx.y+20,vx:rnd(-140,140),vy:rnd(-240,-80),life:2.5,max:2.5,col:'#ffd36b',r:3,delay:rnd(.2,.4)});
   addText(e.x,bx.y-28,'+'+v+' 靈蘊','#d9a441',15);
@@ -1432,7 +1438,7 @@ function tryDodge(move){if(P.st<16)return false;spend(16);P.dodgeDir=move||P.fac
 function startAttack(i){const a=ATK[i];if(P.exhaust&&P.st<a.st)return false;spend(a.st);
   const mv=(held.right?1:0)-(held.left?1:0);if(mv)P.face=mv;
   P.combo=i;P.queued=false;P.midDone=false;newHit();setP('attack');sfx.swing(i);return true;}
-function startCounter(){P.counterT=0;P.face=P.lastAtkX>P.x?1:-1;newHit();setP('counter');P.inv=Math.max(P.inv,.32);run.stats.counters++;achCounter();
+function startCounter(){P.counterT=0;P.face=P.lastAtkX>P.x?1:-1;newHit();setP('counter');P.inv=Math.max(P.inv,.32);run.stats.counters++;achCounter();if(ST.counterSt)P.st=Math.min(P.maxSt,P.st+ST.counterSt);   // 法寶 狼牙扣
   sfx.counter();addText(P.x,P.y-135,'反擊','#ffd36b',26);speedLines=.28;kickZoom(1.08,.25);}
 // ---- staff stances (棍式): 立棍 pillar vault and 戳棍 thrust, unlocked at the shrine (UPG pole / thrust) ----
 // 立棍: while charging a heavy (hold K) press up: the staff is planted and grows, lifting the monkey POLE_H above the
@@ -1458,7 +1464,7 @@ function enterThrust(pre){P.charge=pre||0;P.thrLv=thrLv(P.charge);P.vx=0;buf.hea
 function startThrust(){
   const lv=P.thrLv|0,spent=lv?Math.floor(P.focus):0;P.focus-=spent;
   P.thr={lv,spent,dmg:Math.round(THR.dmg[lv]+spent*22),reach:THR.reach[lv]+spent*15,knock:THR.knock[lv]};
-  spend(THR.st[lv]);P.queued=false;P.thrFx=false;newHit();setP('thrust');sfx.thrust(lv);}
+  spend(THR.st[lv]+ST.chargeSt);P.queued=false;P.thrFx=false;newHit();setP('thrust');sfx.thrust(lv);}
 function startSweep(){if(P.exhaust&&P.st<10){setP('idle');return;}spend(10);P.midDone=false;newHit();setP('sweep');sfx.sweep();}
 function playerBox(){return{x:P.x-15,y:P.y-88,w:30,h:88};}
 function playerHit(x,face){
@@ -1513,13 +1519,13 @@ function updatePlayer(dt){
       else if(P.t>=a.dur){if(P.queued&&P.combo<3){if(!startAttack(P.combo+1))setP('idle');}else setP('idle');}
       break;}
     case 'charge':
-      P.vx=0;P.charge=Math.min(1.4,P.charge+dt);
+      P.vx=0;P.charge=Math.min(1.4,P.charge+dt*ST.chargeK);
       if(Math.random()<.5)parts.push({x:P.x+rnd(-30,30),y:P.y-rnd(0,110),vx:0,vy:-rnd(40,120),life:.5,max:.5,col:P.charge>1?'#ffd36b':'#d9a441',r:rnd(1,3),g:0});
       if(take('dodge'))tryDodge(move);
       else if(ST.pole&&take('up'))startPole();
       else if(ST.thrust&&(take('down')||(held.down&&P.t<.12)))enterThrust(P.charge*.8);
       else if(!held.heavy){const spent=Math.floor(P.focus);P.focus-=spent;P.spent=spent;P.heavyDmg=Math.round(16+P.charge*16+spent*26);
-        spend(14);P.boomed=false;setP('heavy');newHit();sfx.swing(5);}
+        spend(14+ST.chargeSt);P.boomed=false;setP('heavy');newHit();sfx.swing(5);}
       break;
     case 'heavy':
       P.vx=P.t<.2?P.face*90:0;
@@ -1539,9 +1545,9 @@ function updatePlayer(dt){
     case 'plungeLand':P.vx=0;if(P.t>=.42)setP('idle');break;
     // ---- 立棍 ----
     case 'poleUp':case 'perch':{
-      P.vx=0;P.vy=0;P.ground=false;P.charge=Math.min(1.4,P.charge+dt*(P.state==='perch'?1.2:1));take('up');
+      P.vx=0;P.vy=0;P.ground=false;P.charge=Math.min(1.4,P.charge+dt*(P.state==='perch'?1.2:1)*ST.chargeK);take('up');
       if(P.state==='poleUp'){const k=clamp((P.t-.06)/.18,0,1);P.y=GROUND-POLE_H*(1-(1-k)*(1-k));if(P.t>=.24){setP('perch');sfx.perch(1);}}
-      else{P.y=GROUND-POLE_H;P.st=Math.max(0,P.st-POLE_DRAIN*dt);if(P.st<=0)P.exhaust=true;if(move)P.face=move;if(Math.random()<dt*.9)sfx.perch();}
+      else{P.y=GROUND-POLE_H;P.st=Math.max(0,P.st-ST.poleDrain*dt);if(P.st<=0)P.exhaust=true;if(move)P.face=move;if(Math.random()<dt*.9)sfx.perch();}
       if(Math.random()<.4)parts.push({x:P.x+rnd(-26,26),y:P.y-rnd(0,90),vx:0,vy:-rnd(40,110),life:.5,max:.5,col:P.charge>1?'#ffd36b':'#d9a441',r:rnd(1,3),g:0});
       if(take('dodge'))tryDodge(move);
       else if(P.state==='perch'&&take('jump')){P.vy=-300;setP('jump');P.airUsed=false;sfx.jump();chargeStop();}
@@ -1559,7 +1565,7 @@ function updatePlayer(dt){
     case 'down':P.vx*=.8;if(P.t>=.42)setP('idle');break;
     // ---- 戳棍 ----
     case 'thrustCharge':{
-      P.vx=0;if(move)P.face=move;P.charge=Math.min(1.2,P.charge+dt);const lv=thrLv(P.charge);
+      P.vx=0;if(move)P.face=move;P.charge=Math.min(1.2,P.charge+dt*ST.chargeK);const lv=thrLv(P.charge);
       if(lv>P.thrLv){P.thrLv=lv;sfx.tick(lv);ring(P.x+P.face*40,P.y-58,34+lv*14,'rgba(255,211,107,.85)');burst(P.x+P.face*60,P.y-58,8+lv*6,'#ffd36b',140,.4);}
       if(Math.random()<.5){const d=rnd(60,150);parts.push({x:P.x+P.face*d,y:P.y-58+rnd(-14,14),vx:-P.face*d*2.6,vy:0,life:.38,max:.38,col:P.thrLv?'#ffd36b':'rgba(233,223,200,.8)',r:rnd(1,2.4),g:0});}
       if(take('dodge'))tryDodge(move);
@@ -2450,7 +2456,7 @@ function update(rdt){
   const storm=worldCh===2&&boss&&boss.phase===2&&!boss.dead&&mode!=='title';
   const emb=worldCh===3&&mode!=='title',mind=worldCh===4&&mode!=='title';
   ambient.forEach(a=>{if(mind){a.y-=a.v*.7*rdt;a.x+=(Math.sin(clock*.6+a.ph)*9-4)*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}if(a.x<-10)a.x=W+8;return;}if(emb){a.y-=a.v*2.2*rdt;a.x+=Math.sin(clock*1.3+a.ph)*14*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}return;}a.y+=a.v*(storm?5:1)*rdt;a.x+=(Math.sin(clock+a.ph)*8-(storm?90:0))*rdt;a.rot+=rdt;if(a.y>H){a.y=-5;a.x=rnd(0,W+100);}if(a.x<-10)a.x=W+5;});
-  if(toastMsg){toastMsg.life-=rdt;if(toastMsg.life<=0)toastMsg=null;}if(!toastMsg&&achQ.length)toast(achQ.shift());
+  if(toastMsg){toastMsg.life-=rdt;if(toastMsg.life<=0)toastMsg=null;}if(!toastMsg&&achQ.length&&!relicCard)toast(achQ.shift());   // an achievement waits for the 法寶 card to close
   statTick(rdt);
   if(mode==='story'){if(story){if(story.ending)endingTick(rdt);else story.t+=rdt;}return;}
   if(mode==='title'||paused||shopOpen||dojoUI)return;
@@ -2487,7 +2493,7 @@ function update(rdt){
     else if(!e.whiff&&overlap(hb,playerBox())){if(hurtPlayer(hb.dmg,e.x)||(P.state==='dodge'&&P.t<.28))e.whiff=true;}
   }
   enemies=enemies.filter(e=>!(e.dead&&e.alpha<=0&&!isBoss(e)));
-  updateNg(dt);updateProj(dt);updateSpiritFx(dt);if(worldCh===4)mindTick(dt);
+  updateNg(dt);updateProj(dt);updateSpiritFx(dt);if(worldCh===4)mindTick(dt);relicTick(dt);
   if(run.dojo)dojoTick(dt);
   if(boss){if(boss.hpLag===undefined)boss.hpLag=boss.hp;boss.lagHold=Math.max(0,(boss.lagHold||0)-dt);if(boss.hp>=boss.hpLag)boss.hpLag=boss.hp;else if(boss.lagHold<=0)boss.hpLag=Math.max(boss.hp,boss.hpLag-boss.maxHp*.3*dt);}
   if(worldCh===1&&Math.abs(P.x-PROP_X)<900&&Math.random()<.35)parts.push({x:PROP_X+rnd(-14,14),y:GROUND-12,vx:rnd(-12,12),vy:-rnd(40,90),life:rnd(.8,1.6),max:1.6,col:'#f0a14a',r:rnd(1,2.5),g:0});
@@ -5146,10 +5152,11 @@ function drawShop(){
   ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);
   const n=UPG.length,px=W/2-310,py=n>9?20:30,pw=620,ph=n>9?500:480;
   ctx.fillStyle='rgba(20,17,14,.96)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.5)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
-  ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 24px '+FONT;ctx.fillText('土地祠 · 修習',px+24,py+40);
+  shopTabs(px,py);   // 土地祠 · 修習 / 法寶
   ctx.textAlign='right';essIcon(px+pw-96,py+33,7);ctx.fillStyle='#ffe6a0';ctx.font='900 20px '+FONT;ctx.fillText(run.ess,px+pw-24,py+40);
   ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 12px '+FONT;ctx.fillText('靈蘊',px+pw-108,py+39);
   if(shopTalk){ctx.textAlign='left';ctx.fillStyle='rgba(201,191,168,.85)';ctx.font='500 13px '+FONT;ctx.fillText(shopTalk,px+26,py+64);}
+  if(shopTab===1){drawRelicShop(px,py,pw,ph);return;}
   const y0=py+76,rh=n>9?31:34,ty=Math.round(rh*.6);
   UPG.forEach((it,i)=>{const y=y0+i*rh,lv=run.up[it.id]||0,maxed=lv>=it.max,c=upgCost(it,lv),sel=i===shopSel;
     if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,rh-4);}
@@ -5165,7 +5172,7 @@ function drawShop(){
   ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText('離開',W/2,ly+4+Math.round(rh*.62));
   hitRects.push({x:px+10,y:ly+4,w:pw-20,h:rh-4,act:closeShop});
   ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
-  if(!toastMsg)ctx.fillText(dev()==='touch'?'輕觸選取，再輕觸一次修習':dev()==='pad'?navHint({ud:'選擇',ok:'修習',back:'離開'}):navHint({ud:'選擇'})+'　'+klk('attack')+' / Enter 修習　Esc / '+klk('interact')+' 離開',W/2,py+ph-12); // the purchase toast takes this line
+  if(!toastMsg)ctx.fillText(dev()==='touch'?'輕觸選取，再輕觸一次修習　輕觸上方「法寶」切換':dev()==='pad'?navHint({ud:'選擇',lr:'分頁',ok:'修習',back:'離開'}):navHint({ud:'選擇',lr:'分頁'})+'　'+klk('attack')+' / Enter 修習　Esc / '+klk('interact')+' 離開',W/2,py+ph-12); // the purchase toast takes this line
 }
 function drawOverlay(){
   if(mode==='dead'&&deadT>.6){const a=Math.min(1,(deadT-.6)*1.5);drawInkBleed(deadT-.6);
@@ -5227,7 +5234,7 @@ function soulTick(){
   if(!P||!run)return;const st=run.stats;
   if(P._h===undefined){P._h=st.hits;P._p=st.perfect;P._c=st.counters;P.soul=P.soul||0;if(ownedSpirits().length)hint('spirit',()=>dev()==='touch'?'命中與識破會積蓄「魄」，魄滿時輕觸 魄 施展精魄；未滿時輕觸可切換':'命中與識破會積蓄「魄」，魄滿時按 '+kl('spirit')+' 施展精魄；未滿時按 '+kl('spirit')+'（或 '+kl('down')+' + '+kl('spirit')+'）切換');}
   const g=(st.hits-P._h)*3+(st.perfect-P._p)*14+(st.counters-P._c)*6;P._h=st.hits;P._p=st.perfect;P._c=st.counters;
-  if(g>0&&ownedSpirits().length&&P.state!=='spirit'){const was=P.soul;P.soul=Math.min(100,P.soul+g);
+  if(g>0&&ownedSpirits().length&&P.state!=='spirit'){const was=P.soul;P.soul=Math.min(100,P.soul+g*ST.soul);   // ST.soul: 法寶 魄念珠
     if(was<100&&P.soul>=100){addText(P.x,P.y-140,'魄滿','#ffd36b',22);ring(P.x,P.y-40,70,'rgba(255,211,107,.8)');}}
 }
 function castSpirit(){
@@ -6015,6 +6022,454 @@ function drawTut(){
   if(S.id==='heal'&&T.ph==='step'){const k=(clock*1.4)%1;ctx.strokeStyle='rgba(255,211,107,'+(.85*(1-k))+')';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(120,66,10+k*12,0,Math.PI*2);ctx.stroke();}
 }
 
+// ---------- 法寶 (relics) ----------
+// Six treasures, two per chapter. One is hidden off the path: a sealed 山神龕 broken open by heavy blows, a cloth bundle
+// at the tip of an old bamboo reached with a jumping 迴旋, a hollow stretch of dry riverbed broken from above by 落棍 or a
+// 立棍 smash. The other is earned at a 試煉 altar: 叩碑 with 互動, then beat the summoned waves before taking three hits.
+// Each site twinkles now and then, and the 土地公 drops a clue (relicTalk). Found relics are kept across journeys in
+// gunpo-relics {v:1, got:[id], eq:[id]} and equipped at a 土地祠 (法寶 tab, shopTabs / drawRelicShop): two slots, three
+// from 二周目. Boss 挑戰, the 修行場 and the balance bot (window.__bot unless it sets .relics) have no relics: no sites,
+// and relicMods() stays neutral, so applyStats() matches the old numbers there.
+const RELIC_KEY='gunpo-relics',RELIC_BAR=270,RELIC_HITS=3,RELIC_CARD_T=4.6;
+const RELICS=[
+  {id:'mirror',ch:1,glyph:'鏡',name:'照夜鏡',where:'山神龕',poem:'一面銅光收月色，刀未臨身影先來。',desc:'識破判定放寬 0.03 秒',
+   clue:'土地：嶺上有座山神龕，封石裂了好些年，縫裡夜夜透光。輕輕敲是敲不開的。'},
+  {id:'fang',ch:1,glyph:'牙',name:'狼牙扣',where:'狼塚試煉',poem:'以牙還牙——還回來的，是一口氣。',desc:'施展反擊時回復 20 體力',
+   clue:'土地：松林裡有座狼塚，叩一叩那塊碑，狼魂便會出來試你。可挨不得三下打。'},
+  {id:'bamboo',ch:2,glyph:'竹',name:'青竹節',where:'老竹梢頭',poem:'一節青竹一節空，心空方能立得高。',desc:'立棍停在棍頂時，體力消耗減半',
+   clue:'土地：林子裡那株老竹，梢頭掛著一樣東西。老朽搆不著；你跳起來再迴旋一棍，興許行。'},
+  {id:'beads',ch:2,glyph:'珠',name:'魄念珠',where:'啞鐘試煉',poem:'一珠一念數經聲，念滿三千魄自成。',desc:'「魄」的積蓄加快 35%',
+   clue:'土地：竹林裡掛著一口啞鐘，三百年沒響過。敲響它，就有東西出來試你的身手。'},
+  {id:'ladle',ch:3,glyph:'瓢',name:'涸河瓢',where:'乾涸河床',poem:'河乾了千年，瓢底還留著一口涼。',desc:'每口葫蘆多回 30%，但葫蘆少一次',
+   clue:'土地：老朽說過，這裡有過一條河。河床有一段踩上去咚咚響——從上頭砸下去看看。'},
+  {id:'coal',ch:3,glyph:'炭',name:'不熄炭',where:'爐心壇試煉',poem:'爐火千年沒睡過，一吹就旺，也燒得快。',desc:'蓄力加快 40%，重棍、戳棍出手多耗 6 體力',
+   clue:'土地：谷裡那座爐心壇，壇上的火千年沒滅。過得了它的試煉，火種才肯跟你走。'}];
+// where they lie (x on the stage; clear of the 新手教學 結界 at TUT_WALL and of the boss arena). kind: stele / high /
+// crust hide a relic; trial altars summon waves (functions of the altar x) inside a barrier of half-width RELIC_BAR.
+const RELIC_SITES={
+  1:[{id:'fang',kind:'trial',x:880,name:'狼塚',waves:[x=>[wolf(x-220),wolf(x+220)],x=>[shieldWolf(x+220),wolf(x-220),wolf(x+150)]]},
+     {id:'mirror',kind:'stele',x:1210}],
+  2:[{id:'bamboo',kind:'high',x:680},
+     {id:'beads',kind:'trial',x:1150,name:'啞鐘',waves:[x=>[bat(x-170),bat(x+170),wolf(x+220)],x=>[brute(x-210),bellMonk(x+220)]]}],
+  3:[{id:'coal',kind:'trial',x:800,name:'爐心壇',waves:[x=>[imp(x-220),imp(x+220),imp(x-140)],x=>[ashWraith(x+210),shieldWolf(x-220),imp(x+120)]]},
+     {id:'ladle',kind:'crust',x:1390}]};
+const relicData=(()=>{let d=null;try{d=JSON.parse(store.get(RELIC_KEY)||'null');}catch(e){}
+  const known=id=>RELICS.some(r=>r.id===id),got=[],eq=[];
+  if(d&&typeof d==='object'&&!Array.isArray(d)){
+    if(Array.isArray(d.got))for(const id of d.got)if(known(id)&&!got.includes(id))got.push(id);
+    if(Array.isArray(d.eq))for(const id of d.eq)if(got.includes(id)&&!eq.includes(id)&&eq.length<3)eq.push(id);}
+  return{got,eq};})();
+const relicSeen=new Set(relicData.got);   // shown on the 法寶 page this session (a new find marks the tab with a red dot until then)
+let RSITES=[],relicTrial=null,relicCard=null,shopTab=0,relicSel=0;
+function relicSave(){store.set(RELIC_KEY,JSON.stringify({v:1,got:relicData.got,eq:relicData.eq}));}
+const relicHas=id=>relicData.got.includes(id);
+const relicCount=()=>relicData.got.length;
+const relicById=id=>RELICS.find(r=>r.id===id);
+const relicLive=()=>!!run&&!run.rush&&!run.dojo&&!(window.__bot&&!window.__bot.relics);   // the bot opts in with window.__bot.relics=true
+const relicSlots=()=>run&&run.ng>=1?3:2;
+const relicActive=()=>relicLive()?relicData.eq.slice(0,relicSlots()):[];
+// what the equipped relics change; applyStats() folds this into ST (neutral outside the story, or for the bot)
+function relicMods(){const A=relicActive(),on=id=>A.includes(id);
+  return{pw:on('mirror')?.03:0,counterSt:on('fang')?20:0,drain:on('bamboo')?.5:1,soul:on('beads')?1.35:1,
+    heal:on('ladle')?1.3:1,gourd:on('ladle')?-1:0,charge:on('coal')?1.4:1,chargeSt:on('coal')?6:0};}
+function relicNew(){if(!relicLive())return false;const n=relicSlots(),eq=relicData.eq.slice(0,n);return eq.length<n&&relicData.got.some(id=>!eq.includes(id)&&!relicSeen.has(id));}
+// resetWorld: lay out this chapter's sites (none in Boss 挑戰, the 修行場, 心境, or for the bot)
+function relicReset(){
+  RSITES=[];relicTrial=null;
+  if(!relicLive()||!RELIC_SITES[run.ch])return;
+  for(const s of RELIC_SITES[run.ch]){const S=Object.assign({},s,{ph:Math.random(),crack:0,lastAtk:-1,tapped:0,shake:0,broken:false,hinted:false,won:false,orb:null,done:relicHas(s.id)});
+    if(S.kind==='high'&&!S.done)S.orb={x:S.x,y:GROUND-246,t:0,pouch:true};
+    RSITES.push(S);}
+}
+// the 土地公's word at a shrine: a nudge toward the 法寶 page after a new find, else now and then a clue for this chapter
+function relicTalk(sh,said){
+  if(!relicLive()||!sh||!sh.id)return '';
+  if(relicNew())return '土地：你身上多了一件寶貝？翻到「法寶」那一頁，繫上試試。';
+  const T=CH[worldCh]&&CH[worldCh].talk;if(T&&T.die&&T.die.includes(said))return '';   // never over a word of comfort
+  const miss=RELICS.filter(r=>r.ch===worldCh&&!relicHas(r.id));if(!miss.length)return '';
+  const s=relicTalk.s||(relicTalk.s={});if(s.run!==run){s.run=run;s.n={};}
+  const n=s.n[worldCh]=(s.n[worldCh]||0)+1;
+  return n%3===2?miss[Math.floor(n/3)%miss.length].clue:'';
+}
+function relicGet(id){
+  const R=relicById(id);if(!R||relicHas(id))return;
+  relicData.got.push(id);relicSave();
+  for(const s of RSITES)if(s.id===id){s.done=true;s.orb=null;}
+  relicCard={id,t:0};sfx.shrine();timeScale=.4;slowT=.5;
+  if(P){burst(P.x,P.y-60,34,'#ffd36b',220,1);ring(P.x,P.y-40,90,'rgba(255,211,107,.85)');inkBurst(P.x,P.y-60,5,180,8);}
+  achUnlock('relic');if(relicCount()>=RELICS.length)achUnlock('relics');
+}
+// ---- per frame (update, after the enemies): reveals, pickups, the trial ----
+function relicTick(dt){
+  if(relicCard&&(relicCard.t+=dt)>RELIC_CARD_T)relicCard=null;
+  if(!RSITES.length||mode!=='play'||!P)return;
+  const pb=playerBox();
+  for(const s of RSITES){s.shake=Math.max(0,s.shake-dt);
+    const o=s.orb;
+    if(o){o.t+=dt;
+      if(o.rise!==undefined)o.y+=(o.rise-o.y)*Math.min(1,dt*4);
+      if(o.fly){   // a trial's reward rises from the altar, then drifts into the monkey
+        const dx=P.x-o.x,dy=P.y-60-o.y,d=Math.hypot(dx,dy)||1;
+        if(o.t<.9)o.y-=26*dt;else{const v=Math.min(d/dt,240+(o.t-.9)*900);o.x+=dx/d*v*dt;o.y+=dy/d*v*dt;if(d<28){relicGet(s.id);continue;}}}
+      else if(o.t>.25&&overlap(pb,{x:o.x-16,y:o.y-16,w:32,h:32})){relicGet(s.id);continue;}}
+    if(s.done)continue;
+    if(s.kind==='stele')relicStele(s);
+    else if(s.kind==='crust')relicCrust(s);
+  }
+  const a=relicAltar();if(a&&take('interact'))relicTrialStart(a);
+  relicTrialTick(dt);
+}
+function relicStele(s){   // 山神龕: two heavy blows (重棍, 落棍, 反擊, 立棍砸下, 蓄力戳棍) break the sealing slab; light ones only chip it
+  if(s.crack>=2)return;
+  const hb=playerHit(P.x,P.face);if(!hb||s.lastAtk===P.atkId||!overlap(hb,{x:s.x-30,y:GROUND-96,w:60,h:96}))return;
+  s.lastAtk=P.atkId;
+  if(!hb.heavy){sparks(s.x-P.face*14,GROUND-52,6,'#d8ccb0');sfx.clang();s.shake=.12;if(!s.tapped++)addText(s.x,GROUND-118,'封石微動……','#c9bfa8',16);return;}
+  s.crack++;s.shake=.3;shake=Math.max(shake,4);burst(s.x,GROUND-52,16,'#8a8070',200,.6,500);inkBurst(s.x,GROUND-52,4,180,7);
+  if(s.crack<2){sfx.shard();addText(s.x,GROUND-118,'封石裂開了','#ffd36b',18);return;}
+  sfx.erupt();sfx.shard();burst(s.x,GROUND-52,34,'#9a9080',280,.9,700);ring(s.x,GROUND,80,'rgba(255,211,107,.8)');
+  s.orb={x:s.x,y:GROUND-56,t:0};addText(s.x,GROUND-124,'龕中有物','#ffe6a0',20);
+}
+function relicCrust(s){   // 乾涸河床: sounds hollow underfoot; a 落棍 or a 立棍 smash landing on it breaks through
+  if(s.broken)return;
+  const on=Math.abs(P.x-s.x)<72;
+  if(on&&!s.hinted&&P.ground&&P.state==='run'){s.hinted=true;addText(P.x,P.y-122,'咚……腳下是空的？','#c9bfa8',16);sfx.dig();}
+  if(on&&(P.state==='plungeLand'||P.state==='vaultLand')&&P.t<.1){
+    s.broken=true;sfx.erupt();shake=Math.max(shake,8);burst(s.x,GROUND,40,'#b9a07a',300,.9,800);inkBurst(s.x,GROUND-10,6,240,9);ring(s.x,GROUND,110,'rgba(255,211,107,.85)');
+    s.orb={x:s.x,y:GROUND+6,t:0,rise:GROUND-58};addText(s.x,GROUND-132,'河床塌開了','#ffe6a0',20);}
+}
+// ---- 試煉 ----
+function relicAltar(){if(!RSITES.length||relicTrial||mode!=='play'||!P||bossStarted||P.state==='dead')return null;
+  return RSITES.find(s=>s.kind==='trial'&&!s.done&&!s.won&&Math.abs(P.x-s.x)<72)||null;}
+const relicBlocked=s=>enemies.some(e=>!e.dead&&e.state!=='dying'&&!e.trial&&!isBoss(e)&&Math.abs(e.x-s.x)<RELIC_BAR+70);
+function relicTrialStart(s){
+  if(!s||relicTrial||!P.ground||!['idle','run','jump'].includes(P.state))return;
+  if(relicBlocked(s)){toast('四周妖氣未散，碑沒有回應');sfx.deny();return;}
+  const T=relicTrial={s,wave:-1,next:1.5,taken0:run.stats.taken||0,held:[],t:0};
+  for(const e of enemies)if(!e.dead&&!e.held){e.held=1;T.held.push(e);}   // the rest of the stage holds still meanwhile
+  P.vx=0;setP('idle');showBanner(s.name+'試煉','擊退所有來犯者 · 受擊 '+RELIC_HITS+' 次即敗',2.4);
+  sfx.gong();if(worldCh===2)sfx.toll();shake=Math.max(shake,5);burst(s.x,GROUND-50,30,'#d9a441',220,1);ring(s.x,GROUND,RELIC_BAR,'rgba(200,70,50,.6)');
+}
+function relicTrialTick(dt){
+  const T=relicTrial;if(!T)return;const s=T.s,L=s.x-RELIC_BAR,R=s.x+RELIC_BAR;T.t+=dt;
+  P.x=clamp(P.x,L+22,R-22);
+  for(const e of enemies){if(e.dead)continue;
+    if(!e.trial&&!e.held&&e.type==='cinder'&&e.x>L&&e.x<R){e.trial=1;e.noEss=1;}   // a trial 燼魂's embers belong to the trial
+    if(e.trial)e.x=clamp(e.x,L+16,R-16);}
+  if(P.state==='dead')return;   // a fall ends it: resetWorld lays the stage out again
+  if((run.stats.taken||0)-T.taken0>=RELIC_HITS){relicTrialEnd(false);return;}
+  if(T.next>0){T.next-=dt;if(T.next<=0){T.wave++;relicWave(T);}return;}
+  if(enemies.some(e=>e.trial&&!e.dead&&e.state!=='dying'))return;
+  if(T.wave+1<s.waves.length)T.next=.9;else relicTrialEnd(true);
+}
+function relicWave(T){const s=T.s;
+  for(const e of s.waves[T.wave](s.x)){e.trial=1;e.noEss=1;e.face=e.x<P.x?1:-1;enemies.push(e);   // noEss: no 靈蘊 to farm from retries
+    const b=enemyBox(e);inkBurst(e.x,b.y+b.h*.5,8,220,10);wisps(e.x,GROUND,5,20);ring(e.x,GROUND,60,'rgba(20,14,10,.6)');}
+  sfx.gong();if(T.wave)addText(s.x,GROUND-196,'第'+'一二三四'[T.wave]+'陣','#e9dfc8',24);   // the banner announces the first wave
+}
+function relicTrialEnd(win){
+  const T=relicTrial;if(!T)return;const s=T.s,L=s.x-RELIC_BAR,R=s.x+RELIC_BAR;relicTrial=null;
+  for(const e of T.held)e.held=0;
+  if(win){s.won=true;sfx.stagger(.5);addText(s.x,GROUND-180,'試煉已過','#ffd36b',30);burst(s.x,GROUND-70,40,'#ffd36b',260,1.1);ring(s.x,GROUND,140,'rgba(255,211,107,.85)');
+    s.orb={x:s.x,y:GROUND-84,t:0,fly:true};return;}
+  for(const e of enemies)if(e.trial&&!e.dead){e.dead=true;e.state='dead';e.t=0;const b=enemyBox(e);inkBurst(e.x,b.y+b.h*.5,8,220,10);wisps(e.x,b.y+b.h,5,20);}
+  proj=proj.filter(p=>!(PROJ_SRC[p.kind]&&p.x>L-40&&p.x<R+40));
+  sfx.deny();toast('試煉未竟：受擊 '+RELIC_HITS+' 次。再叩一次碑，便可重來');
+}
+// ---- drawing: the relics themselves (pickup, card, shrine page, 百妖錄), the sites (world space), the UI ----
+function relicIcon(id,x,y,s){
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.lineCap='round';ctx.lineJoin='round';
+  if(id==='mirror'){   // a bronze hand mirror on a red cord, a sliver of moonlight across its face
+    ctx.strokeStyle='#a3261c';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-4,-15);ctx.quadraticCurveTo(-9,-25,0,-25);ctx.quadraticCurveTo(9,-25,4,-15);ctx.stroke();
+    ctx.fillStyle='#5e4320';ctx.beginPath();ctx.arc(0,0,17,0,Math.PI*2);ctx.fill();
+    const g=ctx.createRadialGradient(-5,-6,1,0,0,14);g.addColorStop(0,'#f6efdc');g.addColorStop(1,'#9c8762');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,13.5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(255,252,236,.95)';ctx.beginPath();ctx.moveTo(3,-10);ctx.quadraticCurveTo(-12,-7,-5,8);ctx.quadraticCurveTo(-7,-3,3,-10);ctx.fill();
+    ctx.strokeStyle='rgba(255,226,150,.65)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(0,0,15.4,-2.7,-1.1);ctx.stroke();
+    ctx.fillStyle='#7a5a2c';ctx.beginPath();ctx.arc(0,0,2.6,0,Math.PI*2);ctx.fill();}
+  else if(id==='fang'){   // a wolf fang capped in bronze, on a red cord with a dark bead
+    ctx.strokeStyle='#a3261c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-17,7,Math.PI*.15,Math.PI*.85,true);ctx.stroke();
+    ctx.fillStyle='#2a1d14';ctx.beginPath();ctx.arc(0,-10.5,3,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#efe6d2';ctx.beginPath();ctx.moveTo(-6,-6);ctx.quadraticCurveTo(-8,9,5,19);ctx.quadraticCurveTo(0,6,6,-6);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(120,96,64,.45)';ctx.beginPath();ctx.moveTo(2,-6);ctx.quadraticCurveTo(0,7,5,19);ctx.quadraticCurveTo(3,4,6,-6);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#9a7434';ctx.fillRect(-7,-8,14,3.5);ctx.fillStyle='rgba(255,230,160,.6)';ctx.fillRect(-7,-8,14,1);}
+  else if(id==='bamboo'){   // a short green bamboo segment with two nodes and a leaf
+    ctx.rotate(-.55);ctx.fillStyle='#5d8a4c';ctx.beginPath();ctx.moveTo(-5,-20);ctx.lineTo(5,-20);ctx.lineTo(5.4,20);ctx.lineTo(-5.4,20);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(225,245,200,.35)';ctx.fillRect(-3.6,-19,2,38);
+    ctx.fillStyle='#35592c';for(const y of [-8,8])ctx.fillRect(-6.4,y-1.5,12.8,3);
+    ctx.fillStyle='#e6dcc0';ctx.beginPath();ctx.ellipse(0,-20,5,1.8,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#4f7a3e';ctx.beginPath();ctx.moveTo(5,-8);ctx.quadraticCurveTo(16,-15,22,-6);ctx.quadraticCurveTo(14,-6,5,-8);ctx.fill();}
+  else if(id==='beads'){   // prayer beads in a ring, one gold bead and a red tassel
+    ctx.strokeStyle='#a3261c';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(-3,24);ctx.moveTo(0,14);ctx.lineTo(0,25);ctx.moveTo(0,14);ctx.lineTo(3,24);ctx.stroke();
+    for(let i=0;i<12;i++){const a=Math.PI/2+i/12*Math.PI*2,bx=Math.cos(a)*12,by=Math.sin(a)*12-1,gold=i===0;
+      ctx.fillStyle=gold?'#d9a441':'#3e2618';ctx.beginPath();ctx.arc(bx,by,gold?4:3.3,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=gold?'rgba(255,240,190,.8)':'rgba(230,190,140,.35)';ctx.beginPath();ctx.arc(bx-1,by-1.1,gold?1.4:1.1,0,Math.PI*2);ctx.fill();}}
+  else if(id==='ladle'){   // a half-gourd ladle, a little water still in it
+    ctx.strokeStyle='#8e6232';ctx.lineWidth=4.2;ctx.beginPath();ctx.moveTo(7,-1);ctx.quadraticCurveTo(15,-9,12,-20);ctx.stroke();
+    ctx.fillStyle='#b8864a';ctx.beginPath();ctx.ellipse(-3,4,13,10,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#4e3218';ctx.beginPath();ctx.ellipse(-3,1.5,10,5.2,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(150,205,225,.85)';ctx.beginPath();ctx.ellipse(-3,2.5,7.4,3,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillRect(-7,1.4,3,1);
+    ctx.fillStyle='rgba(255,236,190,.3)';ctx.beginPath();ctx.ellipse(-8,9,4,2,-.4,0,Math.PI*2);ctx.fill();}
+  else if(id==='coal'){   // a lump of charcoal with glowing seams and a small flame
+    ctx.save();ctx.globalCompositeOperation='lighter';glow(0,0,26,26,'255,110,40',.4+Math.sin(clock*5)*.08);ctx.restore();
+    ctx.fillStyle='#1d1513';ctx.beginPath();ctx.moveTo(-14,3);ctx.lineTo(-9,-9);ctx.lineTo(2,-13);ctx.lineTo(13,-6);ctx.lineTo(15,6);ctx.lineTo(6,13);ctx.lineTo(-8,12);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#ff8a3a';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(-9,2);ctx.lineTo(-2,-2);ctx.lineTo(4,4);ctx.lineTo(11,1);ctx.moveTo(-2,-2);ctx.lineTo(1,-10);ctx.moveTo(4,4);ctx.lineTo(2,11);ctx.stroke();
+    const f=Math.sin(clock*9)*2;ctx.fillStyle='#ffd36b';ctx.beginPath();ctx.moveTo(-3,-12);ctx.quadraticCurveTo(f,-26,4,-12);ctx.fill();
+    ctx.fillStyle='#ff9a4a';ctx.beginPath();ctx.moveTo(-5,-11);ctx.quadraticCurveTo(f-3,-20,0,-12);ctx.fill();}
+  ctx.restore();
+}
+function relicSeal(cx,cy,s,glyph,k){   // a vermilion seal with the relic's character; k = time since it was pressed (0..)
+  if(k<0)return;const inT=clamp(k/.18,0,1);
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(-.12);const sc=1+.6*(1-ease(inT));ctx.scale(sc,sc);ctx.globalAlpha*=Math.min(1,inT*1.6);
+  ctx.fillStyle='#a3261c';ctx.beginPath();ctx.moveTo(-s/2+1,-s/2);ctx.lineTo(s/2,-s/2+1);ctx.lineTo(s/2-1,s/2);ctx.lineTo(-s/2,s/2-1.5);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='rgba(243,228,208,.6)';ctx.lineWidth=1;ctx.strokeRect(-s/2+3,-s/2+3,s-6,s-6);
+  ctx.fillStyle='#f3e4d0';ctx.font='900 '+Math.round(s*.56)+'px '+FONT;ctx.textAlign='center';ctx.fillText(glyph,0,s*.2);
+  ctx.restore();
+}
+function relicGlint(x,y,ph,big){   // the faint twinkle that gives a site away
+  const k=pmod(clock*.4+ph,1);if(k>.2)return;const u=Math.sin(k/.2*Math.PI),r=(big?14:10)*u;
+  ctx.save();ctx.globalCompositeOperation='lighter';glow(x,y,r*2.4,r*2.4,'255,214,140',.32*u);
+  ctx.fillStyle='rgba(255,242,205,'+(.85*u)+')';ctx.beginPath();ctx.moveTo(x,y-r);ctx.quadraticCurveTo(x,y,x+r*.7,y);ctx.quadraticCurveTo(x,y,x,y+r);ctx.quadraticCurveTo(x,y,x-r*.7,y);ctx.quadraticCurveTo(x,y,x,y-r);ctx.fill();
+  ctx.restore();
+}
+function relicOrb(o,id){const y=o.y+Math.sin(clock*2.4+o.x)*4;
+  ctx.save();ctx.globalCompositeOperation='lighter';glow(o.x,y,44,44,'255,205,120',.36+.08*Math.sin(clock*4));ctx.restore();
+  relicIcon(id,o.x,y,.95);relicGlint(o.x+11,y-13,o.x*.013,true);
+  ctx.fillStyle='rgba(255,226,150,.7)';for(let i=0;i<5;i++){const k=pmod(clock*.5+i*.2,1);ctx.globalAlpha=Math.sin(k*Math.PI)*.8;ctx.fillRect(o.x+Math.sin(i*2.3+clock)*18,y+18-k*48,1.6,1.6);}
+  ctx.globalAlpha=1;
+}
+// 山神龕: a hump of rock with a carved niche, sealed by a slab and a paper charm
+function drawStele(s){
+  const x=s.x+(s.shake>0?Math.sin(clock*90)*s.shake*8:0),open=s.crack>=2||s.done;
+  ctx.save();ctx.translate(x,GROUND);glow(0,3,62,8,'0,0,0',.5);
+  ctx.fillStyle='#29251f';ctx.beginPath();ctx.moveTo(-48,1);ctx.quadraticCurveTo(-54,-58,-26,-92);ctx.quadraticCurveTo(0,-110,28,-90);ctx.quadraticCurveTo(54,-60,48,1);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(200,185,150,.07)';ctx.beginPath();ctx.moveTo(-40,-30);ctx.quadraticCurveTo(-42,-70,-20,-90);ctx.quadraticCurveTo(-30,-62,-30,-28);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(84,104,64,.45)';for(const [mx,my,mr] of [[-22,-93,9],[6,-102,11],[30,-86,7],[-44,-34,6]]){ctx.beginPath();ctx.ellipse(mx,my,mr,mr*.45,0,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle='#3a332b';ctx.beginPath();ctx.moveTo(-32,-80);ctx.lineTo(32,-80);ctx.lineTo(28,-87);ctx.lineTo(-28,-87);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(217,164,65,.42)';ctx.font='900 10px '+FONT;ctx.textAlign='center';ctx.fillText('山 神',0,-90);
+  const arch=(w,top)=>{ctx.beginPath();ctx.moveTo(-w,-2);ctx.lineTo(-w,top+w);ctx.arc(0,top+w,w,Math.PI,0);ctx.lineTo(w,-2);ctx.closePath();};
+  ctx.fillStyle='#0c0a09';arch(19,-76);ctx.fill();
+  if(!open){   // the slab: hairline cracks first, a web after the first heavy blow; light leaks through
+    ctx.fillStyle='#4a443b';arch(17,-74);ctx.fill();ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(4,-56,13,54);
+    const lk=.28+.18*Math.sin(clock*2.2+s.ph*6);ctx.strokeStyle='rgba(255,206,120,'+lk+')';ctx.lineWidth=1.3;ctx.beginPath();
+    ctx.moveTo(-6,-60);ctx.lineTo(-1,-44);ctx.lineTo(-7,-30);ctx.lineTo(-2,-14);
+    if(s.crack>=1){ctx.moveTo(-1,-44);ctx.lineTo(10,-50);ctx.lineTo(15,-62);ctx.moveTo(-7,-30);ctx.lineTo(-16,-24);ctx.moveTo(-2,-14);ctx.lineTo(8,-8);ctx.lineTo(12,-20);ctx.moveTo(-1,-44);ctx.lineTo(-13,-52);}
+    ctx.stroke();
+    ctx.save();ctx.translate(2,-40);ctx.rotate(.08);ctx.fillStyle=s.crack>=1?'rgba(196,170,96,.7)':'#d9bf6c';ctx.fillRect(-5,-20,10,s.crack>=1?22:40);   // the charm (torn after the first blow)
+    ctx.strokeStyle='#a3261c';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(0,s.crack>=1?0:14);ctx.moveTo(-3,-10);ctx.lineTo(3,-10);ctx.moveTo(-3,-3);ctx.lineTo(3,-3);ctx.stroke();ctx.restore();}
+  else{ctx.fillStyle='#4a443b';for(const [rx,ry,rw,rh,ra] of [[-30,-5,14,7,.3],[22,-4,16,6,-.4],[-12,-3,10,5,.9],[34,-3,8,4,.2],[8,-2,9,4,-.2]]){ctx.save();ctx.translate(rx,ry);ctx.rotate(ra);ctx.fillRect(-rw/2,-rh/2,rw,rh);ctx.restore();}
+    if(s.done){ctx.fillStyle='rgba(255,180,90,.6)';ctx.fillRect(-1,-30,2,14);ctx.fillStyle='#ffb45a';ctx.beginPath();ctx.arc(0,-31,1.6,0,Math.PI*2);ctx.fill();}}   // a joss stick where the relic lay
+  ctx.restore();
+  if(!open)relicGlint(x+(s.crack?6:-4),GROUND-46,s.ph);
+}
+// 老竹: an old bamboo leaning over the path, a cloth bundle tied at its tip (the relic is inside)
+function drawOldBamboo(s){
+  const bx=s.x+64,tx=s.x,ty=GROUND-270,cx=s.x+78,cy=GROUND-150,q=(t,a,b,c)=>(1-t)*(1-t)*a+2*(1-t)*t*b+t*t*c;
+  ctx.save();ctx.lineCap='round';
+  for(const [lw,col] of [[10,'#1a2621'],[7,'#2c3e35']]){ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(bx,GROUND+3);ctx.quadraticCurveTo(cx,cy,tx,ty);ctx.stroke();}
+  ctx.strokeStyle='rgba(200,230,215,.1)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(bx-2,GROUND);ctx.quadraticCurveTo(cx-2,cy,tx-1,ty+2);ctx.stroke();
+  ctx.strokeStyle='#121a16';ctx.lineWidth=2.4;for(let t=.1;t<.97;t+=.12){const x=q(t,bx,cx,tx),y=q(t,GROUND+3,cy,ty),dx=2*(1-t)*(cx-bx)+2*t*(tx-cx),dy=2*(1-t)*(cy-GROUND-3)+2*t*(ty-cy),l=Math.hypot(dx,dy)||1,nx=-dy/l*6,ny=dx/l*6;
+    ctx.beginPath();ctx.moveTo(x-nx,y-ny);ctx.lineTo(x+nx,y+ny);ctx.stroke();}
+  ctx.fillStyle='#24352d';const sw=Math.sin(clock*1.4+s.ph*5)*.08;
+  for(const [a,l] of [[-2.5,30],[-2.0,26],[-.9,28],[-.4,24],[2.6,22],[-1.4,20]]){const aa=a+sw;ctx.beginPath();ctx.moveTo(tx,ty);ctx.quadraticCurveTo(tx+Math.cos(aa-.2)*l*.6,ty+Math.sin(aa-.2)*l*.6,tx+Math.cos(aa)*l,ty+Math.sin(aa)*l);ctx.quadraticCurveTo(tx+Math.cos(aa+.25)*l*.5,ty+Math.sin(aa+.25)*l*.5,tx,ty);ctx.fill();}
+  const o=s.orb;
+  if(o&&!s.done){const py=o.y+Math.sin(clock*1.7+s.ph*4)*1.5,swing=Math.sin(clock*1.5)*.1;
+    ctx.save();ctx.translate(tx,ty);ctx.rotate(swing);
+    ctx.strokeStyle='#8a2a1e';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,py-ty-11);ctx.stroke();
+    ctx.translate(0,py-ty);ctx.fillStyle='#5e3424';ctx.beginPath();ctx.moveTo(-3,-10);ctx.quadraticCurveTo(-12,-6,-10,4);ctx.quadraticCurveTo(-8,11,0,11);ctx.quadraticCurveTo(8,11,10,4);ctx.quadraticCurveTo(12,-6,3,-10);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(230,190,140,.18)';ctx.beginPath();ctx.ellipse(-4,-1,3.4,6,.3,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#a3261c';ctx.fillRect(-4,-11,8,2.4);ctx.restore();
+    relicGlint(tx+6,py-4,s.ph,true);}
+  ctx.restore();
+}
+// 乾涸河床: a strip of pale cracked riverbed mud, river stones, the ribs of an old boat beside it
+function drawCrust(s){
+  ctx.save();ctx.translate(s.x,GROUND);
+  ctx.fillStyle='#1a0d0a';ctx.beginPath();ctx.moveTo(96,2);ctx.quadraticCurveTo(128,14,166,0);ctx.lineTo(162,-6);ctx.quadraticCurveTo(128,4,100,-4);ctx.closePath();ctx.fill();   // the boat's half-buried keel
+  ctx.strokeStyle='#22120d';ctx.lineWidth=3;ctx.lineCap='round';for(let i=0;i<5;i++){const rx=104+i*13;ctx.beginPath();ctx.moveTo(rx,-2+Math.abs(i-2)*.8);ctx.quadraticCurveTo(rx-6,-18-i%2*4,rx-2,-30+Math.abs(i-2)*3);ctx.stroke();}
+  if(!s.broken&&!s.done){
+    ctx.fillStyle='rgba(128,98,70,.5)';ctx.beginPath();ctx.ellipse(0,5,84,9,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(170,140,104,.32)';ctx.beginPath();ctx.ellipse(-6,3,70,5,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='rgba(30,14,8,.8)';ctx.lineWidth=1.1;ctx.beginPath();
+    for(const [a,b,c,d] of [[-70,4,-48,1],[-48,1,-30,6],[-30,6,-8,2],[-8,2,14,7],[14,7,36,2],[36,2,60,6],[-48,1,-44,10],[-8,2,-12,11],[36,2,40,11],[14,7,18,-1],[-30,6,-26,-1],[60,6,72,3]]){ctx.moveTo(a,b);ctx.lineTo(c,d);}ctx.stroke();
+    const lk=.2+.16*Math.sin(clock*1.8+s.ph*6);ctx.strokeStyle='rgba(255,190,110,'+lk+')';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-8,2);ctx.lineTo(14,7);ctx.lineTo(36,2);ctx.stroke();
+    ctx.fillStyle='#5a4a3c';for(const [px,pr] of [[-62,3],[-20,2.4],[28,3.2],[50,2]]){ctx.beginPath();ctx.ellipse(px,4,pr,pr*.6,0,0,Math.PI*2);ctx.fill();}
+    ctx.restore();relicGlint(s.x+14,GROUND+1,s.ph);return;}
+  ctx.fillStyle='#0b0504';ctx.beginPath();ctx.ellipse(0,6,62,8,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(128,98,70,.7)';for(const [px,py,pw,ph,pa] of [[-70,3,18,6,.2],[-52,-1,12,5,-.5],[60,2,16,6,-.3],[44,-2,10,4,.6],[-30,-2,9,4,.4],[20,-3,11,4,-.2]]){ctx.save();ctx.translate(px,py);ctx.rotate(pa);ctx.fillRect(-pw/2,-ph/2,pw,ph);ctx.restore();}
+  ctx.restore();
+}
+// the three altars: 狼塚 (a barrow stone), 啞鐘 (a bell frame), 爐心壇 (a stone fire altar)
+function drawAltar(s){
+  const act=relicTrial&&relicTrial.s===s,spent=s.won||s.done,k=act?.6+.4*Math.sin(clock*6):0;
+  ctx.save();ctx.translate(s.x,GROUND);glow(0,3,70,9,'0,0,0',.5);
+  if(act){ctx.save();ctx.globalCompositeOperation='lighter';glow(0,-50,90,80,'220,70,40',.25*k+.1);ctx.restore();}
+  if(s.id==='fang'){
+    ctx.fillStyle='#1f1812';ctx.beginPath();ctx.moveTo(-62,2);ctx.quadraticCurveTo(-40,-26,0,-28);ctx.quadraticCurveTo(40,-26,62,2);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#38332d';ctx.beginPath();ctx.moveTo(-15,-20);ctx.lineTo(-14,-80);ctx.quadraticCurveTo(0,-92,14,-80);ctx.lineTo(15,-20);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(5,-82,10,62);
+    ctx.fillStyle=spent?'rgba(217,164,65,.75)':act?'rgba(255,120,90,'+(.5+k*.5)+')':'rgba(201,191,168,.3)';ctx.font='900 18px '+FONT;ctx.textAlign='center';ctx.fillText('塚',0,-48);
+    ctx.strokeStyle='#8a2a1e';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-15,-34);ctx.quadraticCurveTo(0,-30,15,-34);ctx.stroke();
+    ctx.strokeStyle='rgba(225,215,190,.55)';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(-40,-6);ctx.lineTo(-26,-10);ctx.moveTo(30,-8);ctx.quadraticCurveTo(38,-14,44,-8);ctx.stroke();}
+  else if(s.id==='beads'){
+    ctx.fillStyle='#231a14';ctx.fillRect(-36,-118,6,118);ctx.fillRect(30,-118,6,118);ctx.fillRect(-44,-124,88,7);
+    ctx.fillStyle='rgba(220,235,245,.3)';ctx.fillRect(-44,-125,88,1.5);
+    const sw=act?Math.sin(clock*9)*.12:Math.sin(clock*.9)*.03;ctx.save();ctx.translate(0,-117);ctx.rotate(sw);
+    ctx.strokeStyle='#2a1e14';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,9);ctx.stroke();
+    ctx.fillStyle='#34413e';ctx.beginPath();ctx.moveTo(-12,9);ctx.quadraticCurveTo(-15,40,-22,56);ctx.lineTo(22,56);ctx.quadraticCurveTo(15,40,12,9);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(220,236,246,.35)';ctx.beginPath();ctx.moveTo(-8,11);ctx.quadraticCurveTo(-11,38,-16,54);ctx.lineTo(-11,54);ctx.quadraticCurveTo(-6,36,-4,11);ctx.fill();
+    ctx.strokeStyle='rgba(120,140,140,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-19,50);ctx.lineTo(19,50);ctx.moveTo(-15,30);ctx.lineTo(15,30);ctx.stroke();
+    ctx.fillStyle=spent?'rgba(217,164,65,.8)':act?'rgba(255,140,110,'+(.5+k*.5)+')':'rgba(220,230,235,.35)';ctx.font='900 12px '+FONT;ctx.textAlign='center';ctx.fillText('啞',0,44);ctx.restore();
+    ctx.strokeStyle='#2a1e14';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(-26,-117);ctx.lineTo(-30,-82);ctx.moveTo(-14,-117);ctx.lineTo(-30,-82);ctx.stroke();
+    ctx.fillStyle='#3a2a1c';ctx.save();ctx.translate(-30,-80);ctx.rotate(act?Math.sin(clock*9)*.3:0);ctx.fillRect(-16,-3,30,6);ctx.restore();}   // the striker log
+  else{
+    ctx.fillStyle='#1c100d';ctx.fillRect(-44,-16,88,16);ctx.fillStyle='#24140f';ctx.fillRect(-32,-32,64,16);ctx.fillStyle='#2c1912';ctx.fillRect(-18,-46,36,14);
+    ctx.fillStyle='rgba(255,150,70,.25)';ctx.fillRect(-44,-17,88,1.5);ctx.fillRect(-32,-33,64,1.5);
+    ctx.fillStyle=spent?'rgba(217,164,65,.7)':'rgba(255,170,90,.5)';ctx.font='900 11px '+FONT;ctx.textAlign='center';ctx.fillText('爐 心',0,-20);
+    const hot=spent?.25:act?1:.7,fl=n=>Math.sin(clock*11+n*2)*5;
+    ctx.save();ctx.globalCompositeOperation='lighter';glow(0,-56,60*hot+20,50*hot+16,'255,130,45',.45*hot);ctx.restore();
+    for(let i=0;i<3;i++){const h=(spent?8:26+fl(i))*(1-i*.18)*(act?1.3:1);ctx.fillStyle=['#c8452f','#f0a14a','#ffe0a0'][i];
+      ctx.beginPath();ctx.moveTo(-14+i*4,-46);ctx.quadraticCurveTo(Math.sin(clock*9+i)*4,-46-h*1.5,14-i*4,-46);ctx.fill();}}
+  ctx.restore();
+  if(!spent&&!act){relicGlint(s.x+(s.id==='beads'?16:s.id==='coal'?-12:10),GROUND-(s.id==='beads'?80:s.id==='coal'?66:82),s.ph);
+    ctx.fillStyle='rgba(20,14,10,.45)';for(let i=0;i<4;i++){const k2=pmod(clock*.22+i*.25+s.ph,1);ctx.globalAlpha=Math.sin(k2*Math.PI)*.55;ctx.beginPath();ctx.arc(s.x+Math.sin(i*2.1+clock*.8)*26,GROUND-10-k2*90,2+k2*4,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
+}
+function drawTrialWall(x,a){   // the trial's barrier: a cinnabar curtain on a stake hung with charms
+  const top=GROUND-250;ctx.save();ctx.globalAlpha=a*(.75+.15*Math.sin(clock*2.1+x));
+  const g=ctx.createLinearGradient(x-28,0,x+28,0);g.addColorStop(0,'rgba(200,60,40,0)');g.addColorStop(.5,'rgba(220,80,50,.22)');g.addColorStop(1,'rgba(200,60,40,0)');
+  ctx.fillStyle=g;ctx.fillRect(x-28,top,56,GROUND-top);
+  ctx.globalAlpha=a;ctx.fillStyle='rgba(255,170,130,.8)';for(let i=0;i<6;i++){const k=pmod(clock*.13+i*.167,1);ctx.globalAlpha=a*Math.sin(k*Math.PI)*.8;ctx.fillRect(x+Math.sin(clock*1.3+i*2.1)*12-1,GROUND-k*(GROUND-top)-1,2,2);}
+  ctx.globalAlpha=a;ctx.fillStyle='#2a1d14';ctx.beginPath();ctx.moveTo(x-5,GROUND+2);ctx.lineTo(x-4,GROUND-62);ctx.lineTo(x,GROUND-68);ctx.lineTo(x+4,GROUND-62);ctx.lineTo(x+5,GROUND+2);ctx.closePath();ctx.fill();
+  const sw=i=>Math.sin(clock*1.6+i*1.3+x)*(2.5+i);
+  ctx.strokeStyle='rgba(163,38,28,.9)';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(x,GROUND-66);for(let i=0;i<3;i++)ctx.lineTo(x+sw(i),GROUND-94-i*56);ctx.lineTo(x+sw(3)*.6,top+30);ctx.stroke();
+  for(let i=0;i<3;i++)tutCharm(x+sw(i),GROUND-94-i*56,Math.sin(clock*1.9+i*1.7+x)*.06,0,0);
+  ctx.restore();
+}
+// render, world space after the decals
+function drawRelicSites(){
+  for(const s of RSITES){if(s.x<camX-260||s.x>camX+W+260)continue;
+    if(s.kind==='stele')drawStele(s);else if(s.kind==='high')drawOldBamboo(s);else if(s.kind==='crust')drawCrust(s);else drawAltar(s);}
+  if(relicTrial){const s=relicTrial.s,a=Math.min(1,relicTrial.t*3);drawTrialWall(s.x-RELIC_BAR,a);drawTrialWall(s.x+RELIC_BAR,a);}
+  for(const s of RSITES)if(s.orb&&!s.orb.pouch)relicOrb(s.orb,s.id);
+}
+// render, screen space: the altar prompt, the trial's status line, the pickup card, the equipped seals under the HUD
+function drawRelicUI(){
+  if(shopOpen||paused)return;
+  const a=relicAltar();
+  if(a){const blk=relicBlocked(a);
+    panelText(blk?'四周妖氣未散，碑沒有回應':(dev()==='touch'?'輕觸此處：叩碑 · ':'按 '+kl('interact')+' 叩碑 · ')+a.name+'試煉（受擊 '+RELIC_HITS+' 次即敗）',H-70,blk?'#c9bfa8':'#ffe6a0',hs(15),blk?null:()=>relicTrialStart(a));if(!blk&&hitRects.length)hitRects[hitRects.length-1].tag='relicAltar';}
+  const T=relicTrial;
+  if(T&&mode==='play'){const n=T.s.waves.length,h=Math.min(RELIC_HITS,(run.stats.taken||0)-T.taken0);
+    panelText(T.s.name+'試煉　'+(T.wave<0?'來了……':'第 '+(T.wave+1)+' / '+n+' 陣')+'　受擊 '+'●'.repeat(h)+'○'.repeat(RELIC_HITS-h),102,h>=RELIC_HITS-1?'#ff9a80':'#e9dfc8',hs(14));}
+  const A=relicActive();
+  if(A.length&&P&&mode==='play')A.forEach((id,i)=>{const R=relicById(id);relicSeal(36+i*22,92,17,R.glyph,1);});
+  drawRelicCard();
+}
+function drawRelicCard(){
+  const c=relicCard;if(!c)return;const R=relicById(c.id),t=c.t,a=Math.min(1,t*4,(RELIC_CARD_T-t)*2.5);if(a<=0||!R)return;
+  const w=600,h=136,x=W/2-w/2,y=148,grow=ease(t/.35);
+  ctx.save();ctx.globalAlpha=a*.92;{const b=brushSprite('banner',820,160,'4,3,3',21);ctx.drawImage(b,0,0,820*b.res,160*b.res,W/2-(w+150)/2*Math.max(.05,grow),y-22,(w+150)*Math.max(.05,grow),h+44);}
+  ctx.globalAlpha=a;
+  ctx.save();ctx.globalCompositeOperation='lighter';glow(x+82,y+h/2,70,70,'255,200,110',.35+.1*Math.sin(clock*3));ctx.restore();
+  relicIcon(R.id,x+82,y+h/2+4,1.9+.15*(1-grow));
+  relicSeal(x+124,y+34,30,R.glyph,t-.3);
+  ctx.textAlign='left';ctx.fillStyle='#d9a441';ctx.font='500 13px '+FONT;ctx.fillText('尋得法寶 · '+CH[R.ch].name+' '+CH[R.ch].place,x+160,y+30);
+  ctx.textAlign='right';ctx.fillStyle='rgba(217,164,65,.8)';ctx.fillText('法寶 '+relicCount()+' / '+RELICS.length,x+w-22,y+30);
+  ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 32px '+FONT;ctx.fillText(R.name,x+160,y+68);
+  ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 12px '+FONT;ctx.fillText('於土地祠「法寶」裝備',x+w-22,y+66);
+  ctx.textAlign='left';ctx.fillStyle='#e9dfc8';ctx.font='500 15px '+FONT;ctx.fillText(R.poem,x+160,y+96);
+  brushLine(x+160,y+106,x+w-30,1,'rgba(217,164,65,.4)');
+  ctx.fillStyle='#ffd36b';ctx.font='500 14px '+FONT;ctx.fillText('效用　'+R.desc,x+160,y+124);
+  ctx.restore();
+}
+// ---- the 土地祠's 法寶 tab ----
+function fitText(s,x,y,maxW,size,weight){ctx.font=(weight||500)+' '+size+'px '+FONT;const w=ctx.measureText(s).width;
+  if(w>maxW)ctx.font=(weight||500)+' '+Math.max(9,Math.floor(size*maxW/w))+'px '+FONT;ctx.fillText(s,x,y);}
+function shopTabs(px,py){   // 「土地祠」 then the two tabs 修習 / 法寶 (← → or a tap)
+  ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 24px '+FONT;ctx.fillText('土地祠',px+24,py+40);
+  const x0=px+24+ctx.measureText('土地祠').width+20;
+  ['修習','法寶'].forEach((s,i)=>{const on=shopTab===i,x=x0+i*80;ctx.font='900 '+(on?22:19)+'px '+FONT;const w=ctx.measureText(s).width;
+    ctx.fillStyle=on?'#ffe6a0':'rgba(201,191,168,.5)';ctx.fillText(s,x,py+40);
+    if(on){ctx.fillStyle='#d9a441';ctx.fillRect(x,py+47,w,2.5);}
+    if(i===0){ctx.fillStyle='rgba(217,164,65,.45)';ctx.font='500 18px '+FONT;ctx.fillText('·',x+w+15,py+38);}
+    else{ctx.fillStyle=on?'#d9a441':'rgba(217,164,65,.55)';ctx.font='500 12px '+FONT;ctx.fillText(relicCount()+' / '+RELICS.length,x+w+6,py+40);
+      if(relicNew()){ctx.fillStyle='#c8382c';ctx.beginPath();ctx.arc(x+w+3,py+20,3.6,0,Math.PI*2);ctx.fill();}}
+    hitRects.push({x:x-10,y:py+12,w:w+(i?52:20),h:42,tag:'shopTab'+i,act:()=>{if(shopTab!==i){shopTab=i;sfx.menu('right');}}});});
+}
+function relicToggle(id){   // equip / unequip; with every slot taken, the oldest one comes off
+  const R=relicById(id);if(!R)return;
+  if(!relicHas(id)){sfx.deny();toast('尚未尋得這件法寶');return;}
+  const eq=relicData.eq,n=relicSlots();if(eq.length>n)eq.length=n;
+  const i=eq.indexOf(id);
+  if(i>=0){eq.splice(i,1);sfx.menu('dodge');toast('卸下「'+R.name+'」');}
+  else{const out=eq.length>=n?eq.shift():null;eq.push(id);sfx.buy();toast(out?'換下「'+relicById(out).name+'」，繫上「'+R.name+'」':'繫上「'+R.name+'」');
+    if(P)burst(P.x,P.y-50,18,'#ffd36b',150,.7);}
+  relicSave();applyStats();if(P){P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;}
+}
+function relicShopInput(k){const n=RELICS.length+1;
+  if(k==='up'||k==='jump')relicSel=(relicSel+n-1)%n;
+  else if(k==='down')relicSel=(relicSel+1)%n;
+  else if(k==='attack'||k==='start'){if(relicSel===RELICS.length)closeShop();else relicToggle(RELICS[relicSel].id);}
+  else if(k==='dodge'||k==='pause'||k==='interact'||k==='heal')closeShop();
+}
+function drawRelicShop(px,py,pw,ph){
+  for(const id of relicData.got)relicSeen.add(id);
+  const n=relicSlots(),eq=relicData.eq.slice(0,n),reach=run.ng?3:run.ch;
+  ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('法寶欄',px+26,py+101);
+  for(let i=0;i<3;i++){const x=px+88+i*172,y=py+80,w=162,h=34,R=relicById(eq[i]),lock=i>=n;
+    ctx.fillStyle=lock?'rgba(255,255,255,.02)':R?'rgba(217,164,65,.12)':'rgba(217,164,65,.04)';ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle=lock?'rgba(201,191,168,.16)':R?'rgba(217,164,65,.7)':'rgba(217,164,65,.35)';ctx.lineWidth=1;if(!R)ctx.setLineDash([4,3]);ctx.strokeRect(x+.5,y+.5,w-1,h-1);ctx.setLineDash([]);
+    ctx.textAlign='center';
+    if(lock){ctx.fillStyle='rgba(201,191,168,.38)';ctx.font='500 12px '+FONT;ctx.fillText('第三欄 · 二周目開啟',x+w/2,y+22);}
+    else if(R){relicIcon(R.id,x+20,y+17,.55);ctx.textAlign='left';ctx.fillStyle='#ffe6a0';ctx.font='900 15px '+FONT;ctx.fillText(R.name,x+40,y+22);
+      ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 11px '+FONT;ctx.textAlign='right';ctx.fillText(touchUI?'輕觸卸下':'',x+w-8,y+22);
+      hitRects.push({x,y,w,h,tag:'relicSlot'+i,act:()=>relicToggle(R.id)});}
+    else{ctx.fillStyle='rgba(201,191,168,.42)';ctx.font='500 13px '+FONT;ctx.fillText('空',x+w/2,y+22);}}
+  const y0=py+124,rh=52;
+  RELICS.forEach((R,i)=>{const y=y0+i*rh,has=relicHas(R.id),on=eq.includes(R.id),sel=i===relicSel;
+    if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,rh-4);}
+    if(has)relicIcon(R.id,px+44,y+24,.74);
+    else{ctx.strokeStyle='rgba(201,191,168,.22)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(px+44,y+24,14,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle='rgba(201,191,168,.3)';ctx.font='900 15px '+FONT;ctx.textAlign='center';ctx.fillText('？',px+44,y+29);}
+    ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#ffd36b'):'rgba(201,191,168,.45)';ctx.font='900 16px '+FONT;const nm=has?R.name:'？？？';ctx.fillText(nm,px+74,y+21);
+    const nx=px+74+ctx.measureText(nm).width+12;
+    ctx.fillStyle=has?'rgba(233,223,200,.6)':'rgba(201,191,168,.45)';fitText(has?R.poem:CH[R.ch].name+' · '+CH[R.ch].place,nx,y+20,px+pw-110-nx,12);
+    if(has){ctx.fillStyle='#c9bfa8';fitText('效用　'+R.desc,px+74,y+41,pw-180,13);}
+    else{ctx.fillStyle='rgba(201,191,168,.55)';fitText(R.ch<=reach?R.clue:'尚在前路',px+74,y+41,pw-100,12);}
+    ctx.textAlign='right';
+    if(on){const tw=52,tx=px+pw-24-tw;ctx.fillStyle='rgba(163,38,28,.85)';ctx.fillRect(tx,y+7,tw,20);ctx.strokeStyle='rgba(243,228,208,.5)';ctx.strokeRect(tx+2.5,y+9.5,tw-5,15);
+      ctx.fillStyle='#f3e4d0';ctx.font='900 12px '+FONT;ctx.textAlign='center';ctx.fillText('裝備中',tx+tw/2,y+21.5);}
+    else if(has){ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 12px '+FONT;ctx.fillText('未裝備',px+pw-28,y+21);}
+    hitRects.push({x:px+10,y:y-2,w:pw-20,h:rh,tag:'relicRow'+i,act:()=>{if(touchUI&&relicSel!==i){relicSel=i;return;}relicSel=i;relicToggle(R.id);}});});
+  const ly=y0+RELICS.length*rh+2,sel=relicSel===RELICS.length;
+  ctx.fillStyle=sel?'rgba(217,164,65,.14)':'rgba(255,255,255,.03)';ctx.fillRect(px+10,ly,pw-20,28);
+  ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText('離開',W/2,ly+19);
+  hitRects.push({x:px+10,y:ly,w:pw-20,h:28,tag:'relicLeave',act:closeShop});
+  ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
+  if(!toastMsg)ctx.fillText(dev()==='touch'?'輕觸選取，再輕觸一次繫上或卸下　輕觸上方「修習」切換':dev()==='pad'?navHint({ud:'選擇',lr:'分頁',ok:'繫上／卸下',back:'離開'}):navHint({ud:'選擇',lr:'分頁'})+'　'+klk('attack')+' / Enter 繫上／卸下　Esc / '+klk('interact')+' 離開',W/2,py+ph-12);
+}
+// ---- 百妖錄 › 法寶: the six relics, found or not ----
+function drawRelicBook(){
+  ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;
+  ctx.fillText('已得 '+relicCount()+' / '+RELICS.length+'　每一回藏著兩件：一件在路旁暗處，一件在試煉碑前。於土地祠裝備：一周目兩欄，二周目起三欄',W/2,98);
+  const cw=284,chh=184,gap=14;
+  RELICS.forEach((R,i)=>{const x=40+(i%3)*(cw+gap),y=112+Math.floor(i/3)*(chh+12),has=relicHas(R.id),on=relicData.eq.includes(R.id);
+    ctx.fillStyle=has?'rgba(40,30,18,.94)':'rgba(20,17,14,.88)';ctx.fillRect(x,y,cw,chh);
+    ctx.strokeStyle=has?'rgba(217,164,65,.55)':'rgba(217,164,65,.18)';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,cw-1,chh-1);
+    if(has){const g=ctx.createRadialGradient(x+40,y+42,3,x+40,y+42,46);g.addColorStop(0,'rgba(217,164,65,.22)');g.addColorStop(1,'rgba(217,164,65,0)');ctx.fillStyle=g;ctx.fillRect(x+1,y+1,100,90);
+      relicIcon(R.id,x+40,y+44,1.05);}
+    else{ctx.strokeStyle='rgba(201,191,168,.22)';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x+40,y+44,20,0,Math.PI*2);ctx.stroke();ctx.fillStyle='rgba(201,191,168,.28)';ctx.font='900 20px '+FONT;ctx.textAlign='center';ctx.fillText('？',x+40,y+51);}
+    ctx.textAlign='left';ctx.fillStyle=has?'#efe6d2':'rgba(201,191,168,.5)';ctx.font='900 22px '+FONT;ctx.fillText(has?R.name:'？？？',x+76,y+42);
+    ctx.fillStyle='rgba(217,164,65,'+(has?.85:.5)+')';ctx.font='500 12px '+FONT;ctx.fillText(CH[R.ch].name+' · '+CH[R.ch].place+(has?' · '+R.where:''),x+76,y+64);
+    if(on)relicSeal(x+cw-26,y+28,26,'裝',1);
+    brushLine(x+16,y+80,x+cw-16,1,'rgba(217,164,65,'+(has?.35:.15)+')');
+    if(has){ctx.fillStyle='#e9dfc8';ctx.font='500 14px '+FONT;let yy=wrapText(R.poem,x+16,y+104,cw-32,20);
+      ctx.fillStyle='#ffd36b';ctx.font='500 13px '+FONT;wrapText('效用　'+R.desc,x+16,Math.max(yy+6,y+148),cw-32,18);}
+    else{ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 13px '+FONT;wrapText(R.clue,x+16,y+104,cw-32,19);}});
+  ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;
+  ctx.fillText(touchUI?'輕觸上方分頁切換':navHint({lr:'切換分頁',back:'返回'})+'　法寶跨旅程保留；Boss 挑戰與修行場不帶法寶',W/2,516);
+  ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
+}
+
 // ---------- cinematics ----------
 let cine=null;
 const CINE_SEAL={1:'狼',2:'鶴',3:'岩',4:'心'},CINE_INK={1:'#efe6d2',2:'#e4eef2',3:'#ffe2c4',4:'#f4f1ea'};
@@ -6581,7 +7036,7 @@ function loreDraw(id,cx,by,th){
   ctx.restore();
 }
 function drawLore(){
-  drawLoreTabs();if(loreTab===1){drawAch();return;}if(loreTab===2){drawStats();return;}
+  drawLoreTabs();if(loreTab===1){drawAch();return;}if(loreTab===2){drawStats();return;}if(loreTab===3){drawRelicBook();return;}
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已錄 '+loreCount()+' / '+LORE.length+'　擊敗妖怪即可收錄',W/2,98);
   const rh=Math.min(37,Math.floor(372/LORE.length)),fs=rh<30?15:16; // the list fits the 372px panel height (14 pages -> 26px rows)
   LORE.forEach((l,i)=>{const y=114+i*rh,sel=i===loreSel,has=loreHas(l.id);
@@ -6725,7 +7180,7 @@ function render(){
   drawBackdrop(camX,p2);drawGround(camX);
   if(SET.fx)drawMist(camX);
   ctx.save();ctx.translate(-Math.round(camX),0);
-  drawProps();drawDecals();if(TUT)drawTutWall();
+  drawProps();drawDecals();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();
   if(worldCh===4)drawMindPool();
   if(arena&&bossStarted){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
   ctx.fillStyle='rgba(0,0,0,.35)';
@@ -6764,6 +7219,7 @@ function render(){
   if(hintMsg&&!paused&&!shopOpen){ctx.globalAlpha=Math.min(1,hintMsg.life*2,(5-hintMsg.life)*4);panelText(txt(hintMsg.text),132,'#e9dfc8',hs(15));ctx.globalAlpha=1;}
   const sh=!shopOpen&&!paused&&nearShrine();
   if(sh)panelText(dev()==='touch'?'輕觸此處：歇息 · 修習':'按 '+kl('interact')+' 歇息 · 修習',H-70,'#ffe6a0',hs(15),()=>{if(P.ground&&['idle','run','jump'].includes(P.state))openShop(sh);});
+  drawRelicUI();
   if(!bossStarted&&mode==='play'&&P.x<300&&P.x>150&&run.elapsed<8&&!sh&&!TUT){ctx.textAlign='center';ctx.fillStyle='rgba(233,223,200,.7)';ctx.font='500 15px '+FONT;ctx.fillText('向右前行 →',W/2,H-30);}
   if(subtitle&&!paused){ctx.globalAlpha=clamp(Math.min(subtitle.life*1.5,(4.2-subtitle.life)*3),0,1);panelText(subtitle.text,H-86,'#efe6d2',hs(16));ctx.globalAlpha=1;}
   if(fadeIn>0)drawInkFade(fadeIn);
@@ -6820,6 +7276,9 @@ Object.defineProperties(window.__game,{keys:{get:()=>KB},padKeys:{get:()=>PADB},
   lastDev:{get:()=>lastDev,set:v=>{lastDev=v;}},kl:{value:kl},klk:{value:klk},klp:{value:klp},drawSettings:{value:drawSettings},hint:{value:hint},flashFx:{get:()=>flashFx,set:v=>{flashFx=v;}},shake:{get:()=>shake,set:v=>{shake=v;}}});
 Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>loreTab}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
+// 法寶 hooks: the collection, this stage's sites, the trial and the pickup card; ST to check the effects
+Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
+  RELICS:{value:RELICS},RELIC_SITES:{value:RELIC_SITES},relicToggle:{value:relicToggle},ST:{get:()=>ST}});
 // 新手教學 hooks: tutorialOff() turns the tutorial off for this page without touching storage (the balance bot calls it)
 Object.defineProperties(window.__game,{tut:{get:()=>TUT},tutorialOff:{value:()=>{tutNoBot=true;tutFinish('quiet');}},tutSkip:{value:()=>tutFinish('skip')},hintQueue:{get:()=>hintQueue},
   tutCard:{get:()=>{const T=TUT;if(!T||T.done||T.i<0)return null;const S=TUT_STEPS[T.i];return{id:S.id,ph:T.ph,line:S.line(),sub:S.sub(),gentle:S.gentle(),fb:T.fb&&T.fb.text,soft:T.soft,skip:tutSkipK()};}},tutSteps:{value:TUT_STEPS}});   // perf hooks: automatic quality, pending cache warm-up
