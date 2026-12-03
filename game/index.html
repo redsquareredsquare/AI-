@@ -2468,7 +2468,7 @@ function update(rdt){
   if(slowT>0){slowT-=rdt;if(slowT<=0)timeScale=1;}
   if(banner){banner.life-=rdt;if(banner.life<=0)banner=null;}
   if(cine){cine.t+=rdt;if(cine.t>=cine.dur)cine=null;}
-  if(hintMsg){hintMsg.life-=rdt;if(hintMsg.life<=0)hintMsg=null;}else if(hintQueue.length&&!banner&&!tutBusy()&&(!bossStarted||(!cine&&!subtitle&&boss&&!boss.dead&&boss.state!=='dying')))hintMsg={text:hintQueue.shift(),life:5};   // hints queue up behind the 新手教學 cards
+  if(hintMsg){if(!relicCard)hintMsg.life-=rdt;if(hintMsg.life<=0)hintMsg=null;}else if(hintQueue.length&&!banner&&!tutBusy()&&!relicCard&&(!bossStarted||(!cine&&!subtitle&&boss&&!boss.dead&&boss.state!=='dying')))hintMsg={text:hintQueue.shift(),life:5};   // hints queue up behind the 新手教學 cards
   if(TUT||tutAfter>0)tutTick(rdt);
   fadeIn=Math.max(0,fadeIn-rdt*1.5);
   zoomTimer-=rdt;if(zoomTimer<=0)zoomT=1;zoom+=(zoomT-zoom)*Math.min(1,rdt*7);if(zoomTimer<=0&&Math.abs(zoom-1)<.003){zoom=1;zoomFocus=null;}
@@ -7216,7 +7216,7 @@ function render(){
   drawCineBars();drawHUD();drawSpiritHUD();drawBanner();drawCineCard();
   if(run.dojo)drawDojo();
   if(TUT)drawTut();
-  if(hintMsg&&!paused&&!shopOpen){ctx.globalAlpha=Math.min(1,hintMsg.life*2,(5-hintMsg.life)*4);panelText(txt(hintMsg.text),132,'#e9dfc8',hs(15));ctx.globalAlpha=1;}
+  if(hintMsg&&!paused&&!shopOpen&&!relicCard){ctx.globalAlpha=Math.min(1,hintMsg.life*2,(5-hintMsg.life)*4);panelText(txt(hintMsg.text),132,'#e9dfc8',hs(15));ctx.globalAlpha=1;}
   const sh=!shopOpen&&!paused&&nearShrine();
   if(sh)panelText(dev()==='touch'?'輕觸此處：歇息 · 修習':'按 '+kl('interact')+' 歇息 · 修習',H-70,'#ffe6a0',hs(15),()=>{if(P.ground&&['idle','run','jump'].includes(P.state))openShop(sh);});
   drawRelicUI();
