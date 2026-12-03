@@ -1020,7 +1020,7 @@ function press(k){
   if(paused&&setOpen){settingsInput(k);return;}
   if(shopOpen){shopInput(k);return;}
   if(dojoUI&&!paused&&mode==='play'){dojoInput(k);return;}
-  if(run&&run.rush&&(mode==='win'||mode==='dead')&&(k==='pause'||k==='dodge'||k==='heal')){backToRush();return;}
+  if(run&&run.rush&&(mode==='win'||mode==='dead')&&(k==='pause'||k==='dodge'||k==='heal')){if(mode==='win'?winT>1.2:deadT>1.2)backToRush();return;}
   if(k==='pause'){togglePause();return;}
   if(paused){pauseInput(k);return;}
   if(k==='heavy'&&SET.hold&&mode==='play'&&P){   // 蓄力方式「切換」: a second tap lets go
@@ -1039,7 +1039,7 @@ function heldTick(){   // a latched 蓄力 ends once the charge (or pole / thrus
   else{if(!(P.ground&&['idle','run'].includes(P.state)))heavyLatch.t=clock;   // a tap during recovery waits until the player can act
     if(clock-heavyLatch.t>.5||clock-heavyLatch.t0>3){heavyLatch=null;held.heavy=false;}}
 }
-function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;pauseSel=0;if(paused){chargeStop();heavyLatch=null;for(const k in held)held[k]=false;}}
+function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;pauseSel=0;if(paused){chargeStop();heavyLatch=null;impact=null;for(const k in held)held[k]=false;}}
 const cyc=n=>(['','一','二','三','四','五','六','七','八','九','十'][n]||String(n))+'周目';   // 2 → 二周目
 const okK=()=>dev()==='touch'?'輕觸':dev()==='pad'?klp('attack'):'Enter',backK=()=>dev()==='pad'?klp('dodge'):'Esc';
 function pauseQuit(){dojoUI=null;if(run&&run.rush&&!run.dojo){backToRush();return;}gauntletNext=0;shopSoon=0;paused=false;mode='title';titleSub='main';saveCache=loadSave();}
@@ -1440,7 +1440,7 @@ function ngRemix(c,L){
 function resetWorld(cp){
   proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;
   arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;
-  applyStats();relicReset();
+  applyStats();relicReset();impact=null;
   if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
   if(cp==='dojo'){dojoReset();return;}
   if(cp==='shrine'){P=newPlayer(SHRINE_X+30);enemies=[];shrineLit=true;}
@@ -1464,7 +1464,7 @@ function startOrRetry(){
   clearBuf();
 }
 function showBanner(t,s,d,v){banner={t,s,d,v,life:d};}
-const ngName=n=>(n<10?'一二三四五六七八九十'[n]:n+1)+'周目';   // run.ng 1 -> 二周目
+const ngName=n=>cyc(n+1);   // run.ng 1 -> 二周目
 function hint(id,text){if(hintsSeen[id]||(run&&run.dojo))return;/* the dojo has its own tip line */hintsSeen[id]=1;hintQueue.push(text);}
 function toast(text){toastMsg={text,life:1.8};}
 function kickZoom(z,dur,focus){if(z>=zoomT||zoomTimer<=0){zoomT=z;zoomTimer=dur;zoomFocus=focus||null;}}
@@ -1691,6 +1691,7 @@ function castClone(){
 }
 function endClones(){clones.forEach(c=>burst(c.x,c.y-50,18,'#d9a441',140,.6));clones=[];if(P)P.cloneT=0;}
 function damageEnemy(e,hb,mult,ox,main){
+  if(e.held)return;   // frozen until its 法寶 trial wave starts
   if(e.state==='dying'||e.dead)return;
   if(e.type==='shade'){if(e.state==='dodge'&&e.t<SHADE_INV){if(!e.evaded){e.evaded=true;addText(e.x,e.y-150,'識破','#c8382c',26);}return;}e.struck=true;}
   if((e.ward>0&&wardHit(e,hb,main,mult))||(XEN[e.type]&&XEN[e.type].pre&&XEN[e.type].pre(e,hb,main)))return;
@@ -2089,7 +2090,7 @@ function pangoReact(e,hb,dir){if(e.state==='stagger'){e.vx=dir*80;return;}e.stun
 // ---- 寒鈴僧 (ch2): keeps behind its allies and rings a hand bell to cover them in 霜罩 (frost wards that soak light blows).
 // Hitting him mid-chant breaks the spell; killing him shatters every ward he keeps. Strikes the bell (shockwave) when crowded.
 const WARD_R=420;
-function wardTargets(e){const t=enemies.filter(o=>o!==e&&!o.dead&&o.state!=='dying'&&!isBoss(o)&&o.type!=='bell'&&!(o.ward>0)&&!o.under&&Math.abs(o.x-e.x)<WARD_R);return t.length?t.slice(0,3):e.ward>0?[]:[e];}
+function wardTargets(e){const t=enemies.filter(o=>o!==e&&!o.dead&&o.state!=='dying'&&!isBoss(o)&&o.type!=='bell'&&!(o.ward>0)&&!o.under&&!o.held&&Math.abs(o.x-e.x)<WARD_R);return t.length?t.slice(0,3):e.ward>0?[]:[e];}
 function giveWard(o,by){o.ward=o.wardMax=Math.round(34*DIFF[run.diff].hp*(1+.4*ngLv()));o.wardT=9;o.wardBy=by;o.wardAt=clock;o.mirror=by.elite?1:0;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,14,'#bfe6ff',160,.6);}
 function shatterWard(o,loud){if(!(o.ward>0))return;o.ward=0;o.wardBy=null;o.mirror=0;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,loud?22:10,'#d8f0ff',loud?260:140,.6,loud?500:0);
   if(loud){sfx.wardBreak();addText(o.x,b.y-22,'破罩','#9fd3ff',22);}}
@@ -2522,7 +2523,7 @@ function update(rdt){
   const storm=worldCh===2&&boss&&boss.phase===2&&!boss.dead&&mode!=='title';
   const emb=worldCh===3&&mode!=='title',mind=worldCh===4&&mode!=='title';
   ambient.forEach(a=>{if(mind){a.y-=a.v*.7*rdt;a.x+=(Math.sin(clock*.6+a.ph)*9-4)*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}if(a.x<-10)a.x=W+8;return;}if(emb){a.y-=a.v*2.2*rdt;a.x+=Math.sin(clock*1.3+a.ph)*14*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}return;}a.y+=a.v*(storm?5:1)*rdt;a.x+=(Math.sin(clock+a.ph)*8-(storm?90:0))*rdt;a.rot+=rdt;if(a.y>H){a.y=-5;a.x=rnd(0,W+100);}if(a.x<-10)a.x=W+5;});
-  if(toastMsg){toastMsg.life-=rdt;if(toastMsg.life<=0)toastMsg=null;}if(!toastMsg&&achQ.length&&!relicCard)toast(achQ.shift());   // an achievement waits for the 法寶 card to close
+  if(toastMsg){toastMsg.life-=rdt;if(toastMsg.life<=0)toastMsg=null;}if(!toastMsg&&achQ.length&&!(relicCard&&mode==='play'))toast(achQ.shift());   // an achievement waits for the 法寶 card to close
   statTick(rdt);
   if(mode==='story'){if(story){if(story.ending)endingTick(rdt);else story.t+=rdt;}return;}
   if(mode==='title'||paused||shopOpen||dojoUI)return;
@@ -5295,7 +5296,6 @@ function gradeSeal(cx,cy,s,g,p,tilt){
 function segLine(parts,y,wt,size){ctx.font=wt+' '+size+'px '+FONT;let ws=parts.map(q=>ctx.measureText(q[0]).width),tw=ws.reduce((a,b)=>a+b,0);
   if(tw>W-60){size=Math.max(10,Math.floor(size*(W-60)/tw));ctx.font=wt+' '+size+'px '+FONT;ws=parts.map(q=>ctx.measureText(q[0]).width);tw=ws.reduce((a,b)=>a+b,0);}
   let x=W/2-tw/2;ctx.textAlign='left';parts.forEach((q,i)=>{ctx.fillStyle=q[1];ctx.fillText(q[0],x,y);x+=ws[i];});ctx.textAlign='center';}
-function fitText(t,x,y,wt,size,maxW){ctx.font=wt+' '+size+'px '+FONT;const w=ctx.measureText(t).width;if(w>maxW)ctx.font=wt+' '+Math.max(10,Math.floor(size*maxW/w))+'px '+FONT;ctx.fillText(t,x,y);}
 function rushNgToggle(v){
   if(!rushNgOpen()){sfx.deny();toast('走完一次旅程後，開放妖王的二周目形態');return;}
   if(rushSel===3){sfx.deny();toast('心猿只有一種形態');return;}
@@ -5305,7 +5305,7 @@ function drawRushMenu(){
   const open4=shadeOpen(),ngOpen=rushNgOpen(),vSel=RREC.ng&&ngOpen?1:0,d=diffSel,sc=rushSel===4?'g':rushSel+1;
   ctx.textAlign='center';ctx.fillStyle='#efe6d2';ctx.font='900 40px '+FONT;ctx.fillText('Boss 挑戰',W/2,84);
   ctx.fillStyle=vSel?'#e08a72':'#c9bfa8';
-  fitText(vSel?'二周目形態：妖王氣血 ×2.1、傷害 +25%、出招更快並各添一手新招；石猿棍力與氣血更高':'直接單挑一位妖王。使用統一的中段技藝配置，不影響旅程存檔。',W/2,112,'500',hs(14),W-80);
+  fitText(vSel?'二周目形態：妖王氣血 ×2.1、傷害 +25%、出招更快並各添一手新招；石猿棍力與氣血更高':'直接單挑一位妖王。使用統一的中段技藝配置，不影響旅程存檔。',W/2,112,W-80,hs(14),500);
   // four single-boss cards (the 4th, 心猿, stays sealed until the journey or the gauntlet is done), then 三王連戰
   const tint=['rgba(200,90,40,','rgba(90,150,200,','rgba(230,80,30,','rgba(150,146,156,'];
   [1,2,3,4].forEach((c,i)=>{const cw=182,chh=198,cx=W/2-382+i*194,cy=132,sel=i===rushSel,lift=sel?-6:0,locked=c===4&&!open4,mx=cx+cw/2,y=cy+lift,v=c===4?0:vSel;
@@ -5361,7 +5361,7 @@ function drawRushMenu(){
       ['　最少受擊 '+(r.h>=0?r.h:'—')+'　勝 '+r.w+' / 戰 '+r.a,'#c9bfa8'],...(r.nh?[['　無傷','#e0614f']]:[])],458,'500',hs(14));
     else segLine([[head+'　','#c9bfa8'],[r&&r.a?'尚未擊敗 · 已挑戰 '+r.a+' 次':'尚無紀錄','rgba(201,191,168,.55)']],458,'500',hs(14));
     ctx.fillStyle='rgba(201,191,168,.55)';
-    fitText(!ngOpen&&!hid?'二周目形態：走完一次旅程後開放　·　評等依用時、受擊、識破計分':sc===4&&vSel&&!hid?'心猿沒有二周目形態，以一周目出戰':'評等依用時、受擊、識破計分（滿分 100）：上上 85 · 上 65 · 中 40',W/2,458+hs(12)+10,'500',hs(12),W-60);}
+    fitText(!ngOpen&&!hid?'二周目形態：走完一次旅程後開放　·　評等依用時、受擊、識破計分':sc===4&&vSel&&!hid?'心猿沒有二周目形態，以一周目出戰':'評等依用時、受擊、識破計分（滿分 100）：上上 85 · 上 65 · 中 40',W/2,458+hs(12)+10,W-60,hs(12),500);}
   ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 14px '+FONT;
   ctx.fillText(dev()==='touch'?'輕觸選擇妖王，再輕觸一次開戰；輕觸「一周目／二周目」切換':navHint({lr:'選妖王',ud:'難度',ok:'開戰',back:'返回'})+'　'+kl('heavy')+' 切換周目',W/2,512);
   ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
@@ -6327,7 +6327,7 @@ function relicMods(){const A=relicActive(),on=id=>A.includes(id);
 function relicNew(){if(!relicLive())return false;const n=relicSlots(),eq=relicData.eq.slice(0,n);return eq.length<n&&relicData.got.some(id=>!eq.includes(id)&&!relicSeen.has(id));}
 // resetWorld: lay out this chapter's sites (none in Boss 挑戰, the 修行場, 心境, or for the bot)
 function relicReset(){
-  RSITES=[];relicTrial=null;
+  RSITES=[];relicTrial=null;relicCard=null;
   if(!relicLive()||!RELIC_SITES[run.ch])return;
   for(const s of RELIC_SITES[run.ch]){const S=Object.assign({},s,{ph:Math.random(),crack:0,lastAtk:-1,tapped:0,shake:0,broken:false,hinted:false,won:false,orb:null,done:relicHas(s.id)});
     if(S.kind==='high'&&!S.done)S.orb={x:S.x,y:GROUND-246,t:0,pouch:true};
@@ -6347,7 +6347,7 @@ function relicGet(id){
   const R=relicById(id);if(!R||relicHas(id))return;
   relicData.got.push(id);relicSave();
   for(const s of RSITES)if(s.id===id){s.done=true;s.orb=null;}
-  relicCard={id,t:0};sfx.shrine();timeScale=.4;slowT=.5;
+  relicCard={id,t:0};if(banner)banner.life=Math.min(banner.life,.35);sfx.shrine();timeScale=.4;slowT=.5;
   if(P){burst(P.x,P.y-60,34,'#ffd36b',220,1);ring(P.x,P.y-40,90,'rgba(255,211,107,.85)');inkBurst(P.x,P.y-60,5,180,8);}
   achUnlock('relic');if(relicCount()>=RELICS.length)achUnlock('relics');
 }
@@ -6611,7 +6611,7 @@ function drawRelicUI(){
     panelText(blk?'四周妖氣未散，碑沒有回應':(dev()==='touch'?'輕觸此處：叩碑 · ':'按 '+kl('interact')+' 叩碑 · ')+a.name+'試煉（受擊 '+RELIC_HITS+' 次即敗）',H-70,blk?'#c9bfa8':'#ffe6a0',hs(15),blk?null:()=>relicTrialStart(a));if(!blk&&hitRects.length)hitRects[hitRects.length-1].tag='relicAltar';}
   const T=relicTrial;
   if(T&&mode==='play'){const n=T.s.waves.length,h=Math.min(RELIC_HITS,(run.stats.taken||0)-T.taken0);
-    panelText(T.s.name+'試煉　'+(T.wave<0?'來了……':'第 '+(T.wave+1)+' / '+n+' 陣')+'　受擊 '+'●'.repeat(h)+'○'.repeat(RELIC_HITS-h),102,h>=RELIC_HITS-1?'#ff9a80':'#e9dfc8',hs(14));}
+    panelText(T.s.name+'試煉　'+(T.wave<0?'來了……':'第 '+(T.wave+1)+' / '+n+' 陣')+'　受擊 '+'●'.repeat(h)+'○'.repeat(RELIC_HITS-h),SET.big?94:102,h>=RELIC_HITS-1?'#ff9a80':'#e9dfc8',hs(14));}
   const A=relicActive();
   if(A.length&&P&&mode==='play')A.forEach((id,i)=>{const R=relicById(id);relicSeal(36+i*22,92,17,R.glyph,1);});
   drawRelicCard();
@@ -6703,7 +6703,8 @@ function drawRelicShop(px,py,pw,ph){
 function drawRelicBook(){
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;
   ctx.fillText('已得 '+relicCount()+' / '+RELICS.length+'　每一回藏著兩件：一件在路旁暗處，一件在試煉碑前。於土地祠裝備：一周目兩欄，二周目起三欄',W/2,98);
-  const cw=284,chh=184,gap=14;
+  const cw=284,chh=184,gap=14,sv=saveCache,cur=run&&!run.rush&&!run.dojo?run:null,
+    reach=rushNgOpen()||(cur&&cur.ng)||(sv&&sv.ng)?3:Math.max(1,cur?cur.ch:1,sv?sv.ch:1,...RELICS.filter(R=>relicHas(R.id)).map(R=>R.ch));
   RELICS.forEach((R,i)=>{const x=40+(i%3)*(cw+gap),y=112+Math.floor(i/3)*(chh+12),has=relicHas(R.id),on=relicData.eq.includes(R.id);
     ctx.fillStyle=has?'rgba(40,30,18,.94)':'rgba(20,17,14,.88)';ctx.fillRect(x,y,cw,chh);
     ctx.strokeStyle=has?'rgba(217,164,65,.55)':'rgba(217,164,65,.18)';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,cw-1,chh-1);
@@ -6716,7 +6717,7 @@ function drawRelicBook(){
     brushLine(x+16,y+80,x+cw-16,1,'rgba(217,164,65,'+(has?.35:.15)+')');
     if(has){ctx.fillStyle='#e9dfc8';ctx.font='500 14px '+FONT;let yy=wrapText(R.poem,x+16,y+104,cw-32,20);
       ctx.fillStyle='#ffd36b';ctx.font='500 13px '+FONT;wrapText('效用　'+R.desc,x+16,Math.max(yy+6,y+148),cw-32,18);}
-    else{ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 13px '+FONT;wrapText(R.clue,x+16,y+104,cw-32,19);}});
+    else{ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 13px '+FONT;wrapText(R.ch<=reach?R.clue:'尚在前路',x+16,y+104,cw-32,19);}});
   ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;
   ctx.fillText(touchUI?'輕觸上方分頁切換':navHint({lr:'切換分頁',back:'返回'})+'　法寶跨旅程保留；Boss 挑戰與修行場不帶法寶',W/2,516);
   ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
