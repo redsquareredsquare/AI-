@@ -329,7 +329,7 @@ const TELL={slash:'glint',throw:'glint',peck:'glint',leap:'growl',dash:'growl',r
 // an enemy's wind-up cue, panned toward it (screen x); minions share a ceiling of 3 cues per 0.3 s so a crowd never smears the tells
 function cue(e,name,a){if(!ac||!e||!sfx[name])return;if(!isBoss(e)&&!canPlay('cue',3,.3))return;
   const k=clamp((e.x-camX)/W,0,1);sfxOut=sfxP[Math.round(k*4)]||null;try{sfx[name](a);}finally{sfxOut=null;}}
-// the music (not the ambience bed or the sfx) dips by `d` and comes back over `len` s: room for a 識破 or a heavy blow
+// the music and the ambience bed (both on musicBus; not the sfx) dip by `d` and comes back over `len` s: room for a 識破 or a heavy blow
 function duck(d,len){if(!mDuck)return;const p=mDuck.gain,t=ac.currentTime;
   try{if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);}
     p.setTargetAtTime(1-d,t,.012);p.setTargetAtTime(1,t+len*.35,len*.3);}catch(e){}}
@@ -633,7 +633,7 @@ function schedule(){
   if(mode==='title'){ak='title';al=.8;}
   else if(mode==='story')al=.7;
   else if(mode==='play'){if(run&&run.dojo){ak='shrine';al=.7;}else if(boss_||ms==='hush'){ak=String(ch);ar=.35;al=ch===2&&ms==='boss2'?.9:.5;}
-    else if(ch!==4&&!bossStarted&&P&&SHRINES.some(s=>Math.abs(P.x-s.x)<280)){ak='shrine';al=.85;}else ak=String(ch);}
+    else if(ch!==4&&!bossStarted&&!(run&&run.ring)&&P&&SHRINES.some(s=>Math.abs(P.x-s.x)<280)){ak='shrine';al=.85;}else ak=String(ch);}
   else if(mode==='dead')al=.4;
   else{ak=String(ch);ar=.5;al=.5;}
   ambBus.gain.setTargetAtTime(al,now,.5);ambTick(now,ak,ar);
@@ -902,7 +902,7 @@ function drawLoreTabs(){
     if(i){ctx.fillStyle='rgba(217,164,65,.5)';ctx.font='500 22px '+FONT;ctx.fillText('｜',x-gap/2,62);}});}
 function drawAch(){
   const n=ACH.filter(a=>achHas(a.id)).length;
-  ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已達成 '+n+' / '+ACH.length+'　旅程與 Boss 挑戰皆可達成',W/2,98);
+  ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已達成 '+n+' / '+ACH.length+'　旅程、Boss 挑戰與百妖擂台皆可達成',W/2,98);
   const rows=Math.ceil(ACH.length/3),big=rows<=4,tight=rows>5,dense=rows>6,gx=40,gy=tight?108:112,cw=284,ch=big?86:dense?52:tight?59:70,gap=14,gv=big?9:dense?4:tight?5:6,ty=big?0:dense?-13:tight?-10:-6,cr=big?24:dense?17:tight?19:21;   // 7 rows (20+ achievements) stay above the footer
   ACH.forEach((a,i)=>{const x=gx+(i%3)*(cw+gap),y=gy+Math.floor(i/3)*(ch+gv),has=achHas(a.id),sel=i===achSel;
     ctx.fillStyle=has?'rgba(46,34,18,.94)':'rgba(20,17,14,.88)';ctx.fillRect(x,y,cw,ch);
@@ -1245,7 +1245,7 @@ function menuInput(k){sfx.menu(k);
     else if(k==='heavy'||k==='interact')rushNgToggle();   // 一周目 / 二周目
     else if(k==='dodge'||k==='pause'||k==='heal')titleSub='main';}
   else if(titleSub==='ring'){   // 百妖擂台: pick a difficulty
-    if(k==='left'||k==='up'||k==='jump')diffSel=(diffSel+2)%3;
+    if(k==='left'||k==='up')diffSel=(diffSel+2)%3;
     else if(k==='right'||k==='down')diffSel=(diffSel+1)%3;
     else if(k==='start'||k==='attack')startRing(diffSel);
     else if(k==='dodge'||k==='pause'||k==='heal')titleSub='main';}
@@ -5364,16 +5364,16 @@ function drawTitle(){
     const lines=dev()==='touch'?['◀ ▶ 移動　躍 跳躍　閃 閃避　棍 輕棍　按住 重 蓄力','空中 棍 迴旋、重 落棍　化 分身　定 定身　魄 精魄　葫 回血','按住 重 上滑 立棍、下滑 戳棍（土地祠修習）　‖ 暫停']
       :[moveL()+' 移動　'+jumpL()+' 跳躍　'+kl('dodge',1)+' 閃避　蓄力時 '+kl('up')+' 立棍',kl('attack')+' 輕棍四段　'+kl('heavy')+' '+(SET.hold?'按一下':'按住')+'蓄力重棍　'+kl('down')+' + '+kl('heavy')+' 戳棍　空中 '+kl('attack')+' 迴旋、'+kl('heavy')+' 落棍',
         kl('spell')+' 定身術　'+kl('clone')+' 分身術　'+kl('spirit')+' 精魄　'+kl('heal')+' 葫蘆　'+kl('interact')+' 土地祠修習　'+kl('pause')+' 暫停'];
-    const items=mainItems(),cpt=items.length>4,sev=items.length>6,gap=sev?28:items.length>5?31:cpt?34:42,bh=gap-4,y0=sev?314:cpt?320:352,by=sev?18:items.length>5?20:cpt?22:26;titleSel=clamp(titleSel,0,items.length-1);   // seven rows: a save plus 百妖擂台
-    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;lines.forEach((l,i)=>ctx.fillText(l,W/2+40,(sev?240:cpt?248:256)+i*(sev?21:cpt?22:24)));
+    const items=mainItems(),cpt=items.length>4,sev=items.length>6,tsev=sev&&dev()==='touch',gap=tsev?34:sev?28:items.length>5?31:cpt?34:42,bh=gap-4,y0=tsev?262:sev?314:cpt?320:352,by=tsev?22:sev?18:items.length>5?20:cpt?22:26;titleSel=clamp(titleSel,0,items.length-1);   // seven rows: a save plus 百妖擂台
+    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;if(!tsev)lines.forEach((l,i)=>ctx.fillText(l,W/2+40,(sev?240:cpt?248:256)+i*(sev?21:cpt?22:24)));
     items.forEach((it,i)=>{const yy=y0+i*gap,sel=i===titleSel;
       ctx.fillStyle=sel?'rgba(217,164,65,.16)':'rgba(8,8,10,.4)';ctx.fillRect(W/2+40-180,yy-by,360,bh);
       ctx.strokeStyle=sel?'rgba(217,164,65,.8)':'rgba(217,164,65,.25)';ctx.lineWidth=1;ctx.strokeRect(W/2+40-179.5,yy-by+.5,359,bh-1);
-      ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';fitText(it.label,W/2+40,yy,340,sev?17:18,900);
+      ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';fitText(it.label,W/2+40,yy,340,sev&&!tsev?17:18,900);
       if(i===0&&saveCache&&saveCache.ng)ngTitleSeal(W/2+40+188,yy-by,bh,saveCache.ng,sel);
       hitRects.push({x:W/2+40-180,y:yy-by,w:360,h:bh,act:()=>{titleSel=i;it.act();}});});
     ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 13px '+FONT;
-    ctx.fillText(dev()==='touch'?'輕觸選項開始':navHint({ud:'選擇',ok:'確認'})+(dev()==='kb'?'　支援手把　按鍵可在「設定」更改':''),W/2+40,y0+(items.length-1)*gap+(sev?30:items.length>5?34:cpt?40:48));
+    ctx.fillText(dev()==='touch'?'輕觸選項開始':navHint({ud:'選擇',ok:'確認'})+(dev()==='kb'?'　支援手把　按鍵可在「設定」更改':''),W/2+40,y0+(items.length-1)*gap+(tsev?34:sev?30:items.length>5?34:cpt?40:48));
   }else if(titleSub==='settings'){drawSettings();
   }else if(titleSub==='lore'){drawLore();
   }else if(titleSub==='rush'){drawRushMenu();
@@ -6152,7 +6152,7 @@ const BLESS=[
   {id:'surge',name:'勢如潮生',glyph:'勢',desc:'棍勢累積 +30%',max:2},
   {id:'mirror',name:'心鏡',glyph:'鏡',desc:'識破判定放寬 0.03 秒',max:2},
   {id:'riposte',name:'回馬養氣',glyph:'回',desc:'施展反擊時回復 5 氣血',max:2},
-  {id:'gourd',name:'葫中有天',glyph:'葫',desc:'葫蘆 +1 次，立即補上一口',max:2},
+  {id:'gourd',name:'葫中有天',glyph:'葫',desc:'葫蘆 +1 次，並立即補上',max:2},
   {id:'nectar',name:'甘泉',glyph:'泉',desc:'每口葫蘆多回 25%',max:2},
   {id:'soul',name:'魄火',glyph:'魄',desc:'「魄」的積蓄加快 40%',max:2},
   {id:'sinew',name:'鐵筋',glyph:'筋',desc:'體力上限 +20，回復加快 20%',max:3},
@@ -6256,7 +6256,7 @@ function ringOpenPick(){
   const opts=[];while(opts.length<3&&av.length)opts.push(av.splice(Math.random()*av.length|0,1)[0].id);
   ringPick={opts,sel:0,t:0};chargeStop();heavyLatch=null;for(const k in held)held[k]=false;clearBuf();sfx.toll();return true;}
 function ringPickInput(k){const R=ringPick,n=R.opts.length;
-  if(k==='left'||k==='up'||k==='jump'){R.sel=(R.sel+n-1)%n;sfx.menu(k);}
+  if(k==='left'||k==='up'){R.sel=(R.sel+n-1)%n;sfx.menu(k);}
   else if(k==='right'||k==='down'){R.sel=(R.sel+1)%n;sfx.menu(k);}
   else if((k==='start'||k==='attack')&&R.t>.6)ringTake(R.opts[R.sel]);}   // .6 s guard: the attack button is still being mashed when it opens
 function ringTake(id){
@@ -6280,7 +6280,7 @@ function ringChips(order,bless,cx,y,s,gap,align){   // a row of chips: centred o
   const w=order.length*(s+gap)-gap,x0=align==='r'?cx-w:align==='l'?cx:cx-w/2;order.forEach((id,i)=>ringChip(x0+i*(s+gap),y,s,blessById(id),bless[id]||0));return w;}
 function drawRingHUD(){
   const R=RING;if(!R||!P)return;const rx=W-(touchUI?96:26);let left=R.q.length;for(const e of enemies)if(!e.dead&&e.state!=='dying')left++;
-  ctx.save();const g=ctx.createLinearGradient(rx-250,0,rx+24,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.42)');ctx.fillStyle=g;ctx.fillRect(rx-250,14,274,R.order.length?96:66);
+  ctx.save();const g=ctx.createLinearGradient(rx-250,0,rx+24,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.42)');ctx.fillStyle=g;ctx.fillRect(rx-250,14,274,R.order.length>9?120:R.order.length?96:66);
   ctx.textAlign='right';ctx.fillStyle='#efe6d2';ctx.font='900 22px '+FONT;const head='第 '+Math.max(1,R.wave)+' 陣';ctx.fillText(head,rx,40);
   if(R.kind&&R.ph==='fight'){const tag=R.kind==='boss'?'首領':'精英',hw=ctx.measureText(head).width;ctx.font='900 12px '+FONT;const tw=ctx.measureText(tag).width+10;
     ctx.fillStyle='#a3261c';ctx.fillRect(rx-hw-tw-8,24,tw,19);ctx.fillStyle='#f3e4d0';ctx.textAlign='center';ctx.fillText(tag,rx-hw-8-tw/2,38);ctx.textAlign='right';}
@@ -6361,7 +6361,7 @@ function drawRingRes(){
     ctx.fillStyle='#a3261c';ctx.fillRect(-tw/2,-hs(13)-2,tw,hs(13)+10);ctx.fillStyle='#f3e4d0';ctx.fillText(tg,0,3);ctx.restore();}
   // under the panel: what changed
   ctx.globalAlpha=a*ease(clamp((t-.3)/.4,0,1));const fs=hs(18);
-  if(R.first)segLine([[R.w?'首次守擂：撐過 '+R.w+' 陣':'這一回沒撐過第一陣，再來！',R.w?'#ffd36b':'#e9dfc8']],py+ph+34,'900',fs);
+  if(R.first||(R.newW&&!R.prevW))segLine([[R.w?'首次守擂：撐過 '+R.w+' 陣':'這一回沒撐過第一陣，再來！',R.w?'#ffd36b':'#e9dfc8']],py+ph+34,'900',fs);
   else if(R.newW&&R.w>R.prevW)segLine([['新紀錄！','#ffd36b'],['　撐過 '+R.w+' 陣（舊：'+R.prevW+' 陣）','#e9dfc8'],...(R.newS?[['　得分新高','#ff9a7a']]:[])],py+ph+34,'900',fs);
   else if(R.newW)segLine([['新紀錄！','#ffd36b'],['　同樣 '+R.w+' 陣，快了 '+Math.max(.1,R.prevT-R.t).toFixed(1)+' 秒','#e9dfc8'],...(R.newS?[['　得分新高','#ff9a7a']]:[])],py+ph+34,'900',fs);
   else if(R.newS)segLine([['得分新高！','#ffd36b'],['　最遠仍是 '+R.prevW+' 陣','#e9dfc8']],py+ph+34,'900',fs);
@@ -7892,7 +7892,7 @@ function envBreak(o,ox){
 function envTick(){
   if(P!==ENV.P||worldCh!==ENV.ch)envReset();
   let dt=clamp(clock-ENV.last,0,.05);ENV.last=clock;
-  if(paused||shopOpen||dojoUI||hitstop>0||!P)dt=0;
+  if(paused||shopOpen||dojoUI||ringPick||hitstop>0||!P)dt=0;
   dt*=timeScale;ENV.dt=dt;if(!dt)return;
   envWeatherTick(dt);
   const imp=ENV.imp,boxes=ENV.boxes,bodies=ENV.bodies;boxes.length=0;bodies.length=0;
