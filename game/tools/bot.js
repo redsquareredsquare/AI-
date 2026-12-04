@@ -1,10 +1,13 @@
 // Headless balance/soak test.
-// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [rushng=1] [story=1] [miss=0.15] [ng=1] [shop=0,8,2,…] [states=1] [generic=…]
+// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [rushng=1] [arena=1] [waves=30] [story=1] [miss=0.15] [ng=1] [shop=0,8,2,…] [states=1] [generic=…]
 // Requires playwright. Plays full runs with a scripted player and prints win rate, deaths and what hurt the bot.
 // rush=… plays the listed Boss 挑戰 fights (picked through the title menu, like a player would) instead of the story;
 // add story=1 to run both. Boss numbers that the rush menu does not offer are reported and skipped. rushng=1 flips the menu's
 // 一周目 / 二周目 switch first, so the fights are the bosses' 二周目 forms (心猿 has none and stays as it is). Each rush line also
 // counts the result screen's 評等 (上上 / 上 / 中 / 下) over the wins.
+// arena=1 plays 百妖擂台 (entered through the title menu) instead of the story, one run per sample until the bot falls or clears
+// waves=N waves (default 30; a capped run is ended through the pause menu's 結束本場, which also settles its record). It picks 加持
+// by BLESS_PRI and prints the waves reached per difficulty; add story=1 to run the story as well.
 //
 // The scripted player only presses/releases inputs; it reads game state to decide. Each frame it:
 //  1. lists every threat it can foresee (enemy wind-ups and active hitboxes, projectiles, delayed ground bursts),
@@ -28,13 +31,16 @@ const argv=process.argv.slice(2);
 const pos=argv.filter(a=>!a.includes('=')),kv=Object.fromEntries(argv.filter(a=>a.includes('=')).map(a=>a.split('=')));
 const N=parseInt(pos[0]||'10',10),DIFFS=(pos[1]||'0,1,2').split(',').map(Number),SKILL=parseFloat(pos[2]||'1');
 const RUSH=kv.rush?kv.rush.split(',').map(s=>s.trim()).filter(Boolean):null;
-const STORY=RUSH?kv.story==='1':kv.story!=='0';
+const ARENA=kv.arena==='1',WAVES=Math.max(1,parseInt(kv.waves||'30',10)||30); // arena=1: 百妖擂台, waves=N caps a run
+const STORY=RUSH||ARENA?kv.story==='1':kv.story!=='0';
 const GENERIC=kv.generic?kv.generic.split(','):[]; // e.g. generic=boss,wave: play that enemy / projectile kind with the unknown-type fallback (tests it)
 const MISS=Math.max(0,Math.min(1,parseFloat(kv.miss||'0')||0));
 const NG=Math.max(0,parseInt(kv.ng||'0',10)||0); // ng=1: measure 二周目 story runs (after playing the journey once with the same bot)
 const RUSHNG=kv.rushng==='1'; // rushng=1: Boss 挑戰 in the bosses' 二周目 forms
 // shrine shopping order (UPG indices): 氣血 first like most players, then 裂地, 棍力, 識破, 筋骨, 葫蘆, 定身, 聚勢, 分身; shop=8,0,2,… overrides
 const PRI=kv.shop?kv.shop.split(',').map(Number):[0,8,2,7,1,4,5,3,6];
+// 百妖擂台 加持 the bot takes first when offered (survival, then damage, then the rest)
+const BLESS_PRI=['stone','harvest','iron','riposte','gourd','nectar','sinew','drink','breach','surge','soul','mirror','ember','still'];
 const URL='file://'+path.resolve(__dirname,'..','index.html');
 
 // ---------------------------------------------------------------- in-page player brain
@@ -59,7 +65,7 @@ function installBot(opts){
  const alive=e=>e&&!e.dead&&e.state!=='dying'&&e.state!=='dead';
  // f===0: the enemy can still turn before the hit lands, so the box covers both sides
  const front=(e,f,near,far)=>f>0?[e.x+near,far-near]:f<0?[e.x-far,far-near]:[e.x-far,2*far];
- const owned=()=>{const r=g.run;if(!r)return[];if(r.rush||r.ng)return[1,2,3];const o=[];for(let i=1;i<Math.min(4,r.ch);i++)o.push(i);return o;};
+ const owned=()=>{const r=g.run;if(!r)return[];if(r.rush||r.ng||r.ring)return[1,2,3];const o=[];for(let i=1;i<Math.min(4,r.ch);i++)o.push(i);return o;};
  const curSpirit=()=>{const o=owned();if(!o.length)return 0;return o.includes(g.run.spirit)?g.run.spirit:o[o.length-1];};
  const perfWin=()=>.22+([0,0,-.03][g.run?g.run.diff:1]||0)+.04*((g.run&&g.run.up&&g.run.up.parry)||0);
  const busy=P=>{const t=P.t;
@@ -522,6 +528,50 @@ function rushRuns({N,SKILL,gauntlet}){
  return out;
 }
 
+// 百妖擂台: pick it in the title menu (by its label), then the difficulty on its own menu, like a player
+function ringEnter({d}){
+ const g=__game,tap=k=>{g.press(k);g.release(k);};
+ if(g.mode!=='title')return{ok:false,why:'not on title ('+g.mode+')'};
+ const idx=(g.mainLabels||[]).findIndex(l=>l.startsWith('百妖擂台'));if(idx<0)return{ok:false,why:'no 百妖擂台 in the title menu'};
+ for(let i=0;i<10&&g.titleSel!==idx;i++)tap('down');tap('start');
+ if(g.titleSub!=='ring')return{ok:false,why:'arena menu did not open'};
+ for(let i=0;i<3&&g.diffSel!==d;i++)tap('right');tap('start');
+ const r=g.run;if(g.mode!=='play'||!r||!r.ring)return{ok:false,why:'arena did not start'};
+ if(r.diff!==d)return{ok:false,why:'difficulty '+r.diff+' instead of '+d};
+ if(r.ng||r.rush)return{ok:false,why:'arena run carries ng/rush flags'};
+ return{ok:true};
+}
+function ringRuns({N,SKILL,WAVES,PRI}){
+ const g=__game,out=[],dt=1/60,tap=k=>{g.press(k);g.release(k);},LIMIT=60*60*90;
+ for(let r=0;r<N;r++){
+  if(r>0){ // 再戰 from the result screen, or 開始 on the arena menu after a capped run
+   let k=0;while(g.mode!=='play'&&k++<900){g.step(dt);if(k%20===0)tap('start');}
+   if(g.mode!=='play'||!g.ring){out.push({err:'could not restart ('+g.mode+')'});break;}}
+  const b=__bot.newBrain(SKILL),picks=[];let steps=0,capped=false,waveT=[],w0=0,t0=0;
+  const near=()=>{let best=null,bd=1e9;for(const e of g.enemies)if(!e.dead&&e.state!=='dying'){const d=Math.abs(e.x-g.P.x);if(d<bd){bd=d;best=e;}}
+   if(best)return Math.sign(best.x-g.P.x)||0;const c=(g.arena.l+g.arena.r)/2;return Math.abs(c-g.P.x)>40?Math.sign(c-g.P.x):0;};
+  while(steps<LIMIT&&g.mode==='play'){steps++;
+   const R=g.ring;
+   if(g.ringPick){b.releaseAll();const K=g.ringPick;if(K.t<.7){g.step(dt);continue;}   // the screen ignores 確定 for 0.6 s
+    let best=0,bi=99;K.opts.forEach((id,i)=>{const k=PRI.indexOf(id);if(k>=0&&k<bi){bi=k;best=i;}});
+    for(let i=0;i<5&&g.ringPick.sel!==best;i++)tap('right');picks.push(K.opts[best]);tap('start');
+    if(g.ringPick){out.push({err:'加持 choice did not close'});return out;}
+    g.step(dt);continue;}
+   if(R.cleared>w0){waveT.push(g.run.elapsed-t0);t0=g.run.elapsed;w0=R.cleared;}
+   if(R.cleared>=WAVES){capped=true;break;}
+   b.observe();b.tick(dt,near);g.step(dt);}
+  b.observe();b.releaseAll();
+  const R=g.ring,dead=g.mode==='dead';
+  out.push({wave:R.wave,cleared:R.cleared,t:Math.round(g.run.elapsed),kills:R.kills,score:R.score,boss:R.bossKills,taken:g.run.stats.taken||0,perfect:g.run.stats.perfect||0,
+   capped,dead,fail:capped||dead?null:'timeout',picks,waveT,hits:b.hits,stats:b.stats,errs:[...b.errs],resW:g.ringRes?g.ringRes.w:-1});
+  if(!dead){ // capped (or timed out): 結束本場 from the pause menu, which settles the record and returns to the arena menu
+   tap('pause');tap('down');tap('down');tap('start');
+   if(g.mode!=='title'||g.titleSub!=='ring'){out.push({err:'pause → 結束本場 did not return to the arena menu'});break;}
+   out[out.length-1].resW=g.ringRes?g.ringRes.w:-1;}
+ }
+ return out;
+}
+
 // ---------------------------------------------------------------- node side
 const avgOf=(res,k)=>(res.reduce((a,r)=>a+r[k],0)/Math.max(1,res.length)).toFixed(1);
 const SPN={1:'狼',2:'鶴',3:'岩'};
@@ -581,6 +631,26 @@ async function freshPage(b,errs){
     console.log(`rush ${c0} (${ent.boss}${ent.ng?' 二周目':''}) diff ${d}: win ${wins.length}/${ok.length}  winTime ${avgW('t')}s  hitsTaken ${avgOf(ok,'taken')}  hpLeft ${avgW('hp')}%  bossHpOnLoss ${lost.length?avgOf(lost,'bossHp')+'%':'-'}${c==='g'?'  stage '+avgOf(ok,'stage'):''}  ${spiritSummary(ok)}  fails:`,[...new Set(ok.filter(r=>r.fail).map(r=>r.fail))].join(','));
     if(wins.length)console.log(`  評等 ${[3,2,1,0].map(i=>GN[i]+' '+gc[i]).join(' · ')}  points ${avgW('pts')} (速 ${avgW('gsp')} 穩 ${avgW('ghp')} 巧 ${avgW('gpp')})  識破 ${avgW('perfect')}`);
    }
+  }
+ }
+ if(ARENA){
+  for(const d of DIFFS){
+   const pg=await freshPage(b,errs);
+   const ent=await pg.evaluate(ringEnter,{d});
+   if(!ent.ok){console.log(`arena diff ${d}: skipped — ${ent.why}`);await pg.close();continue;}
+   const res=await pg.evaluate(ringRuns,{N,SKILL,WAVES,PRI:BLESS_PRI});
+   const rec=await pg.evaluate(dd=>{const r=__game.ringRec[dd];return r?{w:r.w,s:r.s,a:r.a}:null;},d);
+   await pg.close();
+   res.filter(r=>r.err).forEach(r=>console.log('  ',r.err));
+   const ok=res.filter(r=>!r.err);ok.forEach(r=>r.errs.forEach(e=>botErrs.add(e)));
+   if(!ok.length)continue;
+   const ws=ok.map(r=>r.cleared),capped=ok.filter(r=>r.capped).length,bad=ok.filter(r=>r.resW!==r.cleared).length;
+   const pk={};ok.forEach(r=>r.picks.forEach(id=>pk[id]=(pk[id]||0)+1));
+   const wt=[];ok.forEach(r=>r.waveT.forEach((t,i)=>{(wt[i]=wt[i]||[]).push(t);}));
+   console.log(hitsLine(ok));
+   console.log(`arena diff ${d}: waves cleared avg ${avgOf(ok,'cleared')} (min ${Math.min(...ws)}, max ${Math.max(...ws)}${capped?', '+capped+'/'+ok.length+' reached the cap of '+WAVES:''})  per run [${ws.join(',')}]  time ${avgOf(ok,'t')}s  kills ${avgOf(ok,'kills')}  bosses ${avgOf(ok,'boss')}  score ${avgOf(ok,'score')}  hitsTaken ${avgOf(ok,'taken')}  ${spiritSummary(ok)}  fails:`,[...new Set(ok.filter(r=>r.fail).map(r=>r.fail))].join(','));
+   console.log(`  record ${rec?'w '+rec.w+' s '+rec.s+' runs '+rec.a:'none'}${bad?'  (settled waves differ from the run in '+bad+' runs)':''}  wave secs ${wt.slice(0,30).map(a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length)).join(' ')}`);
+   console.log('  加持 picks '+Object.entries(pk).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+v).join(', '));
   }
  }
  console.log('errors',errs.slice(0,5));
