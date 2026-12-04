@@ -686,7 +686,7 @@ const ATK=[
 ];
 const GUARD={idle:1,guard:1,wind:1,bashWind:1};   // bashWind: an elite shield soldier keeps the shield up while winding up its counter-bash
 function loadSave(){try{const s=JSON.parse(store.get('gunpo-save')||'null');return s&&s.up&&CH[s.ch]&&DIFF[s.diff]?s:null;}catch(e){return null;}}
-function saveRun(cp){if(!run||run.rush||run.dojo)return;run.cp=cp;store.set('gunpo-save',JSON.stringify(run));}
+function saveRun(cp){if(!run||run.rush||run.dojo||run.ring)return;run.cp=cp;store.set('gunpo-save',JSON.stringify(run));}
 // ---------- Boss 挑戰 records and grades ----------
 // localStorage 'gunpo-rush' = {v:1, ng:0|1 (the menu's 一周目 / 二周目 switch), r:{'<1|2|3|4|g>-<diff>-<variant>': {t: best time (s),
 // g: best grade (0 下, 1 中, 2 上, 3 上上; -1 none yet), nh: 1 after a no-hit clear, h: fewest hits taken (-1 none), w: wins, a: attempts}}}.
@@ -765,7 +765,8 @@ const ACH=[
   {id:'relic',name:'拾遺',cond:'首次尋得法寶'},
   {id:'relics',name:'囊括山河',cond:'尋得全部 6 件法寶',goal:6,prog:()=>relicCount()},   // 法寶: see the relic section
   {id:'grade',name:'上上籤',cond:'Boss 挑戰中取得「上上」評等'},
-  {id:'nohitall',name:'心如止水',cond:'Boss 挑戰中無傷擊敗四位妖王',goal:4,prog:()=>rushNHBosses()}];
+  {id:'nohitall',name:'心如止水',cond:'Boss 挑戰中無傷擊敗四位妖王',goal:4,prog:()=>rushNHBosses()},
+  {id:'ring',name:'十陣不倒',cond:'百妖擂台中撐過第 10 陣',goal:10,prog:()=>ringBestAll()}];   // 百妖擂台: see the arena section
 const achData=(()=>{try{const d=JSON.parse(store.get('gunpo-ach')||'null');if(d&&Array.isArray(d.u))return{u:d.u,c:d.c|0,s:d.s|0};}catch(e){}return{u:[],c:0,s:0};})();
 const achSet=new Set(achData.u),achQ=[];
 let loreTab=0,achSel=0,bossSip=false;
@@ -823,23 +824,23 @@ function rushNHBosses(){const nh=c=>[0,1,2].some(d=>rushNH(c,d,0)||rushNH(c,d,1)
 function achGrade(){if(rushRes&&rushRes.G.g===3)achUnlock('grade');if(rushNHBosses()>=4)achUnlock('nohitall');}
 achGrade();   // old saves whose no-hit flags already cover all four
 // ---------- lifetime stats (戰績) ----------
-// localStorage 'gunpo-stats' = {v:1, time:{story,rush,dojo} seconds, runs / clears / ng: per difficulty [遊歷,修行,渡劫]
-// (journeys started, finished, finished in 二周目+), rushTry / rushWin: Boss 挑戰 attempts and wins per difficulty,
-// kills:{type:n} (regular enemies), boss / bossRush:{type:n}, deaths, deathBy:{type:n}, perfect, counters, heals,
+// localStorage 'gunpo-stats' = {v:1, time:{story,rush,dojo,ring} seconds, runs / clears / ng: per difficulty [遊歷,修行,渡劫]
+// (journeys started, finished, finished in 二周目+), rushTry / rushWin: Boss 挑戰 attempts and wins per difficulty, ringTry: 百妖擂台 runs,
+// kills:{type:n} (regular enemies), boss / bossRush / bossRing:{type:n}, deaths, deathBy:{type:n}, perfect, counters, heals,
 // spirits:[狼,鶴,岩]}. Anything unreadable or of another version starts over from zero. The 修行場 only adds play time.
 // Perfect dodges, counters, spirits and heals are read off run.stats / P as they change (statSync), so the combat code
 // carries hooks only for kills, bosses and deaths.
 const STATS_KEY='gunpo-stats',STATS_V=1,STAT_TYPES=Object.keys(ESS);
-function statsFresh(){return{v:STATS_V,time:{story:0,rush:0,dojo:0},runs:[0,0,0],clears:[0,0,0],ng:[0,0,0],rushTry:[0,0,0],rushWin:[0,0,0],
-  kills:{},boss:{},bossRush:{},deaths:0,deathBy:{},perfect:0,counters:0,heals:0,spirits:[0,0,0]};}
+function statsFresh(){return{v:STATS_V,time:{story:0,rush:0,dojo:0,ring:0},runs:[0,0,0],clears:[0,0,0],ng:[0,0,0],rushTry:[0,0,0],rushWin:[0,0,0],ringTry:[0,0,0],
+  kills:{},boss:{},bossRush:{},bossRing:{},deaths:0,deathBy:{},perfect:0,counters:0,heals:0,spirits:[0,0,0]};}
 function statsLoad(){
   let d=null;try{d=JSON.parse(store.get(STATS_KEY)||'null');}catch(e){}
   const S=statsFresh();if(!d||typeof d!=='object'||Array.isArray(d)||d.v!==STATS_V)return S;
   const num=v=>typeof v==='number'&&isFinite(v)&&v>0?v:0,int=v=>Math.floor(num(v)),tri=a=>[0,1,2].map(i=>Array.isArray(a)?int(a[i]):0),
     map=m=>{const o={};if(m&&typeof m==='object')for(const k of STAT_TYPES)if(int(m[k]))o[k]=int(m[k]);return o;};
   const tm=d.time&&typeof d.time==='object'?d.time:{};for(const k in S.time)S.time[k]=num(tm[k]);
-  for(const k of ['runs','clears','ng','rushTry','rushWin','spirits'])S[k]=tri(d[k]);
-  for(const k of ['kills','boss','bossRush','deathBy'])S[k]=map(d[k]);
+  for(const k of ['runs','clears','ng','rushTry','rushWin','ringTry','spirits'])S[k]=tri(d[k]);
+  for(const k of ['kills','boss','bossRush','bossRing','deathBy'])S[k]=map(d[k]);
   for(const k of ['deaths','perfect','counters','heals'])S[k]=int(d[k]);
   return S;}
 const stats=statsLoad();
@@ -850,7 +851,7 @@ const statName=t=>t==='cinder'?'燼星':(LORE.find(l=>l.id===t)||{name:'？？�
 function statBump(map,k,n){map[k]=(map[k]||0)+(n||1);}
 // every frame from update(): play time (the dojo counts here only), then the counters derived from run.stats
 function statTick(dt){
-  if(run&&mode!=='title'&&!paused){stats.time[run.dojo?'dojo':run.rush?'rush':'story']+=dt;statWait+=dt;}
+  if(run&&mode!=='title'&&!paused){stats.time[run.dojo?'dojo':run.ring?'ring':run.rush?'rush':'story']+=dt;statWait+=dt;}
   statSync();
   if(statDirty?statWait>1:statWait>15)statsSave();
 }
@@ -890,9 +891,9 @@ function statPanel(x,y,w,h,seal,title,right){
   if(right){ctx.textAlign='right';ctx.fillStyle='#d9a441';ctx.font='500 14px '+FONT;ctx.fillText(right,x+w-14,y+28);}
   brushLine(x+12,y+42,x+w-12,1,'rgba(217,164,65,.35)');}
 function drawStats(){
-  const S=stats,T=S.time,sum=o=>Object.values(o).reduce((a,b)=>a+b,0),tot=T.story+T.rush+T.dojo;
-  ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;
-  ctx.fillText('累計遊玩 '+fmtDur(tot)+'　旅程 '+fmtDur(T.story)+' · 挑戰 '+fmtDur(T.rush)+' · 修行場 '+fmtDur(T.dojo),W/2,99);
+  const S=stats,T=S.time,sum=o=>Object.values(o).reduce((a,b)=>a+b,0),tot=T.story+T.rush+T.dojo+T.ring;
+  ctx.textAlign='center';ctx.fillStyle='#c9bfa8';
+  fitText('累計遊玩 '+fmtDur(tot)+'　旅程 '+fmtDur(T.story)+' · 挑戰 '+fmtDur(T.rush)+' · 擂台 '+fmtDur(T.ring)+' · 修行場 '+fmtDur(T.dojo),W/2,99,W-80,14,500);
   const L=40,R=488,CW=432,cols=[L+196,L+278,L+360],dim='rgba(201,191,168,.38)';
   const cell=(v,x,y,col)=>{ctx.textAlign='center';ctx.fillStyle=v?col||'#efe6d2':dim;ctx.fillText(v||'—',x,y);};
   const head=y=>{ctx.textAlign='center';ctx.fillStyle='#d9a441';ctx.font='500 14px '+FONT;DIFF.forEach((d,i)=>ctx.fillText(d.name,cols[i],y));};
@@ -901,21 +902,23 @@ function drawStats(){
   [['開始旅程',S.runs],['走完旅程',S.clears],['二周目以上走完',S.ng]].forEach(([n,a],r)=>{const yy=y+92+r*24;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText(n,L+18,yy);ctx.font='900 16px '+FONT;a.forEach((v,i)=>cell(v,cols[i],yy));});
   {const yy=y+92+72;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('最佳通關',L+18,yy);ctx.font='900 14px '+FONT;[0,1,2].forEach(i=>{const b=getBest(i);cell(b?fmtTime(b):0,cols[i],yy,'#ffe6a0');});}
   // Boss 挑戰: best time per boss and difficulty, ● = beaten without a hit
-  y=292;const wins=sum(S.rushWin);statPanel(L,y,CW,204,'戰','Boss 挑戰','出戰 '+sum(S.rushTry)+' · 勝 '+wins);head(y+64);
+  y=292;const wins=sum(S.rushWin);statPanel(L,y,CW,204,'戰','Boss 挑戰 · 擂台','出戰 '+sum(S.rushTry)+' · 勝 '+wins+' · 擂台 '+sum(S.ringTry)+' 場');head(y+62);
   const open4=shadeOpen();
-  [[1,CH[1].boss],[2,CH[2].boss],[3,CH[3].boss],[4,open4?CH[4].boss:'？？？'],['g','三王連戰']].forEach(([c,n],r)=>{const yy=y+88+r*22;
+  [[1,CH[1].boss],[2,CH[2].boss],[3,CH[3].boss],[4,open4?CH[4].boss:'？？？'],['g','三王連戰']].forEach(([c,n],r)=>{const yy=y+82+r*20;
     ctx.textAlign='left';ctx.fillStyle=c===4&&!open4?dim:'#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText(n,L+18,yy);ctx.font='900 14px '+FONT;
     [0,1,2].forEach(i=>{const b=c===4&&!open4?0:rushBest(c,i);cell(b?fmtTime(b):0,cols[i],yy,'#ffe6a0');if(b&&rushNH(c,i)){ctx.fillStyle='#c0362c';ctx.beginPath();ctx.arc(cols[i]+40,yy-5,3.4,0,Math.PI*2);ctx.fill();}});});
-  ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.65)';ctx.font='500 13px '+FONT;ctx.fillText('格內為最佳時間　　無傷擊敗',L+CW-16,y+195);
-  ctx.fillStyle='#c0362c';ctx.beginPath();ctx.arc(L+CW-16-ctx.measureText('無傷擊敗').width-8,y+190,3.4,0,Math.PI*2);ctx.fill();
+  {const yy=y+82+5*20;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('百妖擂台',L+18,yy);ctx.font='900 14px '+FONT;   // most waves cleared per difficulty
+    [0,1,2].forEach(i=>{const r=ringRec(i);cell(r&&r.w?r.w+' 陣':0,cols[i],yy,'#e9b9a0');});}
+  ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.65)';ctx.font='500 12px '+FONT;ctx.fillText('格內為最佳時間（擂台為撐過的陣數）　　無傷擊敗',L+CW-16,y+197);
+  ctx.fillStyle='#c0362c';ctx.beginPath();ctx.arc(L+CW-16-ctx.measureText('無傷擊敗').width-8,y+193,3.4,0,Math.PI*2);ctx.fill();
   // 戰技
   y=112;statPanel(R,y,CW,100,'技','戰技',null);
   [['識破',S.perfect],['反擊',S.counters],['葫蘆',S.heals],['狼魄',S.spirits[0]],['鶴魄',S.spirits[1]],['岩魄',S.spirits[2]]].forEach(([n,v],i)=>{const x=R+40+i*70;
     ctx.textAlign='center';ctx.fillStyle=v?'#ffe6a0':dim;ctx.font='900 21px '+FONT;ctx.fillText(v,x,y+70);ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText(n,x,y+91);});
   // 斬妖錄: every kind of enemy, bosses in gold (旅程 + 挑戰)
   y=220;const kinds=[...LORE.filter(l=>l.id!=='player').map(l=>l.id)];kinds.splice(kinds.indexOf('ash')+1,0,'cinder');
-  const kills=sum(S.kills),bossN=sum(S.boss)+sum(S.bossRush);statPanel(R,y,CW,194,'妖','斬妖錄','小妖 '+kills+' · 妖王 '+bossN);const half=Math.ceil(kinds.length/2);
-  kinds.forEach((id,i)=>{const col=i<half?0:1,row=i%half,x=R+18+col*212,yy=y+66+row*18.6,bs=!!BOSS_CH[id],n=bs?(S.boss[id]||0)+(S.bossRush[id]||0):S.kills[id]||0,
+  const kills=sum(S.kills),bossN=sum(S.boss)+sum(S.bossRush)+sum(S.bossRing);statPanel(R,y,CW,194,'妖','斬妖錄','小妖 '+kills+' · 妖王 '+bossN);const half=Math.ceil(kinds.length/2);
+  kinds.forEach((id,i)=>{const col=i<half?0:1,row=i%half,x=R+18+col*212,yy=y+66+row*18.6,bs=!!BOSS_CH[id],n=bs?(S.boss[id]||0)+(S.bossRush[id]||0)+(S.bossRing[id]||0):S.kills[id]||0,
       seen=n>0||(id==='cinder'?loreHas('ash'):loreHas(id)),sh=id==='shade';
     ctx.textAlign='left';ctx.font=(bs?'900 ':'500 ')+'14px '+FONT;ctx.fillStyle=!seen&&!(sh&&shadeOpen())?dim:bs?'#d9a441':'#c9bfa8';
     ctx.fillText(seen||(sh&&shadeOpen())?statName(id):'？？？',x,yy);
@@ -1021,8 +1024,10 @@ function press(k){
   if(shopOpen){shopInput(k);return;}
   if(dojoUI&&!paused&&mode==='play'){dojoInput(k);return;}
   if(run&&run.rush&&(mode==='win'||mode==='dead')&&(k==='pause'||k==='dodge'||k==='heal')){if(mode==='win'?winT>1.2:deadT>1.2)backToRush();return;}
+  if(run&&run.ring&&mode==='dead'&&(k==='pause'||k==='dodge'||k==='heal')){if(deadT>1.2)backToRing();return;}   // 百妖擂台 result: back to its menu
   if(k==='pause'){togglePause();return;}
   if(paused){pauseInput(k);return;}
+  if(ringPick){ringPickInput(k);return;}   // 百妖擂台 加持 choice
   if(k==='heavy'&&SET.hold&&mode==='play'&&P){   // 蓄力方式「切換」: a second tap lets go
     if(heavyLatch){heavyLatch=null;held.heavy=false;return;}
     if(P.ground)heavyLatch={t:clock,t0:clock,seen:false};}
@@ -1042,14 +1047,14 @@ function heldTick(){   // a latched 蓄力 ends once the charge (or pole / thrus
 function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;pauseSel=0;if(paused){chargeStop();heavyLatch=null;impact=null;for(const k in held)held[k]=false;}}
 const cyc=n=>(['','一','二','三','四','五','六','七','八','九','十'][n]||String(n))+'周目';   // 2 → 二周目
 const okK=()=>dev()==='touch'?'輕觸':dev()==='pad'?klp('attack'):'Enter',backK=()=>dev()==='pad'?klp('dodge'):'Esc';
-function pauseQuit(){dojoUI=null;if(run&&run.rush&&!run.dojo){backToRush();return;}gauntletNext=0;shopSoon=0;paused=false;mode='title';titleSub='main';saveCache=loadSave();}
+function pauseQuit(){dojoUI=null;if(run&&run.ring){ringFinish();backToRing();return;}if(run&&run.rush&&!run.dojo){backToRush();return;}gauntletNext=0;shopSoon=0;paused=false;mode='title';titleSub='main';saveCache=loadSave();}
 const PAUSE_ACTS=[()=>{paused=false;},()=>openPauseSettings(),pauseQuit];
 function pauseInput(k){   // 繼續 / 設定 / 回到標題
   if(k==='up'||k==='jump'){pauseSel=(pauseSel+2)%3;sfx.menu(k);}
   else if(k==='down'){pauseSel=(pauseSel+1)%3;sfx.menu(k);}
   else if(k==='start'||k==='attack'){sfx.menu(k);PAUSE_ACTS[pauseSel]();}
 }
-const inMenu=()=>mode!=='play'||paused||shopOpen||!!dojoUI;
+const inMenu=()=>mode!=='play'||paused||shopOpen||!!dojoUI||!!ringPick;
 const keyDown={};   // code → the action its keydown pressed, so keyup releases that same action even if the context changed meanwhile
 addEventListener('keydown',e=>{const c=normCode(e.code);
   if(keyCap){if(keyCap.dev==='kb'){e.preventDefault();if(!e.repeat)capKey(c);}else if(c==='Escape'){e.preventDefault();capDone('已取消');}return;}
@@ -1082,7 +1087,7 @@ cv.addEventListener('pointerdown',ev=>{
   audioInit();if(touchUI&&ev.pointerType==='touch')lastDev='touch';const r=cv.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*W,y=(ev.clientY-r.top)/r.height*H;
   for(let i=hitRects.length-1;i>=0;i--){const h=hitRects[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){h.act();return;}}
   if(mode==='story'){storyInput('start');return;}
-  if(mode==='title'||shopOpen||setOpen)return;
+  if(mode==='title'||shopOpen||setOpen||(ringPick&&!paused))return;
   if(paused){paused=false;return;}
   if(mode!=='play')startOrRetry();
 });
@@ -1110,8 +1115,8 @@ function pollPad(){
 
 // ---------- menus ----------
 function mainItems(){
-  return saveCache?[{label:`繼續旅程　${CH[saveCache.ch].name} · ${DIFF[saveCache.diff].name}`+(saveCache.ng?' · '+cyc(saveCache.ng+1):''),act:continueRun},{label:'新的旅程',act:()=>{titleSub='diff';}},{label:rushLabel(),act:()=>{titleSub='rush';}},dojoItem(),loreItem(),settingsItem()]
-    :[{label:'開始旅程',act:()=>{titleSub='diff';}},{label:rushLabel(),act:()=>{titleSub='rush';}},dojoItem(),loreItem(),settingsItem()];
+  return saveCache?[{label:`繼續旅程　${CH[saveCache.ch].name} · ${DIFF[saveCache.diff].name}`+(saveCache.ng?' · '+cyc(saveCache.ng+1):''),act:continueRun},{label:'新的旅程',act:()=>{titleSub='diff';}},{label:rushLabel(),act:()=>{titleSub='rush';}},ringItem(),dojoItem(),loreItem(),settingsItem()]
+    :[{label:'開始旅程',act:()=>{titleSub='diff';}},{label:rushLabel(),act:()=>{titleSub='rush';}},ringItem(),dojoItem(),loreItem(),settingsItem()];
 }
 function dojoItem(){return{label:'修行場　· 木人樁練招',act:startDojo};}
 function rushLabel(){return 'Boss 挑戰'+(shadeOpen()&&!achHas('shade')?'　· 有影隨行':'');
@@ -1136,6 +1141,11 @@ function menuInput(k){sfx.menu(k);
     else if(k==='down')diffSel=(diffSel+1)%3;
     else if(k==='start'||k==='attack')startChallenge(rushSel===4?'g':rushSel+1);
     else if(k==='heavy'||k==='interact')rushNgToggle();   // 一周目 / 二周目
+    else if(k==='dodge'||k==='pause'||k==='heal')titleSub='main';}
+  else if(titleSub==='ring'){   // 百妖擂台: pick a difficulty
+    if(k==='left'||k==='up'||k==='jump')diffSel=(diffSel+2)%3;
+    else if(k==='right'||k==='down')diffSel=(diffSel+1)%3;
+    else if(k==='start'||k==='attack')startRing(diffSel);
     else if(k==='dodge'||k==='pause'||k==='heal')titleSub='main';}
   else{
     if(k==='left'||k==='up')diffSel=(diffSel+2)%3;
@@ -1395,6 +1405,7 @@ function applyStats(){
     maxGourd:Math.max(1,d.gourd+g('gourd')+R.gourd),heal:Math.round((48+10*g('gourd'))*R.heal),spellCd:14-3*g('spell'),freeze:.6*g('spell'),cloneT:8+2*g('clone'),cloneMult:.45+.15*g('clone'),
     perfect:.22+d.pw+.04*g('parry')+R.pw,counter:1+.3*g('parry'),quake:g('quake')>0,pole:g('pole')>0,thrust:g('thrust')>0,
     poleDrain:POLE_DRAIN*R.drain,soul:R.soul,chargeK:R.charge,chargeSt:R.chargeSt,counterSt:R.counterSt};
+  if(run.ring)ringApply(ST);   // 百妖擂台 加持
   if(P){P.maxHp=ST.maxHp;P.maxSt=ST.maxSt;P.maxGourd=ST.maxGourd;}
   pad.classList.toggle('pole',ST.pole);pad.classList.toggle('thrust',ST.thrust);
 }
@@ -1443,6 +1454,7 @@ function resetWorld(cp){
   applyStats();relicReset();impact=null;
   if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
   if(cp==='dojo'){dojoReset();return;}
+  if(cp==='ring'){ringReset();return;}
   if(cp==='shrine'){P=newPlayer(SHRINE_X+30);enemies=[];shrineLit=true;}
   else{P=newPlayer(150);shrineLit=false;enemies=spawnChapter(run.ch);showBanner(CH[run.ch].name,CH[run.ch].place,4.2,CH[run.ch].verse);if(ngOn())banner.ng=ngName(run.ng);
     if(run.tut&&run.ch===1&&!run.ng&&!run.rush&&!run.dojo&&tutPending())tutStart();}
@@ -1456,7 +1468,7 @@ function startBoss(){
   bossSay(boss,0);
 }
 function startOrRetry(){
-  if(mode==='dead'&&deadT>1.2){if(run.rush)restartChallenge();else startPlay(checkpoint);}
+  if(mode==='dead'&&deadT>1.2){if(run.ring)restartRing();else if(run.rush)restartChallenge();else startPlay(checkpoint);}
   else if(mode==='clear'&&winT>2){startPlay('start');shopSoon=1.3;}
   else if(mode==='win'&&winT>1.2&&run.rush)restartChallenge();
   else if(mode==='win'&&winT>2){mode='title';titleSub='main';titleSel=0;saveCache=loadSave();clock=0;}
@@ -1485,7 +1497,7 @@ function dust(x,n){burst(x,GROUND,n,'#6b6458',80,.4);}
 function inkSplat(x,n,col){const blobs=[];for(let i=0;i<n;i++)blobs.push({dx:rnd(-48,48),dy:rnd(-3,14),r:rnd(5,20)});
   decals.push({x,life:14,max:14,blobs,col:col||'14,8,8'});if(decals.length>30)decals.shift();}
 function gainEss(e){
-  if(e.noEss)return;   // 法寶 trial waves give no 靈蘊 (no farming by failing and retrying)
+  if(e.noEss||run.ring)return;   // 法寶 trial waves give no 靈蘊 (no farming by failing and retrying); 百妖擂台 scores instead
   const v=Math.round(ESS[e.type]*DIFF[run.diff].ess*(1+.5*(run.ng||0))*(e.elite?2:1));run.ess+=v;const bx=enemyBox(e);
   for(let i=0;i<Math.min(10,2+v/12);i++)parts.push({type:'orb',x:e.x+rnd(-20,20),y:bx.y+20,vx:rnd(-140,140),vy:rnd(-240,-80),life:2.5,max:2.5,col:'#ffd36b',r:3,delay:rnd(.2,.4)});
   addText(e.x,bx.y-28,'+'+v+' 靈蘊','#d9a441',15);
@@ -1499,7 +1511,7 @@ function tryDodge(move){if(P.st<16)return false;spend(16);P.dodgeDir=move||P.fac
 function startAttack(i){const a=ATK[i];if(P.exhaust&&P.st<a.st)return false;spend(a.st);
   const mv=(held.right?1:0)-(held.left?1:0);if(mv)P.face=mv;
   P.combo=i;P.queued=false;P.midDone=false;newHit();setP('attack');sfx.swing(i);return true;}
-function startCounter(){P.counterT=0;P.face=P.lastAtkX>P.x?1:-1;newHit();setP('counter');P.inv=Math.max(P.inv,.32);run.stats.counters++;achCounter();if(ST.counterSt)P.st=Math.min(P.maxSt,P.st+ST.counterSt);   // 法寶 狼牙扣
+function startCounter(){P.counterT=0;P.face=P.lastAtkX>P.x?1:-1;newHit();setP('counter');P.inv=Math.max(P.inv,.32);run.stats.counters++;achCounter();if(ST.counterSt)P.st=Math.min(P.maxSt,P.st+ST.counterSt);if(run.ring)ringOnCounter();   // 法寶 狼牙扣; 加持 回馬養氣
   sfx.counter();addText(P.x,P.y-135,'反擊','#ffd36b',26);speedLines=.28;kickZoom(1.08,.25);}
 // ---- staff stances (棍式): 立棍 pillar vault and 戳棍 thrust, unlocked at the shrine (UPG pole / thrust) ----
 // 立棍: while charging a heavy (hold K) press up: the staff is planted and grows, lifting the monkey POLE_H above the
@@ -1700,8 +1712,8 @@ function damageEnemy(e,hb,mult,ox,main){
     if(main){P.vx=-P.face*200;hitstop=.05;addText(e.x,e.y-140,'格擋','#9aa3a8',18);if(e.elite)eliteBash(e);}
     return;
   }
-  let dmg=hb.dmg*mult*ST.dmg;if(hb.counter)dmg*=ST.counter;if(e.frozen>0)dmg*=1.2;if(e.state==='stagger'||e.state==='landed')dmg*=1.4;if(e.state==='broken')dmg*=1.4;
-  dmg=Math.max(1,Math.round(dmg));
+  let dmg=hb.dmg*mult*ST.dmg;if(hb.counter)dmg*=ST.counter;if(e.frozen>0)dmg*=1.2;if(e.state==='stagger'||e.state==='landed')dmg*=1.4;if(e.state==='broken')dmg*=1.4;if(run.ring)dmg*=ringVs(e);
+  dmg=Math.max(1,Math.round(dmg));if(run.ring&&hb.heavy&&main)ringDrink(dmg);   // 加持 破甲 / 飲刃
   e.hp-=dmg;e.flash=.12;if(isBoss(e))e.lagHold=.55;run.stats.hits++;
   e.hitK=1;e.hitD=Math.sign(e.x-ox)||P.face;e.hitH=hb.heavy?1:0;   // presentation: hit reaction pose (drawEnemy)
   if(!hb.heavy)P.focus=Math.min(3,P.focus+.13*mult*ST.focus);
@@ -1736,15 +1748,16 @@ function damageEnemy(e,hb,mult,ox,main){
   if(e.hp<=0){e.hp=0;killEnemy(e);}
 }
 function killEnemy(e){
-  if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.3;slowT=1.2;if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
+  if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];if(!run.ring)subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.3;slowT=1.2;if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
     kickZoom(1.18,2,{x:e.x,y:GROUND-100});flashFx=.24;proj=proj.filter(p=>p.kind==='quake');e.hasBlade=true;e.rolling=false;
     {const kb=enemyBox(e);impactFx(e.x,kb.y+kb.h*.45,'kill',e.x>P.x?1:-1);}return;}
   e.dead=true;e.state='dead';e.t=0;sfx.puff();burst(e.x,e.y-30,14,'#3c3f44',200,.9,400);{const kb=enemyBox(e);inkBurst(e.x,kb.y+kb.h*.5,10,260,11);wisps(e.x,kb.y+kb.h,6,kb.w*.4);}inkSplat(e.x,7);P.focus=Math.min(3,P.focus+.3*ST.focus);gainEss(e);unlockLore(e.type);
   if(XEN[e.type]&&XEN[e.type].die)XEN[e.type].die(e);
-  statKill(e.type);
+  statKill(e.type);if(run.ring)ringKill(e);
 }
 function bossDefeated(e){
   if(mode!=='play')return;
+  if(run.ring){unlockLore(e.type);ringBossDown(e);return;}   // 百妖擂台 首領: no story, no journey stats
   unlockLore(e.type);achBoss(e);statBoss(e);
   if(run.rush){
     if(run.gauntlet&&run.ch<3){gauntletNext=3.2;showBanner('下一位',CH[run.ch+1].boss+' · 氣血延續，葫蘆 +1',2.8);return;}
@@ -2463,12 +2476,12 @@ function hurtPlayer(dmg,fromX){
       hint('counter',()=>'識破之後立刻按 '+kl('attack')+'，可施展「反擊」');}
     return false;
   }
-  dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*ngLv())));
+  dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*ngLv())*(run.ring?ringDmgK():1)));
   P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;sfx.hurt();rumble(.7,160);shake=Math.max(shake,7);hitstop=.07;
   if(SET.dmg)addText(P.x,P.y-110,'-'+dmg,'#e0614f',22);burst(P.x,P.y-50,14,'#b8322a',180,.5,300);
   if(run.dojo&&P.hp<=0){P.hp=P.maxHp;addText(P.x,P.y-170,'木人手下留情','#9fd18b',16);}   // the dojo never knocks you out
   if(tutOn()&&P.hp<=0)P.hp=1;   // nor does the 新手教學
-  if(P.hp<=0){P.hp=0;setP('dead');P.vx=(P.x<fromX?-1:1)*200;mode='dead';deadT=0;run.stats.deaths++;statDeath(fromX);step=0;sfx.die();endClones();inkSplat(P.x,6,'60,10,8');return true;}
+  if(P.hp<=0){P.hp=0;setP('dead');P.vx=(P.x<fromX?-1:1)*200;mode='dead';deadT=0;run.stats.deaths++;statDeath(fromX);step=0;sfx.die();endClones();if(run.ring)ringFinish();inkSplat(P.x,6,'60,10,8');return true;}
   if(P.state==='perch'||P.state==='poleUp'){knockOff(fromX);return true;}
   if(P.state!=='heavy'||P.t>.2){setP('hurt');P.vx=(P.x<fromX?-1:1)*260;}
   return true;
@@ -2526,7 +2539,8 @@ function update(rdt){
   if(toastMsg){toastMsg.life-=rdt;if(toastMsg.life<=0)toastMsg=null;}if(!toastMsg&&achQ.length&&!(relicCard&&mode==='play'))toast(achQ.shift());   // an achievement waits for the 法寶 card to close
   statTick(rdt);
   if(mode==='story'){if(story){if(story.ending)endingTick(rdt);else story.t+=rdt;}return;}
-  if(mode==='title'||paused||shopOpen||dojoUI)return;
+  if(ringPick&&!paused)ringPick.t+=rdt;   // 百妖擂台 加持: the choice holds the fight (its key guard runs on real time)
+  if(mode==='title'||paused||shopOpen||dojoUI||ringPick)return;
   impactTick(rdt);
   if(subtitle){subtitle.life-=rdt;if(subtitle.life<=0)subtitle=null;}
   if(boss&&boss.phase===2&&!boss.said2&&boss.state!=='dying'){boss.said2=1;bossSay(boss,1);}
@@ -2557,6 +2571,7 @@ function update(rdt){
       if(e.type==='shade'){if(e.y<GROUND)e.y=Math.min(GROUND,e.y+560*dt);if(e.state==='leap'||e.state==='dodge'){e.state='rest';e.t=0;e.vx=0;}e.snaps.length=0;e.echo=null;}
       if(Math.random()<.2)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(0,isBoss(e)?160:50),vx:0,vy:-30,life:.6,max:.6,col:'#ffd36b',r:1.5,g:0});continue;}
     UPDATERS[e.type](e,dt);
+    if(run.ring)e.x=clamp(e.x,arena.l+10,arena.r-10);   // 百妖擂台: nobody leaves the ring
     const hb=enemyHit(e);
     if(!hb)e.whiff=false;
     else if(!e.whiff&&overlap(hb,playerBox())){if(hurtPlayer(hb.dmg,e.x)||(P.state==='dodge'&&P.t<.28))e.whiff=true;}
@@ -2564,6 +2579,7 @@ function update(rdt){
   enemies=enemies.filter(e=>!(e.dead&&e.alpha<=0&&!isBoss(e)));
   updateNg(dt);updateProj(dt);updateSpiritFx(dt);if(worldCh===4)mindTick(dt);relicTick(dt);
   if(run.dojo)dojoTick(dt);
+  if(run.ring)ringTick(dt);
   if(boss){if(boss.hpLag===undefined)boss.hpLag=boss.hp;boss.lagHold=Math.max(0,(boss.lagHold||0)-dt);if(boss.hp>=boss.hpLag)boss.hpLag=boss.hp;else if(boss.lagHold<=0)boss.hpLag=Math.max(boss.hp,boss.hpLag-boss.maxHp*.3*dt);}
   if(worldCh===1&&Math.abs(P.x-PROP_X)<900&&Math.random()<.35)parts.push({x:PROP_X+rnd(-14,14),y:GROUND-12,vx:rnd(-12,12),vy:-rnd(40,90),life:rnd(.8,1.6),max:1.6,col:'#f0a14a',r:rnd(1,2.5),g:0});
   for(const p of parts){
@@ -5175,7 +5191,7 @@ function drawHUD(){
   const x=28,y=30;
   {const b=brushSprite('hud',440,110,'0,0,0',3);ctx.globalAlpha=.6;blit(b,b.res,0,0,440,110,x-34,y-44);}ctx.globalAlpha=1;
   ctx.fillStyle='#e9dfc8';ctx.font='900 15px '+FONT;ctx.textAlign='left';ctx.fillText('石猿',x,y-6);
-  ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 11px '+FONT;ctx.fillText((run.dojo?'修行場':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰'):CH[worldCh].name)+' · '+DIFF[run.diff].name+(ngLv()?' · '+cyc(ngLv()+1):''),x+42,y-7);
+  ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 11px '+FONT;ctx.fillText((run.dojo?'修行場':run.ring?'百妖擂台':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰'):CH[worldCh].name)+' · '+DIFF[run.diff].name+(ngLv()?' · '+cyc(ngLv()+1):''),x+42,y-7);
   barLag(x,y,Math.min(360,240*P.maxHp/120),9,P.hp/P.maxHp,(P.hpLag??P.hp)/P.maxHp,'#d8d0bc','#3a1210');
   bar(x,y+15,Math.min(290,190*P.maxSt/100),5,P.st/P.maxSt,P.exhaust?(SET.flash||Math.floor(clock*6)%2?'#b8322a':'#7a2a20'):'#d9a441');
   for(let i=0;i<3;i++){const f=clamp(P.focus-i,0,1),cx=x+10+i*24,cy=y+38;
@@ -5188,7 +5204,7 @@ function drawHUD(){
   ctx.fillStyle='#e9dfc8';ctx.font='500 13px '+FONT;ctx.textAlign='left';ctx.fillText('× '+P.gourd,x+104,y+43);
   skillIcon(x+158,y+38,'定',P.spellCd,ST.spellCd,false,klb('spell'));
   skillIcon(x+190,y+38,'化',P.cloneCd,30,P.cloneT>0,klb('clone'));
-  essIcon(x+222,y+38,6);ctx.fillStyle='#e9dfc8';ctx.font='500 13px '+FONT;ctx.textAlign='left';ctx.fillText(run.ess,x+232,y+43);
+  if(!run.ring){essIcon(x+222,y+38,6);ctx.fillStyle='#e9dfc8';ctx.font='500 13px '+FONT;ctx.textAlign='left';ctx.fillText(run.ess,x+232,y+43);}   // 百妖擂台 scores instead of 靈蘊
   if(boss&&!boss.dead&&bossStarted){const bw=touchUI?360:520,bx=(W-bw)/2,by=H-40;
     {const b=brushSprite('boss',bw+140,70,'0,0,0',9);ctx.globalAlpha=.65;blit(b,b.res,0,0,bw+140,70,bx-70,by-46);}ctx.globalAlpha=1;
     ctx.fillStyle='#e9dfc8';ctx.font='900 17px '+FONT;ctx.textAlign='center';ctx.fillText(CH[worldCh].boss,W/2,by-10);
@@ -5243,19 +5259,20 @@ function drawTitle(){
     const lines=dev()==='touch'?['◀ ▶ 移動　躍 跳躍　閃 閃避　棍 輕棍　按住 重 蓄力','空中 棍 迴旋、重 落棍　化 分身　定 定身　魄 精魄　葫 回血','按住 重 上滑 立棍、下滑 戳棍（土地祠修習）　‖ 暫停']
       :[moveL()+' 移動　'+jumpL()+' 跳躍　'+kl('dodge',1)+' 閃避　蓄力時 '+kl('up')+' 立棍',kl('attack')+' 輕棍四段　'+kl('heavy')+' '+(SET.hold?'按一下':'按住')+'蓄力重棍　'+kl('down')+' + '+kl('heavy')+' 戳棍　空中 '+kl('attack')+' 迴旋、'+kl('heavy')+' 落棍',
         kl('spell')+' 定身術　'+kl('clone')+' 分身術　'+kl('spirit')+' 精魄　'+kl('heal')+' 葫蘆　'+kl('interact')+' 土地祠修習　'+kl('pause')+' 暫停'];
-    const items=mainItems(),cpt=items.length>4,gap=items.length>5?31:cpt?34:42,bh=gap-4,y0=cpt?320:352,by=items.length>5?20:cpt?22:26;titleSel=clamp(titleSel,0,items.length-1);
-    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;lines.forEach((l,i)=>ctx.fillText(l,W/2+40,(cpt?248:256)+i*(cpt?22:24)));
+    const items=mainItems(),cpt=items.length>4,sev=items.length>6,gap=sev?28:items.length>5?31:cpt?34:42,bh=gap-4,y0=sev?314:cpt?320:352,by=sev?18:items.length>5?20:cpt?22:26;titleSel=clamp(titleSel,0,items.length-1);   // seven rows: a save plus 百妖擂台
+    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;lines.forEach((l,i)=>ctx.fillText(l,W/2+40,(sev?240:cpt?248:256)+i*(sev?21:cpt?22:24)));
     items.forEach((it,i)=>{const yy=y0+i*gap,sel=i===titleSel;
       ctx.fillStyle=sel?'rgba(217,164,65,.16)':'rgba(8,8,10,.4)';ctx.fillRect(W/2+40-180,yy-by,360,bh);
       ctx.strokeStyle=sel?'rgba(217,164,65,.8)':'rgba(217,164,65,.25)';ctx.lineWidth=1;ctx.strokeRect(W/2+40-179.5,yy-by+.5,359,bh-1);
-      ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 18px '+FONT;ctx.fillText(it.label,W/2+40,yy);
+      ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';fitText(it.label,W/2+40,yy,340,sev?17:18,900);
       if(i===0&&saveCache&&saveCache.ng)ngTitleSeal(W/2+40+188,yy-by,bh,saveCache.ng,sel);
       hitRects.push({x:W/2+40-180,y:yy-by,w:360,h:bh,act:()=>{titleSel=i;it.act();}});});
     ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 13px '+FONT;
-    ctx.fillText(dev()==='touch'?'輕觸選項開始':navHint({ud:'選擇',ok:'確認'})+(dev()==='kb'?'　支援手把　按鍵可在「設定」更改':''),W/2+40,y0+(items.length-1)*gap+(items.length>5?34:cpt?40:48));
+    ctx.fillText(dev()==='touch'?'輕觸選項開始':navHint({ud:'選擇',ok:'確認'})+(dev()==='kb'?'　支援手把　按鍵可在「設定」更改':''),W/2+40,y0+(items.length-1)*gap+(sev?30:items.length>5?34:cpt?40:48));
   }else if(titleSub==='settings'){drawSettings();
   }else if(titleSub==='lore'){drawLore();
   }else if(titleSub==='rush'){drawRushMenu();
+  }else if(titleSub==='ring'){drawRingMenu();
   }else{
     ctx.fillStyle='#efe6d2';ctx.font='900 40px '+FONT;ctx.fillText('擇道',W/2,96);
     ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('選擇難度，旅途中無法更改',W/2,126);
@@ -5431,7 +5448,8 @@ function drawShop(){
   if(!toastMsg)ctx.fillText(dev()==='touch'?'輕觸選取，再輕觸一次修習　輕觸上方「法寶」切換':dev()==='pad'?navHint({ud:'選擇',lr:'分頁',ok:'修習',back:'離開'}):navHint({ud:'選擇',lr:'分頁'})+'　'+klk('attack')+' / Enter 修習　Esc / '+klk('interact')+' 離開',W/2,py+ph-12); // the purchase toast takes this line
 }
 function drawOverlay(){
-  if(mode==='dead'&&deadT>.6){const a=Math.min(1,(deadT-.6)*1.5);drawInkBleed(deadT-.6);
+  if(mode==='dead'&&run.ring){if(deadT>.6)drawRingRes();}   // 百妖擂台 result screen
+  else if(mode==='dead'&&deadT>.6){const a=Math.min(1,(deadT-.6)*1.5);drawInkBleed(deadT-.6);
     ctx.globalAlpha=a;brushStroke(W/2-120,H/2-40,240*ease((deadT-.6)/.45),62,'rgba(4,2,2,.72)',4.2);
     ctx.textAlign='center';ctx.fillStyle='#c0362c';ctx.font='900 64px '+FONT;ctx.fillText('敗',W/2,H/2-20);
     ctx.fillStyle='#e9dfc8';ctx.font='500 18px '+FONT;ctx.fillText(run.rush?'墨未乾，棍還在。':'墨未乾，棍還在。靈蘊仍在身上。',W/2,H/2+22);
@@ -5459,19 +5477,19 @@ function drawOverlay(){
   if(paused&&setOpen)drawSettings();
   else if(paused){ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
     ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,92);
-    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText((run.dojo?'修行場 · 寒寺庭院':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰')+' · '+CH[worldCh].boss:CH[worldCh].name+' '+CH[worldCh].place)+' · '+DIFF[run.diff].name+(run.rush&&run.rushNg?' · 二周目':'')+' · 用時 '+fmtTime(run.elapsed),W/2,120);
+    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText((run.dojo?'修行場 · 寒寺庭院':run.ring?'百妖擂台 · 第 '+Math.max(1,RING.wave)+' 陣 · '+CH[worldCh].place:run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰')+' · '+CH[worldCh].boss:CH[worldCh].name+' '+CH[worldCh].place)+' · '+DIFF[run.diff].name+(run.rush&&run.rushNg?' · 二周目':'')+' · 用時 '+fmtTime(run.elapsed),W/2,120);
     const lock='（土地祠修習後可用）',T=dev()==='touch',stance=T?[['立棍',ST.pole?'按住 重 往上滑，放開 重 砸下':lock,!ST.pole],['戳棍／旋棍',ST.thrust?'按住 重 往下滑，放開戳出；再按 棍 旋棍':lock,!ST.thrust]]
       :[['立棍',ST.pole?(SET.hold?'按一下 '+kl('heavy')+' 後':'按住 '+kl('heavy')+' 時')+'按 '+kl('up')+'，'+relL()+' 砸下':lock,!ST.pole],
         ['戳棍／旋棍',ST.thrust?'按住 '+kl('down')+' + '+(SET.hold?'按一下 ':'')+kl('heavy')+'，'+relL()+' 戳出；再按 '+kl('attack')+' 旋棍':lock,!ST.thrust]];
-    const rows=T?[['移動','◀ ▶（可滑動切換）'],['跳躍','躍'],['輕棍（四段）','棍'],['蓄力重棍','按住 重'],['空中迴旋／落棍','空中 棍／重'],...stance,['閃避','閃'],['識破後反擊','閃避瞬間躲過攻擊，再按 棍'],['定身術／分身術／精魄','定／化／魄'],['葫蘆','葫'],...(run.rush||run.dojo?[]:[['土地祠修習','輕觸畫面提示']]),['聲音、震動','設定']]
+    const rows=T?[['移動','◀ ▶（可滑動切換）'],['跳躍','躍'],['輕棍（四段）','棍'],['蓄力重棍','按住 重'],['空中迴旋／落棍','空中 棍／重'],...stance,['閃避','閃'],['識破後反擊','閃避瞬間躲過攻擊，再按 棍'],['定身術／分身術／精魄','定／化／魄'],['葫蘆','葫'],...(run.rush||run.dojo||run.ring?[]:[['土地祠修習','輕觸畫面提示']]),['聲音、震動','設定']]
       :[['移動',moveL()],['跳躍',jumpL()],['輕棍（四段）',kl('attack')],['蓄力重棍',holdL()],['空中迴旋／落棍','空中 '+kl('attack')+'／'+kl('heavy')],...stance,['閃避',kl('dodge',1)],
-      ['識破後反擊','閃避瞬間躲過攻擊，再按 '+kl('attack')],['定身術／分身術／精魄',kl('spell')+'／'+kl('clone')+'／'+kl('spirit')],['葫蘆',kl('heal')],...(run.rush||run.dojo?[]:[['土地祠修習','靠近後按 '+kl('interact')]]),
+      ['識破後反擊','閃避瞬間躲過攻擊，再按 '+kl('attack')],['定身術／分身術／精魄',kl('spell')+'／'+kl('clone')+'／'+kl('spirit')],['葫蘆',kl('heal')],...(run.rush||run.dojo||run.ring?[]:[['土地祠修習','靠近後按 '+kl('interact')]]),
       ['聲音開關',(klb('mute')||'設定')+'（目前：'+(muted?'關':'開')+'）'],['畫面震動',(klb('shake')||'設定')+'（目前：'+SHAKE_N[shakeLv]+'）']];
     const rh=rows.length>12?21:24,ry=rows.length>12?146:156;
     ctx.font='500 '+(rows.length>12?15:16)+'px '+FONT;rows.forEach((r,i)=>{ctx.textAlign='right';ctx.fillStyle=r[2]?'rgba(217,164,65,.5)':'#d9a441';ctx.fillText(r[0],W/2-16,ry+i*rh);ctx.textAlign='left';ctx.fillStyle=r[2]?'rgba(201,191,168,.5)':'#c9bfa8';ctx.fillText(r[1],W/2+16,ry+i*rh);});
     // 繼續 / 設定 / 回到標題: ↑ ↓ (pauseSel) and Enter on keyboard and pad, a tap on touch
     const go=T?'輕觸畫面繼續':dev()==='pad'?'繼續（Start）　十字鍵選擇　'+klp('attack')+' 確定':'繼續（Esc）　'+navKey('up','ArrowUp')+' / '+navKey('down','ArrowDown')+' 選擇　Enter 確定';
-    [[go,448],['設定',484],[run.dojo?'離開修行場，回到標題':run.rush?'返回挑戰選單':'回到標題（進度停在上次存檔）',520]].forEach(([s,y],i)=>{const on=!T&&pauseSel===i;
+    [[go,448],['設定',484],[run.dojo?'離開修行場，回到標題':run.ring?'結束本場，返回擂台選單':run.rush?'返回挑戰選單':'回到標題（進度停在上次存檔）',520]].forEach(([s,y],i)=>{const on=!T&&pauseSel===i;
       const r=panelText(s,y,on?'#ffe6a0':i===2?'#c9bfa8':'#e9dfc8',15,()=>{pauseSel=i;PAUSE_ACTS[i]();});
       if(on){ctx.strokeStyle='#d9a441';ctx.lineWidth=1.5;ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);}});}
 }
@@ -5480,7 +5498,7 @@ function drawOverlay(){
 // Each boss leaves its spirit. Hits (+3), counters (+6) and perfect dodges (+14) fill the 魄 gauge; at 100 the equipped spirit can be unleashed.
 const SPIRITS={1:{name:'狼魄',glyph:'狼',desc:'化作幻狼突進，穿過路上的敵人'},2:{name:'鶴魄',glyph:'鶴',desc:'揮出七枚霜羽，貫穿敵陣並定住小妖'},3:{name:'岩魄',glyph:'岩',desc:'重擊地面，前方接連噴出三道熔岩柱'}};
 let spiritFx=[],spiritPadSig='';
-function ownedSpirits(){if(!run)return[];if(run.rush||run.ng||run.dojo)return[1,2,3];const o=[];for(let i=1;i<Math.min(4,run.ch);i++)o.push(i);return o;}
+function ownedSpirits(){if(!run)return[];if(run.rush||run.ng||run.dojo||run.ring)return[1,2,3];const o=[];for(let i=1;i<Math.min(4,run.ch);i++)o.push(i);return o;}
 function curSpirit(){const own=ownedSpirits();if(!own.length)return 0;if(!own.includes(run.spirit))run.spirit=own[own.length-1];return run.spirit;}
 function soulTick(){
   if(!P||!run)return;const st=run.stats;
@@ -5535,7 +5553,7 @@ function updateSpiritCast(dt,move){
 }
 function updateSpiritFx(dt){
   soulTick();
-  if(boss&&boss.state==='dying'&&!boss._soul&&mode==='play'&&!run.rush&&!run.ng){boss._soul=1;spiritFx.push({kind:'soul',x:boss.x,y:boss.y-110,t:0,life:2.1,k:BOSS_CH[boss.type],sx:boss.x,sy:boss.y-110});}
+  if(boss&&boss.state==='dying'&&!boss._soul&&mode==='play'&&!run.rush&&!run.ng&&!run.ring){boss._soul=1;spiritFx.push({kind:'soul',x:boss.x,y:boss.y-110,t:0,life:2.1,k:BOSS_CH[boss.type],sx:boss.x,sy:boss.y-110});}
   if(boss&&boss.phase===2&&!boss._rage&&!boss.dead&&boss.state!=='dying'){boss._rage=1;cine={t:0,dur:1.7,rage:true,ch:worldCh};}
   for(const f of spiritFx){f.t+=dt;
     if(f.kind==='soul'){const k=f.t;if(k<.55){f.x=f.sx+Math.sin(k*9)*26*k;f.y=f.sy-k*70;}
@@ -6006,6 +6024,249 @@ function drawMoves(){
 }
 UPDATERS.dummy=updateDummy;DRAWERS.dummy=drawDummy;
 
+// ---------- 百妖擂台 (endless arena) ----------
+// Title menu → 百妖擂台 → a difficulty → waves of the three chapters' 小妖 on a fenced stretch of the stage (RING_ARENA:
+// short of both shrines and the boss gate, so the archers' and bats' own stage limits never bite). The backdrop turns every
+// 5 waves (黑松嶺 → 竹海寒寺 → 焚天谷 → …, ringCh); every 5th wave is a 首領戰 (that chapter's boss at reduced health,
+// odd blocks) or a 精英陣 (even blocks: all elites, ringKind). Waves grow in count, health (RING_HP) and damage (RING_DMG,
+// read by hurtPlayer); at most RING_CAP(n) enemies (4 → 7) stand in the ring at once, the rest queue up and walk in from the edges.
+// After every 3rd and every 5th wave the fight holds while the player picks one of three 加持 (BLESS): small stat hooks folded
+// into ST by applyStats (ringApply), plus four combat hooks (ringOnCounter in startCounter, ringVs / ringDrink in damageEnemy,
+// ringKill in killEnemy). Loadout: the Boss 挑戰 mid-game set (RUSH_UP) with all three spirits, no 法寶; the journey save,
+// its best times and the story statistics are never touched. Death (or 結束本場 from the pause menu) settles the run.
+// Records: localStorage 'gunpo-arena' = {v:1, r:{'<diff 0|1|2>': {w: most waves cleared, t: time of that run (s; a tie on
+// waves keeps the faster), k: kills in that run, s: best score (any run), a: runs started}}}; anything unreadable starts over.
+// State: run.ring (= RING) {wave, cleared, ph 'rest'|'fight', t, rest, q (spawn queue), kills, bossKills, score, bless {id:n}, order}.
+const RING_ARENA={l:1240,r:2340},RING_X=1790,RING_KEY='gunpo-arena',RING_SCORE_D=[.8,1,1.3];
+const RING_HP=n=>1+.09*(n-1)+.04*Math.max(0,n-25),RING_DMG=n=>1+.085*(n-1)+.05*Math.max(0,n-25),RING_CAP=n=>Math.min(7,3+Math.ceil(n/4));
+const ringDmgK=()=>RING?RING_DMG(Math.max(1,RING.wave)):1;
+const ringCh=n=>(Math.ceil(Math.max(1,n)/5)-1)%3+1;                  // backdrop chapter of wave n
+const ringKind=n=>n%5?'':Math.ceil(n/5)%2?'boss':'elite';             // 5 首領 · 10 精英 · 15 首領 · 20 精英 …
+// 加持: one picked from three after every 3rd wave and after every 5th; max = how many times it can be taken
+const BLESS=[
+  {id:'surge',name:'勢如潮生',glyph:'勢',desc:'棍勢累積 +30%',max:2},
+  {id:'mirror',name:'心鏡',glyph:'鏡',desc:'識破判定放寬 0.03 秒',max:2},
+  {id:'riposte',name:'回馬養氣',glyph:'回',desc:'施展反擊時回復 5 氣血',max:2},
+  {id:'gourd',name:'葫中有天',glyph:'葫',desc:'葫蘆 +1 次，立即補上一口',max:2},
+  {id:'nectar',name:'甘泉',glyph:'泉',desc:'每口葫蘆多回 25%',max:2},
+  {id:'soul',name:'魄火',glyph:'魄',desc:'「魄」的積蓄加快 40%',max:2},
+  {id:'sinew',name:'鐵筋',glyph:'筋',desc:'體力上限 +20，回復加快 20%',max:3},
+  {id:'breach',name:'破甲',glyph:'破',desc:'傷害 +40%：對盾兵、石僧與精英',max:2},
+  {id:'drink',name:'飲刃',glyph:'飲',desc:'重棍命中時，回復傷害 8% 的氣血',max:2},
+  {id:'ember',name:'疾火',glyph:'疾',desc:'蓄力加快 30%：重棍、立棍、戳棍',max:2},
+  {id:'stone',name:'石膚',glyph:'石',desc:'最大氣血 +20，並立即回復 20',max:3},
+  {id:'iron',name:'千鈞',glyph:'鈞',desc:'所有傷害 +10%，精魄、分身亦然',max:3},
+  {id:'still',name:'定心',glyph:'定',desc:'定身術冷卻 −4 秒，定身多 0.8 秒',max:1},
+  {id:'harvest',name:'斬妖回氣',glyph:'斬',desc:'擊倒妖怪時回復 2 氣血',max:2}];
+const blessById=id=>BLESS.find(b=>b.id===id);
+// each chapter's 小妖 [type, weight]; waves 1–2 keep to the plain ones, later waves borrow a quarter from the other chapters
+const RING_POOL={1:[['wolf',4],['shield',2],['archer',2],['pango',2]],2:[['wolf',3],['bat',3],['brute',2],['bell',1],['archer',1]],3:[['imp',3],['ash',3],['shield',2],['brute',1],['archer',1]]};
+const RING_EASY={wolf:1,bat:1,imp:1};
+const RING_MAKE={wolf,shield:shieldWolf,archer,bat,brute,imp,pango,bell:bellMonk,ash:ashWraith};
+const RING_WAKE={wolf:'chase',shield:'guard',archer:'move',bat:'hover',brute:'walk',imp:'chase',pango:'tunnel',bell:'keep',ash:'drift'};   // they arrive already roused
+let RING=null,ringPick=null,ringRes=null;
+function ringLoad(){
+  let d=null;try{d=JSON.parse(store.get(RING_KEY)||'null');}catch(e){}
+  const ok=d&&typeof d==='object'&&!Array.isArray(d)&&d.v===1&&d.r&&typeof d.r==='object'&&!Array.isArray(d.r),R={};
+  const int=(v,m)=>Number.isInteger(v)&&v>=0&&v<m?v:0,num=v=>typeof v==='number'&&isFinite(v)&&v>0&&v<360000?v:0;
+  if(ok)for(const df of [0,1,2]){const s=d.r[df];if(!s||typeof s!=='object'||Array.isArray(s))continue;
+    const e={w:int(s.w,10000),t:num(s.t),k:int(s.k,1e7),s:int(s.s,1e9),a:int(s.a,1e7)};
+    if(!e.w||!e.t){e.w=0;e.t=0;e.k=0;}e.a=Math.max(e.a,e.w||e.s?1:0);if(e.w||e.s||e.a)R[df]=e;}
+  return R;}
+const RREC_RING=ringLoad();
+function ringSave(){store.set(RING_KEY,JSON.stringify({v:1,r:RREC_RING}));}
+const ringRec=d=>RREC_RING[d]||null;
+function ringBestAll(){let w=0;for(const d of [0,1,2]){const r=ringRec(d);if(r&&r.w>w)w=r.w;}return w;}
+function ringItem(){const b=ringBestAll();return{label:'百妖擂台　· '+(b?'最遠撐過 '+b+' 陣':'無盡守擂'),act:()=>{titleSub='ring';}};}
+const ringFresh=()=>({wave:0,cleared:0,ph:'rest',t:0,rest:2.6,q:[],spawnT:0,kills:0,bossKills:0,score:0,bless:{},order:[],side:Math.random()<.5?1:-1,pickDue:false,kind:''});
+function ringTry(){const d=run.diff,e=RREC_RING[d]||(RREC_RING[d]={w:0,t:0,k:0,s:0,a:0});e.a++;ringSave();stats.ringTry[d]++;statsSave();}
+function startRing(d){
+  store.set('gunpo-diff',String(d));
+  run={diff:d,ch:1,ng:0,up:Object.assign({},RUSH_UP),ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'ring',spirit:1,ring:ringFresh()};
+  RING=run.ring;ringRes=null;hintsSeen={shrine:1};ringTry();startPlay('ring');
+}
+function restartRing(){RING=run.ring=ringFresh();run.ch=1;run.stats={hits:0,perfect:0,deaths:0,counters:0,taken:0};ringRes=null;ringTry();startPlay('ring');}
+function backToRing(){ringPick=null;paused=false;mode='title';titleSub='ring';saveCache=loadSave();clearBuf();for(const k in held)held[k]=false;}
+function ringReset(){   // resetWorld('ring')
+  RING=run.ring;ringPick=null;arena={l:RING_ARENA.l,r:RING_ARENA.r};shrineLit=true;worldCh=run.ch=1;run.elapsed=0;
+  applyStats();P=newPlayer(RING_X);enemies=[];camX=clamp(P.x-W*.4,arena.l-20,arena.r+20-W);fadeIn=1;
+  showBanner('百妖擂台',DIFF[run.diff].name+' · 撐得越久越好',2.4,'每撐過三陣、每擊敗一位首領，擇一加持');
+}
+function ringApply(S){const b=k=>RING&&RING.bless[k]||0;   // 加持 → ST (from applyStats)
+  S.focus*=1+.3*b('surge');S.perfect+=.03*b('mirror');S.maxGourd+=b('gourd');S.heal=Math.round(S.heal*(1+.25*b('nectar')));
+  S.soul*=1+.4*b('soul');S.maxSt+=20*b('sinew');S.stRegen*=1+.2*b('sinew');S.chargeK*=1+.3*b('ember');S.maxHp+=20*b('stone');
+  S.dmg*=1+.1*b('iron');S.spellCd-=4*b('still');S.freeze+=.8*b('still');}
+function ringHeal(n){if(!P||P.state==='dead'||mode!=='play')return;const v=Math.min(Math.round(n),P.maxHp-P.hp);if(v<=0)return;P.hp+=v;if(SET.dmg)addText(P.x,P.y-118,'+'+v,'#9fd18b',16);}
+function ringOnCounter(){const n=RING&&RING.bless.riposte||0;if(n)ringHeal(5*n);}
+const ringVs=e=>{const n=RING&&RING.bless.breach||0;return n&&(e.type==='shield'||e.type==='brute'||e.elite)?1+.4*n:1;};
+function ringDrink(dmg){const n=RING&&RING.bless.drink||0;if(n)ringHeal(Math.max(1,dmg*.08*n));}
+function ringKill(e){const R=RING;if(!R)return;R.kills++;R.score+=Math.round((ESS[e.type]||10)*(e.elite?2:1)*(1+.1*(Math.max(1,R.wave)-1))*RING_SCORE_D[run.diff]);
+  const h=2*(R.bless.harvest||0);if(h)ringHeal(h);}
+function ringBossDown(e){const R=RING;R.kills++;R.bossKills++;R.score+=Math.round((300+40*R.wave)*RING_SCORE_D[run.diff]);
+  if(statOn()){statBump(stats.bossRing,e.type);statDirty=1;}
+  enemies=enemies.filter(o=>o!==e);boss=null;bossStarted=false;}
+// the wave's spawn queue: [{t: type, elite}] or [{boss: chapter}, …adds]
+function ringPlan(n){
+  const c=ringCh(n),kind=ringKind(n),Q=[],cap={bell:n>=12?2:1,archer:n>=12?3:2,pango:3},cnt={};
+  const pick=pool=>{let tot=0;for(const [,w] of pool)tot+=w;let r=Math.random()*tot;for(const [t,w] of pool)if((r-=w)<0)return t;return pool[0][0];};
+  const add=(t,elite)=>{cnt[t]=(cnt[t]||0)+1;if(cap[t]&&cnt[t]>cap[t])t=c===3?'imp':'wolf';Q.push({t,elite:!!elite});};
+  if(kind==='boss'){Q.push({boss:c});if(n>=15)for(let i=0;i<(n>=35?3:2);i++)add(pick(RING_POOL[c]),n>=25);return Q;}
+  if(kind==='elite'){const m=Math.min(8,4+Math.floor(n/10));for(let i=0;i<m;i++)add(pick(RING_POOL[c]),true);return Q;}
+  const N=Math.min(12,3+Math.floor((n-1)*.6)),pe=n<6?0:Math.min(.6,(n-5)*.04),base=n<=2?RING_POOL[c].filter(([t])=>RING_EASY[t]):RING_POOL[c];
+  for(let i=0;i<N;i++){let pool=base;if(n>5&&Math.random()<.25){const o=[1,2,3].filter(x=>x!==c);pool=RING_POOL[o[Math.random()*2|0]];}add(pick(pool),Math.random()<pe);}
+  return Q;}
+function ringSpawn(q){
+  const n=RING.wave,L=arena.l+30,Rx=arena.r-30;let x=RING.side>0?Rx:L;RING.side=-RING.side;
+  if(Math.abs(x-P.x)<300)x=Math.abs(L-P.x)>Math.abs(Rx-P.x)?L:Rx;   // alternate the edges, never on top of the player
+  if(q.boss){ringBoss(q.boss,x);return;}
+  const e=RING_MAKE[q.t](x);e.home=clamp(x,arena.l+240,arena.r-240);e.hp=e.maxHp=Math.round(e.maxHp*RING_HP(n));if(q.elite)makeElite(e);
+  e.face=x<P.x?1:-1;e.state=RING_WAKE[q.t]||e.state;e.t=0;e.ring=1;enemies.push(e);
+  const b=enemyBox(e);burst(x,b.y+b.h*.5,16,'#2a2420',160,.7);wisps(x,GROUND,6,30);sfx.puff();}
+function ringBoss(c,x){   // the chapter's boss at reduced health (more each time it comes back), with no lines
+  const n=RING.wave,e=(c===1?makeBoss:c===2?makeCrane:makeGolem)(x);e.hp=e.maxHp=Math.round(e.maxHp*Math.min(1.1,.35+.015*n));
+  e.said2=1;e.face=x<P.x?1:-1;e.ring=1;boss=e;bossStarted=true;enemies.push(e);
+  startCine(CH[c].boss,'擂台首領 · 第 '+n+' 陣',c);sfx.gong();if(c===2)sfx.screech();else sfx.roar();shake=8;kickZoom(1.08,1.2,{x:e.x,y:GROUND-110});}
+function ringNext(){
+  const R=RING;if(R.pickDue){R.pickDue=false;if(ringOpenPick())return;}
+  const n=++R.wave,c=ringCh(n);R.q=ringPlan(n);R.ph='fight';R.t=0;R.spawnT=0;R.kind=ringKind(n);
+  if(c!==worldCh){worldCh=run.ch=c;fadeIn=1;proj=[];}   // a new backdrop every 5 waves, behind an ink wash
+  showBanner('第 '+n+' 陣',R.kind==='boss'?'首領 · '+CH[c].boss:R.kind==='elite'?'精英陣 · '+CH[c].place:CH[c].place+' · 妖 '+R.q.length,2.2);sfx.gong();
+}
+function ringClear(){
+  const R=RING,n=R.wave;R.cleared=n;R.score+=Math.round(40*n*RING_SCORE_D[run.diff]);R.t=0;R.ph='rest';
+  if(n%5===0){P.gourd=Math.min(P.maxGourd,P.gourd+2);ringHeal(P.maxHp*.2);toast('第 '+n+' 陣 · 破　葫蘆 +2');}else toast('第 '+n+' 陣 · 破');
+  if(n>=10)achUnlock('ring');
+  R.pickDue=n%3===0||n%5===0;R.rest=R.pickDue?1.1:3.2;sfx.shrine();
+}
+function ringTick(dt){   // from update(): the wave clock, the spawn queue and the end of a wave
+  const R=RING;if(!R||mode!=='play')return;R.t+=dt;
+  if(R.ph==='rest'){if(R.t>=R.rest)ringNext();return;}
+  let live=0;for(const e of enemies)if(!e.dead&&e.state!=='dying')live++;
+  R.spawnT-=dt;
+  if(R.q.length&&R.t>(R.kind==='boss'?2:1)&&R.spawnT<=0&&live<RING_CAP(R.wave)){ringSpawn(R.q.shift());R.spawnT=R.kind==='boss'?2.5:.55;}
+  if(!R.q.length&&!live&&R.t>1.5&&!(boss&&!boss.dead))ringClear();
+}
+function ringOpenPick(){
+  const R=RING,av=BLESS.filter(b=>(R.bless[b.id]||0)<b.max);if(!av.length)return false;
+  const opts=[];while(opts.length<3&&av.length)opts.push(av.splice(Math.random()*av.length|0,1)[0].id);
+  ringPick={opts,sel:0,t:0};chargeStop();heavyLatch=null;for(const k in held)held[k]=false;clearBuf();sfx.toll();return true;}
+function ringPickInput(k){const R=ringPick,n=R.opts.length;
+  if(k==='left'||k==='up'||k==='jump'){R.sel=(R.sel+n-1)%n;sfx.menu(k);}
+  else if(k==='right'||k==='down'){R.sel=(R.sel+1)%n;sfx.menu(k);}
+  else if((k==='start'||k==='attack')&&R.t>.6)ringTake(R.opts[R.sel]);}   // .6 s guard: the attack button is still being mashed when it opens
+function ringTake(id){
+  const R=RING,B=blessById(id);if(!B||!ringPick)return;R.bless[id]=(R.bless[id]||0)+1;if(!R.order.includes(id))R.order.push(id);
+  applyStats();if(id==='stone')ringHeal(20);if(id==='gourd')P.gourd=Math.min(P.maxGourd,P.gourd+1);if(id==='sinew')P.st=P.maxSt;
+  ringPick=null;sfx.buy();toast('加持：'+B.name+(R.bless[id]>1?' ×'+R.bless[id]:'')+'　'+B.desc);burst(P.x,P.y-50,26,'#ffd36b',170,.8);
+  R.ph='rest';R.t=0;R.rest=1.4;clearBuf();for(const k in held)held[k]=false;}
+// settle the run (death, or 結束本場 from the pause menu): the result screen reads ringRes
+function ringFinish(){
+  const R=RING;if(!R||ringRes&&ringRes.R===R)return;
+  const d=run.diff,e=RREC_RING[d]||(RREC_RING[d]={w:0,t:0,k:0,s:0,a:1}),old={w:e.w,t:e.t,s:e.s},w=R.cleared,t=run.elapsed,s=R.score;
+  const newW=w>0&&(w>old.w||(w===old.w&&t<old.t));if(newW){e.w=w;e.t=t;e.k=R.kills;}if(s>e.s)e.s=s;ringSave();
+  ringRes={R,d,w,wave:Math.max(1,R.wave),t,s,kills:R.kills,boss:R.bossKills,taken:run.stats.taken|0,perfect:run.stats.perfect|0,order:R.order.slice(),bless:Object.assign({},R.bless),
+    prevW:old.w,prevT:old.t,prevS:old.s,first:!old.w&&!old.s,newW,newS:s>old.s};}
+// a 加持 chip: vermilion seal with its character, the stack count in the corner
+function ringChip(x,y,s,B,n){ctx.save();ctx.fillStyle='#a3261c';ctx.fillRect(x,y,s,s);ctx.strokeStyle='rgba(243,228,208,.5)';ctx.lineWidth=1;ctx.strokeRect(x+2.5,y+2.5,s-5,s-5);
+  ctx.textAlign='center';ctx.fillStyle='#f3e4d0';ctx.font='900 '+Math.round(s*.56)+'px '+FONT;ctx.fillText(B.glyph,x+s/2,y+s*.7);
+  if(n>1){const r=Math.max(6,s*.3);ctx.fillStyle='#d9a441';ctx.beginPath();ctx.arc(x+s-1,y+s-1,r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#1a120c';ctx.font='900 '+Math.round(r*1.3)+'px '+FONT;ctx.fillText(n,x+s-1,y+s-1+r*.45);}
+  ctx.restore();}
+function ringChips(order,bless,cx,y,s,gap,align){   // a row of chips: centred on cx ('c'), ending at cx ('r') or starting there ('l')
+  const w=order.length*(s+gap)-gap,x0=align==='r'?cx-w:align==='l'?cx:cx-w/2;order.forEach((id,i)=>ringChip(x0+i*(s+gap),y,s,blessById(id),bless[id]||0));return w;}
+function drawRingHUD(){
+  const R=RING;if(!R||!P)return;const rx=W-(touchUI?96:26);let left=R.q.length;for(const e of enemies)if(!e.dead&&e.state!=='dying')left++;
+  ctx.save();const g=ctx.createLinearGradient(rx-250,0,rx+24,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.42)');ctx.fillStyle=g;ctx.fillRect(rx-250,14,274,R.order.length?96:66);
+  ctx.textAlign='right';ctx.fillStyle='#efe6d2';ctx.font='900 22px '+FONT;const head='第 '+Math.max(1,R.wave)+' 陣';ctx.fillText(head,rx,40);
+  if(R.kind&&R.ph==='fight'){const tag=R.kind==='boss'?'首領':'精英',hw=ctx.measureText(head).width;ctx.font='900 12px '+FONT;const tw=ctx.measureText(tag).width+10;
+    ctx.fillStyle='#a3261c';ctx.fillRect(rx-hw-tw-8,24,tw,19);ctx.fillStyle='#f3e4d0';ctx.textAlign='center';ctx.fillText(tag,rx-hw-8-tw/2,38);ctx.textAlign='right';}
+  ctx.fillStyle='rgba(222,212,190,.88)';ctx.font='500 12px '+FONT;
+  ctx.fillText((R.ph==='fight'?'餘妖 '+left:'歇息')+'　擊倒 '+R.kills+'　得分 '+R.score+'　'+fmtTime(run.elapsed),rx,60);
+  if(R.order.length){const s=20,gap=4,per=9;for(let i=0;i<R.order.length;i+=per)ringChips(R.order.slice(i,i+per),R.bless,rx,70+(i/per)*(s+gap),s,gap,'r');}
+  ctx.restore();}
+function drawRingMenu(){
+  ctx.textAlign='center';ctx.fillStyle='#efe6d2';ctx.font='900 40px '+FONT;ctx.fillText('百妖擂台',W/2,84);
+  ctx.fillStyle='#c9bfa8';fitText('妖怪一陣接一陣擁上擂台，撐得越久越好。固定中段技藝、三魄齊備、不帶法寶，不影響旅程存檔。',W/2,112,W-80,hs(14),500);
+  DIFF.forEach((df,i)=>{const cw=240,chh=212,cx=W/2-375+i*262,cy=134,sel=i===diffSel,y=cy+(sel?-6:0),mx=cx+cw/2,r=ringRec(i);
+    ctx.fillStyle=sel?'rgba(217,164,65,.14)':'rgba(8,8,10,.55)';ctx.fillRect(cx,y,cw,chh);
+    ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.28)';ctx.lineWidth=sel?2:1;ctx.strokeRect(cx+.5,y+.5,cw-1,chh-1);
+    ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 32px '+FONT;ctx.fillText(df.name,mx,y+46);
+    ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText(df.desc.join('，'),mx,y+70);
+    brushLine(cx+20,y+84,cx+cw-20,1,'rgba(217,164,65,.3)');
+    if(r&&r.w){ctx.fillStyle='rgba(201,191,168,.72)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText('最遠紀錄',mx,y+106);
+      ctx.fillStyle='#ffe6a0';ctx.font='900 '+hs(24)+'px '+FONT;ctx.fillText('撐過 '+r.w+' 陣',mx,y+106+hs(24)+6);
+      ctx.fillStyle='#c9bfa8';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('用時 '+fmtTime(r.t)+'　擊倒 '+r.k,mx,y+164);}
+    else{ctx.fillStyle='rgba(201,191,168,.45)';ctx.font='500 '+hs(14)+'px '+FONT;ctx.fillText(r&&r.a?'尚未撐過一陣':'尚無紀錄',mx,y+132);}
+    ctx.fillStyle=r&&r.s?'#d9a441':'rgba(201,191,168,.4)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText((r&&r.s?'最高分 '+r.s:'最高分 —')+'　出戰 '+(r?r.a:0)+' 次',mx,y+chh-14);
+    hitRects.push({x:cx,y:cy-6,w:cw,h:chh+6,act:()=>{if(diffSel===i)startRing(i);else diffSel=i;}});});
+  const bx=110,by=364,bw=W-220,bh=SET.big?100:90,lh=hs(13)+11;
+  ctx.fillStyle='rgba(8,8,10,.5)';ctx.fillRect(bx,by,bw,bh);ctx.strokeStyle='rgba(217,164,65,.22)';ctx.lineWidth=1;ctx.strokeRect(bx+.5,by+.5,bw-1,bh-1);
+  ctx.fillStyle='rgba(222,212,190,.86)';
+  ['每 5 陣一場首領戰或精英陣，場景隨之輪換：黑松嶺 → 竹海寒寺 → 焚天谷',
+   '每撐過 3 陣、每過一場首領戰或精英陣：從三種「加持」擇一（共 '+BLESS.length+' 種，可疊加）',
+   '首領戰與精英陣之後葫蘆 +2、回兩成氣血；倒下即結算陣數、用時、擊倒與得分'].forEach((l,j)=>fitText(l,W/2,by+(bh-3*lh)/2+lh*(j+.72),bw-30,hs(13),500));
+  ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 14px '+FONT;
+  ctx.fillText(dev()==='touch'?'輕觸選擇難度，再輕觸一次開始':navHint({lr:'選擇難度',ok:'開始',back:'返回'}),W/2,512);
+  ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
+}
+function drawRingPick(){
+  const R=ringPick,G=RING;if(!R||!G)return;const a=Math.min(1,R.t*4),live=R.t>.6;
+  ctx.fillStyle=`rgba(6,6,8,${(.74*a).toFixed(3)})`;ctx.fillRect(0,0,W,H);ctx.save();ctx.globalAlpha=a;ctx.textAlign='center';
+  ctx.fillStyle='#c9bfa8';ctx.font='500 16px '+FONT;ctx.fillText('第 '+G.cleared+' 陣 · 已破　'+DIFF[run.diff].name,W/2,58);
+  brushStroke(W/2-150,70,300*ease(R.t/.5),58,'rgba(0,0,0,.6)',6.1);ctx.fillStyle='#d9a441';ctx.font='900 42px '+FONT;ctx.fillText('擇一加持',W/2,113);
+  const n=R.opts.length,cw=236,ch=236,gap=22,x0=W/2-(n*cw+(n-1)*gap)/2,cy=142;
+  R.opts.forEach((id,i)=>{const B=blessById(id),has=G.bless[id]||0,sel=i===R.sel,x=x0+i*(cw+gap),y=cy+(sel?-6:0),mx=x+cw/2;
+    ctx.fillStyle=sel?'rgba(52,38,20,.97)':'rgba(20,17,14,.93)';ctx.fillRect(x,y,cw,ch);
+    ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.3)';ctx.lineWidth=sel?2:1;ctx.strokeRect(x+.5,y+.5,cw-1,ch-1);
+    if(sel){const gl=ctx.createRadialGradient(mx,y+54,4,mx,y+54,80);gl.addColorStop(0,'rgba(217,164,65,.26)');gl.addColorStop(1,'rgba(217,164,65,0)');ctx.fillStyle=gl;ctx.fillRect(x+1,y+1,cw-2,120);}
+    ringChip(mx-28,y+24,56,B,0);
+    ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#efe6d2';ctx.font='900 24px '+FONT;ctx.fillText(B.name,mx,y+112);
+    brushLine(x+24,y+126,x+cw-24,1,'rgba(217,164,65,.35)');
+    ctx.fillStyle='#e9dfc8';ctx.font='500 '+hs(15)+'px '+FONT;wrapText(B.desc,mx,y+154,cw-32,hs(15)+7);
+    ctx.fillStyle=has?'#d9a441':'rgba(201,191,168,.6)';ctx.font='500 '+hs(12)+'px '+FONT;
+    ctx.fillText(has?'已有 '+has+' 層 → '+(has+1)+' / '+B.max:B.max>1?'可疊加 '+B.max+' 層':'只能領受一次',mx,y+ch-16);
+    hitRects.push({x,y:cy-6,w:cw,h:ch+6,act:()=>{if(R.sel===i){if(R.t>.6)ringTake(id);}else R.sel=i;}});});
+  if(G.order.length){ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;ctx.textAlign='center';ctx.fillText('已得加持',W/2,406);ringChips(G.order,G.bless,W/2,414,24,6,'c');}
+  ctx.globalAlpha=a*(live?1:.45);ctx.textAlign='center';ctx.fillStyle='rgba(222,212,190,.85)';ctx.font='500 14px '+FONT;
+  ctx.fillText(dev()==='touch'?'輕觸選擇，再輕觸一次領受':navHint({lr:'選擇',ok:'領受'})+'　'+(dev()==='pad'?'Start':'Esc')+' 暫停',W/2,470);
+  ctx.restore();}
+function drawRingRes(){
+  const R=ringRes;if(!R)return;const t=deadT-.6,a=Math.min(1,t*1.5);drawInkBleed(t);
+  ctx.fillStyle=`rgba(0,0,0,${(.5*a).toFixed(3)})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
+  ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;ctx.fillText('百妖擂台 · '+DIFF[R.d].name,W/2,60);
+  brushStroke(W/2-195,72,390*ease(t/.6),66,'rgba(4,2,2,.72)',4.2);ctx.fillStyle='#c0362c';ctx.font='900 50px '+FONT;ctx.fillText('止步第 '+R.wave+' 陣',W/2,122);
+  const px=150,py=146,pw=660,ph=196,k=ease(clamp((t-.15)/.45,0,1));ctx.globalAlpha=a*k;
+  ctx.fillStyle='rgba(16,13,11,.9)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.38)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
+  ctx.fillStyle='rgba(217,164,65,.22)';ctx.fillRect(px+460,py+18,1,ph-36);
+  const lx=px+30;ctx.textAlign='left';ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 '+hs(14)+'px '+FONT;ctx.fillText('用時',lx,py+42);
+  ctx.fillStyle='#ffe6a0';ctx.font='900 30px '+FONT;ctx.fillText(fmtTime(R.t),lx+(hs(14)>14?44:38),py+45);
+  ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 '+hs(14)+'px '+FONT;ctx.fillText('得分',px+340,py+42);
+  ctx.fillStyle='#ffd36b';ctx.font='900 30px '+FONT;ctx.fillText(R.s,px+440,py+45);
+  [['撐過',R.w+' 陣',R.w?'#efe6d2':'rgba(201,191,168,.5)'],['擊倒',R.kills,'#efe6d2'],['首領',R.boss,'#efe6d2'],['識破',R.perfect,'#efe6d2']].forEach(([nm,v,col],i)=>{const x=lx+40+i*104;
+    ctx.textAlign='center';ctx.fillStyle=col;ctx.font='900 26px '+FONT;ctx.fillText(v,x,py+102);ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText(nm,x,py+102+hs(13)+8);});
+  ctx.textAlign='left';ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('加持',lx,py+170);
+  if(R.order.length){const s=R.order.length>11?20:24;ringChips(R.order,R.bless,lx+(hs(13)>13?44:40),py+170-s*.78,s,4,'l');}
+  else{ctx.fillStyle='rgba(201,191,168,.45)';ctx.fillText('（未得加持）',lx+44,py+170);}
+  // right: the record for this difficulty
+  const sx=px+560;ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('最遠紀錄',sx,py+38);
+  const bw=Math.max(R.w,R.prevW),bt=R.newW?R.t:R.prevT;
+  ctx.fillStyle=R.newW?'#ffd36b':'#efe6d2';ctx.font='900 '+hs(26)+'px '+FONT;ctx.fillText(bw?'撐過 '+bw+' 陣':'—',sx,py+80);
+  if(bw){ctx.fillStyle='#c9bfa8';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('用時 '+fmtTime(bt),sx,py+108);}
+  ctx.fillStyle='#d9a441';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('最高分 '+Math.max(R.s,R.prevS),sx,py+136);
+  if(R.newW||R.newS){ctx.save();ctx.translate(sx,py+170);ctx.rotate(-.06);ctx.font='900 '+hs(13)+'px '+FONT;const tg=R.first?'首次紀錄':'新紀錄',tw=ctx.measureText(tg).width+16;
+    ctx.fillStyle='#a3261c';ctx.fillRect(-tw/2,-hs(13)-2,tw,hs(13)+10);ctx.fillStyle='#f3e4d0';ctx.fillText(tg,0,3);ctx.restore();}
+  // under the panel: what changed
+  ctx.globalAlpha=a*ease(clamp((t-.3)/.4,0,1));const fs=hs(18);
+  if(R.first)segLine([[R.w?'首次守擂：撐過 '+R.w+' 陣':'這一回沒撐過第一陣，再來！',R.w?'#ffd36b':'#e9dfc8']],py+ph+34,'900',fs);
+  else if(R.newW&&R.w>R.prevW)segLine([['新紀錄！','#ffd36b'],['　撐過 '+R.w+' 陣（舊：'+R.prevW+' 陣）','#e9dfc8'],...(R.newS?[['　得分新高','#ff9a7a']]:[])],py+ph+34,'900',fs);
+  else if(R.newW)segLine([['新紀錄！','#ffd36b'],['　同樣 '+R.w+' 陣，快了 '+Math.max(.1,R.prevT-R.t).toFixed(1)+' 秒','#e9dfc8'],...(R.newS?[['　得分新高','#ff9a7a']]:[])],py+ph+34,'900',fs);
+  else if(R.newS)segLine([['得分新高！','#ffd36b'],['　最遠仍是 '+R.prevW+' 陣','#e9dfc8']],py+ph+34,'900',fs);
+  else segLine([['最遠紀錄 '+R.prevW+' 陣'+(R.prevW>R.w?'（差 '+(R.prevW-R.w)+' 陣）':''),'#c9bfa8']],py+ph+34,'900',fs);
+  ctx.globalAlpha=a;
+  if(deadT>1.2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.textAlign='center';ctx.fillText('再戰（'+okK()+'）',W/2,py+ph+72);
+    panelText(touchUI?'返回擂台選單':backK()+' 返回擂台選單',py+ph+112,'#c9bfa8',14,backToRing);}
+  ctx.globalAlpha=1;
+}
+
 // ---------- 新手教學 (new-player tutorial) ----------
 // A new journey (story, any difficulty, 一周目 only: never Boss 挑戰, the dojo or 二周目) opens on 黑松嶺 with a talisman
 // 結界 across the path (TUT_WALL) and the 土地公's straw training post before it (the dojo's 木人 with e.tut). Seven cards
@@ -6317,7 +6578,7 @@ function relicSave(){store.set(RELIC_KEY,JSON.stringify({v:1,got:relicData.got,e
 const relicHas=id=>relicData.got.includes(id);
 const relicCount=()=>relicData.got.length;
 const relicById=id=>RELICS.find(r=>r.id===id);
-const relicLive=()=>!!run&&!run.rush&&!run.dojo&&!(window.__bot&&!window.__bot.relics);   // the bot opts in with window.__bot.relics=true
+const relicLive=()=>!!run&&!run.rush&&!run.dojo&&!run.ring&&!(window.__bot&&!window.__bot.relics);   // the bot opts in with window.__bot.relics=true
 const relicSlots=()=>run&&run.ng>=1?3:2;
 const relicActive=()=>relicLive()?relicData.eq.slice(0,relicSlots()):[];
 // what the equipped relics change; applyStats() folds this into ST (neutral outside the story, or for the bot)
@@ -6703,7 +6964,7 @@ function drawRelicShop(px,py,pw,ph){
 function drawRelicBook(){
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;
   ctx.fillText('已得 '+relicCount()+' / '+RELICS.length+'　每一回藏著兩件：一件在路旁暗處，一件在試煉碑前。於土地祠裝備：一周目兩欄，二周目起三欄',W/2,98);
-  const cw=284,chh=184,gap=14,sv=saveCache,cur=run&&!run.rush&&!run.dojo?run:null,
+  const cw=284,chh=184,gap=14,sv=saveCache,cur=run&&!run.rush&&!run.dojo&&!run.ring?run:null,
     reach=rushNgOpen()||(cur&&cur.ng)||(sv&&sv.ng)?3:Math.max(1,cur?cur.ch:1,sv?sv.ch:1,...RELICS.filter(R=>relicHas(R.id)).map(R=>R.ch));
   RELICS.forEach((R,i)=>{const x=40+(i%3)*(cw+gap),y=112+Math.floor(i/3)*(chh+12),has=relicHas(R.id),on=relicData.eq.includes(R.id);
     ctx.fillStyle=has?'rgba(40,30,18,.94)':'rgba(20,17,14,.88)';ctx.fillRect(x,y,cw,chh);
@@ -7540,17 +7801,19 @@ function warmPlan(){
   if(endCaches&&mode!=='story'){endCaches=false;for(const k in VIS)if(k.startsWith('esb')||k.startsWith('vg'+H*.4+'|'))delete VIS[k];for(const k of warmSeen)if(k.startsWith('end'))warmSeen.delete(k);}   // and the ending's full-frame caches once it is over (a later ending warms up again)
   if(mode==='title'){
     if(titleSub==='rush'){if(rushSel<4)warmChapter(rushSel+1);}
+    else if(titleSub==='ring')warmChapter(1);
     else if(titleSub==='main'){const it=mainItems()[titleSel];warmChapter(it&&it.act===startDojo?2:saveCache?saveCache.ch:1);}
     return;}
   if(mode==='story'){if(story&&story.ending){endCaches=true;warmEnding();}else warmChapter(run?run.ch:1);return;}
   if(!run)return;
+  if(run.ring&&RING)warmChapter(ringCh(RING.wave+1));   // 百妖擂台: the next backdrop (it turns every 5 waves)
   if(bossStarted&&boss&&!boss.dead&&boss.phase===1&&!(cine&&cine.t<.5))warm('p2'+worldCh,()=>{drawBackdrop(camX,true);drawGround(camX);});   // phase 2 repaints the sky
   if(mode==='clear'&&worldCh<3)warmChapter(worldCh+1);
-  if(worldCh===3&&!run.rush&&boss&&boss.state==='dying')warmEnding();   // the ending starts the moment the golem falls (the music is hushed meanwhile)
+  if(worldCh===3&&!run.rush&&!run.ring&&boss&&boss.state==='dying')warmEnding();   // the ending starts the moment the golem falls (the music is hushed meanwhile)
 }
 function render(){
   hitRects=[];tutCardY=0;
-  if(touchUI)pad.classList.toggle('menu',mode!=='play'||paused||shopOpen);
+  if(touchUI)pad.classList.toggle('menu',mode!=='play'||paused||shopOpen||!!ringPick);
   ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);warmPlan();warmTick();   // pre-build caches that are about to be needed (warmDraw)
   if(mode==='title'||mode==='story')ctx.clearRect(0,0,W,H);   // in play the opaque sky + ground repaint every pixel
   if(mode==='title'){drawTitle();if(titleSub!=='lore')drawAmbient(false);if(SET.fx)grainFx(.04);if(toastMsg)panelText(toastMsg.text,hs(26),'#e9dfc8',hs(14));return;}
@@ -7564,7 +7827,7 @@ function render(){
   ctx.save();ctx.translate(-Math.round(camX),0);
   drawProps();drawDecals();drawSkids();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();
   if(worldCh===4)drawMindPool();
-  if(arena&&bossStarted){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
+  if(arena&&(bossStarted||run.ring)){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
   drawImpactBack();
   ctx.fillStyle='rgba(0,0,0,.35)';
   for(const e of enemies){if(e.dead&&e.alpha<=0)continue;const k=1-Math.min(.7,(GROUND-e.y)/400),r=isBoss(e)?50:e.type==='wolf'?36:e.type==='bat'?16:e.type==='brute'?40:e.type==='pango'?(e.under?0:32):e.type==='cinder'?12:26;
@@ -7600,9 +7863,10 @@ function render(){
   if(timeScale<1){ctx.fillStyle='rgba(217,164,65,.08)';ctx.fillRect(0,0,W,H);}
   if(P.hp<P.maxHp*.3&&mode==='play'){ctx.fillStyle=`rgba(140,20,10,${SET.flash?.1:.12+Math.sin(clock*5)*.06})`;ctx.fillRect(0,0,W,H);}
   drawCineBars();drawHUD();drawSpiritHUD();drawBanner();drawCineCard();
+  if(run.ring)drawRingHUD();
   if(run.dojo)drawDojo();
   if(TUT)drawTut();
-  if(hintMsg&&!paused&&!shopOpen&&!relicCard){ctx.globalAlpha=Math.min(1,hintMsg.life*2,(5-hintMsg.life)*4);panelText(txt(hintMsg.text),132,'#e9dfc8',hs(15));ctx.globalAlpha=1;}
+  if(hintMsg&&!paused&&!shopOpen&&!relicCard&&!ringPick&&!(mode==='dead'&&run&&run.ring)){ctx.globalAlpha=Math.min(1,hintMsg.life*2,(5-hintMsg.life)*4);panelText(txt(hintMsg.text),132,'#e9dfc8',hs(15));ctx.globalAlpha=1;}
   const sh=!shopOpen&&!paused&&nearShrine();
   if(sh)panelText(dev()==='touch'?'輕觸此處：歇息 · 修習':'按 '+kl('interact')+' 歇息 · 修習',H-70,'#ffe6a0',hs(15),()=>{if(P.ground&&['idle','run','jump'].includes(P.state))openShop(sh);});
   drawRelicUI();
@@ -7610,8 +7874,9 @@ function render(){
   if(subtitle&&!paused){ctx.globalAlpha=clamp(Math.min(subtitle.life*1.5,(4.2-subtitle.life)*3),0,1);panelText(subtitle.text,H-86,'#efe6d2',hs(16));ctx.globalAlpha=1;}
   if(fadeIn>0)drawInkFade(fadeIn);
   if(shopOpen)drawShop();
+  if(ringPick)drawRingPick();
   drawOverlay();
-  if(toastMsg)panelText(toastMsg.text,shopOpen?506:paused&&!setOpen?36:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:tutCardY?tutCardY+hs(14)+12:(hintMsg&&!shopOpen)||(run&&run.dojo)?172:130,'#d9a441',hs(14));   // the pause list keeps its bottom rows clear
+  if(toastMsg)panelText(toastMsg.text,shopOpen||(ringPick&&!paused)?506:paused&&!setOpen?36:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:tutCardY?tutCardY+hs(14)+12:(hintMsg&&!shopOpen)||(run&&run.dojo)?172:130,'#d9a441',hs(14));   // the pause list keeps its bottom rows clear
 }
 function drawAmbient(p2){
   if(worldCh===4&&mode!=='title'){ctx.fillStyle='rgba(16,14,20,.4)';ctx.beginPath();for(const a of ambient){const r=a.s*.9+.7;ctx.moveTo(a.x+r,a.y);ctx.arc(a.x,a.y,r,0,Math.PI*2);}ctx.fill();
@@ -7664,6 +7929,9 @@ Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>lo
 // Boss 挑戰 records and grades: rushRes (the last clear), rushRec (the stored entries and the menu's 周目 switch), rushGrade(c,d,v,t,taken,perfect), ngLv()
 Object.defineProperties(window.__game,{rushRes:{get:()=>rushRes},rushRec:{get:()=>RREC},rushGrade:{value:rushGrade},ngLv:{value:()=>ngLv()},rushNgOpen:{value:()=>rushNgOpen()},diffSel:{get:()=>diffSel}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
+// 百妖擂台 hooks: ring (the run's wave state), ringPick (the 加持 choice on screen), ringRes (the last settled run), ringRec (gunpo-arena), mainLabels (title menu rows)
+Object.defineProperties(window.__game,{ring:{get:()=>run&&run.ring||null},ringPick:{get:()=>ringPick},ringRes:{get:()=>ringRes},ringRec:{get:()=>RREC_RING},BLESS:{value:BLESS},
+  mainLabels:{get:()=>mainItems().map(it=>it.label)},startRing:{value:startRing},ringPlan:{value:ringPlan}});
 // 法寶 hooks: the collection, this stage's sites, the trial and the pickup card; ST to check the effects
 Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
   RELICS:{value:RELICS},RELIC_SITES:{value:RELIC_SITES},relicToggle:{value:relicToggle},ST:{get:()=>ST}});
