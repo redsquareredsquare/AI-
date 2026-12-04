@@ -2898,10 +2898,11 @@ function campStatic(ctx){
 function drawCamp(){
   if(camX>2400||camX+W<1400)return;
   propStatic('camp',campStatic);
+  const gw=ENV.ch===worldCh?ENV.wind:0;   // a gust (場景互動) lifts the banners' tails
   for(const bx of [1540,1780,2010,2260]){
     ctx.fillStyle='#6e1d18';ctx.beginPath();ctx.moveTo(bx+2,GROUND-206);
-    for(let i=0;i<=8;i++){const u=i/8;ctx.lineTo(bx+2+u*46,GROUND-206+Math.sin(clock*3+u*4+bx)*4*u);}
-    for(let i=8;i>=0;i--){const u=i/8;ctx.lineTo(bx+2+u*46,GROUND-140+Math.sin(clock*3+u*4+bx+.5)*5*u-(u>.85?10:0));}
+    for(let i=0;i<=8;i++){const u=i/8;ctx.lineTo(bx+2+u*46,GROUND-206+Math.sin(clock*3+u*4+bx)*4*u-Math.abs(gw)*6*u);}
+    for(let i=8;i>=0;i--){const u=i/8;ctx.lineTo(bx+2+u*46,GROUND-140+Math.sin(clock*3+u*4+bx+.5)*5*u-(u>.85?10:0)-Math.abs(gw)*22*u);}
     ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(217,164,65,.45)';ctx.lineWidth=1.5;ctx.stroke();
     ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(bx+2,GROUND-206,5,64);
     ctx.fillStyle='rgba(217,164,65,.8)';ctx.font='900 18px '+FONT;ctx.textAlign='center';ctx.fillText('狼',bx+24,GROUND-166+Math.sin(clock*3+2+bx)*2);
@@ -7481,7 +7482,7 @@ const ENV_PROPS={1:[[1300,'jar'],[1324,'jar',.78],[1400,'basket'],[2532,'lantern
   3:[[1080,'jar'],[1104,'jar',.78],[1230,'banner'],[2350,'basket'],[2532,'lantern'],[3590,'jar']],
   dojo:[[1418,'jar'],[1442,'jar',.78],[2298,'basket']]};
 const ENV_WATER={1:[[1120,1300]],2:[[960,1080],[1590,1710],[2880,3030]]};   // a stream in 黑松嶺, rain pools in 竹海寒寺
-const ENV_LAVA={3:[[700,790],[1700,1790],[2190,2260]]};                    // molten seams in 焚天谷 (never in the arena)
+const ENV_LAVA={3:[[590,670],[1700,1790],[2190,2260]]};                    // molten seams in 焚天谷 (never in the arena)
 const BK={jar:{box:[-14,-38,28,38],top:46},lantern:{box:[-14,-66,28,66],top:72},basket:{box:[-15,-31,30,31],top:40},banner:{box:[-12,-124,34,124],top:40}};
 const ENV={P:null,ch:0,last:0,dt:0,flora:[],props:[],shards:[],dust:[],sparks:[],ripples:[],imp:[],bodies:[],boxes:[],seen:new WeakSet(),
   key:null,wasGround:true,dodging:false,wind:0,gust:null,gustIn:9,leaves:[],bolt:null,boltIn:12,ash:[],ashIn:7,rip:0};
@@ -7793,7 +7794,7 @@ function envFront(){
   ctx.globalAlpha=1;
   if(ENV.sparks.length){ctx.fillStyle='#ffa050';for(const p of ENV.sparks){ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillRect(p.x-.8,p.y-.8,1.6,1.6);}ctx.globalAlpha=1;}
   if(worldCh===3&&P&&P.state!=='dead'){const up=clamp(1-(GROUND-P.y)/160,0,1);if(up>0){const h=envHeat(),pu=.8+.2*Math.sin(clock*2.1);
-    ctx.save();ctx.globalCompositeOperation='lighter';glow(P.x,P.y-10,36,26,'255,110,40',(.08+.16*h)*pu*up);ctx.restore();}}
+    ctx.save();ctx.globalCompositeOperation='lighter';glow(P.x,P.y-12,38,30,'255,110,40',(.1+.2*h)*pu*up);ctx.restore();}}
 }
 // screen space, with the ambient motes: leaves on the gust, the ash bursts
 function envWeather(){
