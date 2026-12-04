@@ -413,9 +413,16 @@ Boss 挑戰（一般，修行）剩餘氣血與勝場時間：狼王 77%・26 �
 
 Boss 本身的出招間隔另有倍率（`e.cd-=dt*aggr()*倍率`）：狼王 0.85、玄鶴 1.1、熔山 1.35、心猿 1，讓三回的節奏一回比一回緊。
 
+### 聲音
+
+- **環境音景**：每一回有一層很輕的環境聲，跟音樂音量與靜音鍵走。黑松嶺是穿過松針的風、遠處的烏鴉與夜蟲；竹海寒寺是竹葉沙沙、竹竿吱呀與偶爾一聲遠寺鐘；焚天谷是低沉的熔岩轟鳴、劈啪與冒泡；心境是空洞的低音五度、呼吸般的氣聲與墨滴。走近土地祠（或在祠內、修行場）換成風鈴與蟲鳴；標題畫面是松風、遠鐘與蟲聲；Boss 戰時環境聲退到配樂底下、事件變稀（玄鶴的霜暴照舊呼嘯）。暫停時環境聲淡出（在土地祠裡只留風鈴），切到別的分頁時整個音訊暫停，回來再接上；每種環境事件只有一個排程，不會疊加。
+- **敵招預兆**：每一招起手都有短促的提示音，同一類招式用同一種聲音：揮擊與擲刃是金屬的「叮」、撲咬與躍擊是低吼、射擊是拉弦、地面重擊與橫掃是沉重的蓄力聲、地底是震動、爆炸與吐息是嘶聲或吸氣、起飛是振翅、自空中俯衝是一下振翅加上爬升的哨音。提示音會依敵人在畫面上的位置偏左或偏右；小怪一起出手時每 0.3 秒最多三聲，Boss 的預兆不受限。
+- **Boss 配樂分層**：第二階段（怒）除了加重的鼓點，每小節還會漸強一層低沉的五度和聲；Boss 氣血低於三成時，先有一陣倒捲的鈸聲與一記重鼓，之後節奏略快、加入越來越密的古箏頑固音型、更高一層和聲與每小節的鼓點引入；擊敗的瞬間以一記重鼓、一聲鐘與向上撥奏的主音和弦收束。分層都是漸入漸出，暫停或戰鬥結束時淡出。
+- **混音**：主壓縮器之後還有一道限幅器，只有聲音堆疊時才會動作。識破有清脆的瞬音與小小的重量，配樂在識破與重擊時短暫讓開；重擊與蓄力砸地多了一層低頻。
+
 ## 程式結構（`index.html` 內的單一腳本）
 
-資料表（`DIFF` / `CH` / `UPG` / `ESS`）→ 音訊（程式合成）→ 輸入 → 選單與存檔 → 實體與玩家 → 敵人 AI（每種敵人一個 `update*`）→ 繪圖（`draw*`，背景與角色皆用 Canvas 繪製）→ HUD → 精魄 → 修行場（`startDojo`、木人 `updateDummy` / `drawDummy`、判定 `dojoTick`、介面 `drawDojo` / `drawDojoMenu` / `drawMoves`；以 `run.dojo` 區分）→ `render` 與主迴圈。`window.__game` 提供測試用的掛鉤（`step`、`halt`、`startDojo`、`dojo`，以及 `keys` / `padKeys` / `keyCap` / `setPage` / `SET` / `shakeLv` / `kl` 等）。
+資料表（`DIFF` / `CH` / `UPG` / `ESS`）→ 音訊（程式合成；音效 `sfx`、敵招預兆 `cue(敵人, 音效)` 與 `TELL`、配樂讓開 `duck`、環境音景 `AMBE` / `AEV` / `ambTick` 與 `HUM`、配樂 `musicState` / `schedule` / `playStep`，Boss 分層 `bossPad` / `tenseSwell` / `resolveCue`）→ 輸入 → 選單與存檔 → 實體與玩家 → 敵人 AI（每種敵人一個 `update*`）→ 繪圖（`draw*`，背景與角色皆用 Canvas 繪製）→ HUD → 精魄 → 修行場（`startDojo`、木人 `updateDummy` / `drawDummy`、判定 `dojoTick`、介面 `drawDojo` / `drawDojoMenu` / `drawMoves`；以 `run.dojo` 區分）→ `render` 與主迴圈。`window.__game` 提供測試用的掛鉤（`step`、`halt`、`startDojo`、`dojo`，以及 `keys` / `padKeys` / `keyCap` / `setPage` / `SET` / `shakeLv` / `kl` 等）。
 
 輸入區段：遊戲邏輯只認動作名稱（`left` `right` `up` `down` `jump` `attack` `heavy` `dodge` `spell` `clone` `spirit` `heal` `interact` `pause` `mute` `shake`，以及確定用的 `start`），經由 `press(動作)` / `release(動作)` 進入；平衡測試的腳本玩家也直接呼叫這兩個函式，所以改按鍵不影響它。鍵盤配置是 `KB`（預設 `KEY_DEF`，`loadKeys` 讀存檔），由它重建 `KEYMAP`（code → 動作）；`KEY_FIXED` 是固定的 Esc / Enter，`MENU_KEYS` 讓選單中方向鍵永遠可用（`inMenu()`）。手把配置是 `PADB`（預設 `PAD_DEF`，十字鍵與 Start 在 `PAD_FIXED`），由 `pollPad` 讀取。畫面上提到按鍵的文字一律透過 `kl(動作)`（依最後使用的裝置 `dev()` 回傳鍵盤、手把或觸控的名稱；`klk` / `klp` 指定鍵盤 / 手把），選單底部的操作說明用 `navHint`。設定頁是 `SET_ROWS`（每列 `ch(d)` 或 `act()`）與 `drawSettings`，按鍵設定頁是 `BIND_ROWS` / `drawBinds` / `bindInput`，擷取按鍵在 `capKey` / `capPad`，衝突互換在 `assignKey`。
 
