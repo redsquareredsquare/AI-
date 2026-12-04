@@ -2854,6 +2854,7 @@ function drawDusk(cx,fire,fixedSun){
   ctx.strokeStyle=fire?'rgba(255,190,140,.3)':'rgba(255,240,210,.28)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(sx,sy,52,0,Math.PI*2);ctx.stroke();
   lightShafts(sx,sy,2.35,fire?'255,140,80':'255,214,160',-1);
   drawClouds(cx,3,fixedSun?96:132,fixedSun?210:262,fire?'52,18,16':'52,48,60',fire?'190,80,44':'150,98,74',fire?.7:.62,5);
+  if(!fire&&!fixedSun&&mode!=='title')envSky();   // a far bolt behind the mountains now and then
   drawLayers(cx,[{f:.08,seed:1.3,amp:150,base:330,col:fire?'#5a2a22':'#4b4a52',a:.75},{f:.18,seed:4.1,amp:120,base:380,col:fire?'#3a1a16':'#34343c',a:.85},{f:.35,seed:7.7,amp:90,base:420,col:fire?'#22100e':'#1f2026',a:1}],
     fire?'rgba(120,50,30,.25)':'rgba(170,160,150,.18)',GROUND+1);
   // pines along the near ridge crest
@@ -2966,6 +2967,7 @@ function drawGround(cx){
   const c2=worldCh===2&&mode!=='title';
   drawGroundTile(cx,c2?2:1);
   ctx.strokeStyle=c2?'#3a4844':'#4a4136';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-60,GROUND+1);ctx.lineTo(W+60,GROUND+1);ctx.stroke();
+  if(mode!=='title'&&ENV.ch===worldCh&&ENV.flora.length)return;   // in play the grass is ENV's flora (it bends and whips)
   const sw=Math.sin(clock*1.3)*1.2;ctx.lineCap='round';
   for(let pass=0;pass<1;pass++){ctx.strokeStyle=pass?(c2?'#3c4e44':'#4e4a34'):(c2?'#283630':'#353224');ctx.lineWidth=pass?1.1:1.5;ctx.beginPath();
     for(let i=Math.floor(cx/37)-2;i<(cx+W)/37+2;i++){const x=i*37-cx+pmod(i*17,20),n=3+pmod(i,2);
@@ -3014,10 +3016,11 @@ function campStatic(ctx){
 function drawCamp(){
   if(camX>2400||camX+W<1400)return;
   propStatic('camp',campStatic);
+  const gw=ENV.ch===worldCh?ENV.wind:0;   // a gust (場景互動) lifts the banners' tails
   for(const bx of [1540,1780,2010,2260]){
     ctx.fillStyle='#6e1d18';ctx.beginPath();ctx.moveTo(bx+2,GROUND-206);
-    for(let i=0;i<=8;i++){const u=i/8;ctx.lineTo(bx+2+u*46,GROUND-206+Math.sin(clock*3+u*4+bx)*4*u);}
-    for(let i=8;i>=0;i--){const u=i/8;ctx.lineTo(bx+2+u*46,GROUND-140+Math.sin(clock*3+u*4+bx+.5)*5*u-(u>.85?10:0));}
+    for(let i=0;i<=8;i++){const u=i/8;ctx.lineTo(bx+2+u*46,GROUND-206+Math.sin(clock*3+u*4+bx)*4*u-Math.abs(gw)*6*u);}
+    for(let i=8;i>=0;i--){const u=i/8;ctx.lineTo(bx+2+u*46,GROUND-140+Math.sin(clock*3+u*4+bx+.5)*5*u-(u>.85?10:0)-Math.abs(gw)*22*u);}
     ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(217,164,65,.45)';ctx.lineWidth=1.5;ctx.stroke();
     ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(bx+2,GROUND-206,5,64);
     ctx.fillStyle='rgba(217,164,65,.8)';ctx.font='900 18px '+FONT;ctx.textAlign='center';ctx.fillText('狼',bx+24,GROUND-166+Math.sin(clock*3+2+bx)*2);
@@ -7831,6 +7834,342 @@ function mistStrip(ch){const res=cacheRes(),k='ms'+ch+'|'+res.toFixed(4);if(VIS[
   const spr=mistSprite(ch),c=mkCanvas(1600*res,80*res),g=c.getContext('2d');g.scale(res,res);
   for(let i=0;i<4;i++)for(const d of [0,-1600])g.drawImage(spr,i*520+d,0,600,80);
   c.res=res;return VIS[k]=c;}
+// ---------- 場景互動: the stage reacts — grass, reeds and bamboo that bend and whip, props that shatter, water and lava
+// light, a foreground that fades near the fighters, and small weather events. Purely visual: ENV is advanced from render()
+// (envTick only reads the game state, it never writes it), so the balance bot, which never renders, plays exactly as before.
+// Nothing here blocks movement, attacks or projectiles, and nothing gives resources. SET.fx 低 thins it out (half the
+// grass, no reflections of enemies, fewer shards, no dust or lightning glow); SET.flash keeps every light change soft.
+// Props per stage: [x, kind, scale] (never in the 新手教學 strip, away from the 法寶 sites; in the arena only at its edges).
+const ENV_PROPS={1:[[1300,'jar'],[1324,'jar',.78],[1400,'basket'],[2532,'lantern'],[3572,'jar'],[3596,'jar',.78]],
+  2:[[880,'banner'],[1395,'basket'],[2350,'jar'],[2532,'lantern'],[3590,'banner']],
+  3:[[1080,'jar'],[1104,'jar',.78],[1230,'banner'],[2350,'basket'],[2532,'lantern'],[3590,'jar']],
+  dojo:[[1418,'jar'],[1442,'jar',.78],[2298,'basket']]};
+const ENV_WATER={1:[[1120,1300]],2:[[960,1080],[1590,1710],[2880,3030]]};   // a stream in 黑松嶺, rain pools in 竹海寒寺
+const ENV_LAVA={3:[[590,670],[1700,1790],[2190,2260]]};                    // molten seams in 焚天谷 (never in the arena)
+const BK={jar:{box:[-14,-38,28,38],top:46},lantern:{box:[-14,-66,28,66],top:72},basket:{box:[-15,-31,30,31],top:40},banner:{box:[-12,-124,34,124],top:40}};
+const ENV={P:null,ch:0,last:0,dt:0,flora:[],props:[],shards:[],dust:[],sparks:[],ripples:[],imp:[],bodies:[],boxes:[],seen:new WeakSet(),
+  key:null,wasGround:true,dodging:false,wind:0,gust:null,gustIn:9,leaves:[],bolt:null,boltIn:12,ash:[],ashIn:7,rip:0};
+function envReset(){
+  ENV.P=P;ENV.ch=worldCh;ENV.key=null;ENV.wasGround=true;ENV.dodging=false;
+  for(const k of ['shards','dust','sparks','ripples','imp','leaves','ash'])ENV[k].length=0;
+  ENV.props=((run&&run.dojo?ENV_PROPS.dojo:ENV_PROPS[worldCh])||[]).map(([x,k,s])=>({x,k,s:s||1,broken:false}));
+  ENV.flora=envFlora(worldCh);
+}
+function envWet(x,pad){for(const L of [ENV_WATER[worldCh],ENV_LAVA[worldCh]])if(L)for(const [a,b] of L)if(x>a-pad&&x<b+pad)return true;return false;}
+// flora along the whole stage, from a fixed seed: blades are [dx, height, lean]. k / dmp: spring, whip: how hard a hit throws it
+function envFlora(ch){
+  const out=[],R=vrng(ch*31+7);if(ch>3)return out;
+  for(let x=20+R()*20;x<WORLD;x+=18+R()*20){
+    if(envWet(x,16)||ENV.props.some(o=>Math.abs(o.x-x)<14))continue;
+    const r=R(),f={x,b:0,v:0,ph:R()*6,lo:out.length%2===1,bl:[],kind:'tuft',k:90,dmp:7,whip:6,wk:.55,r:16,ember:false};
+    if(ch===1){const n=5+Math.floor(R()*4),h=10+R()*11,tall=r<.16;   // pine-needle grass: stiff straight needles in a fan
+      for(let i=0;i<n;i++)f.bl.push([(i-n/2)*1.6,(tall?h*1.8:h)*(.6+R()*.5),(i-(n-1)/2)*.16+(R()-.5)*.1]);f.kind='needle';if(tall){f.k=70;f.wk=.7;}}
+    else if(ch===2){
+      if(r<.12){f.kind='stalk';f.h=42+R()*40;f.k=34;f.dmp=3.2;f.whip=3.6;f.wk=.8;f.r=20;f.lo=false;f.leaf=R()<.5?1:-1;}   // young bamboo
+      else if(r<.26){f.kind='shoot';f.h=10+R()*12;f.k=160;f.dmp=10;f.whip=1.6;f.wk=.12;}                                  // 筍 bamboo shoot
+      else{const n=3+Math.floor(R()*3),h=9+R()*10;for(let i=0;i<n;i++)f.bl.push([(i-n/2)*2.4,h*(.6+R()*.6),(i-(n-1)/2)*.22+(R()-.5)*.15]);}}
+    else{
+      if(r<.42){const n=2+Math.floor(R()*3),h=26+R()*28;f.kind='reed';f.k=48;f.dmp=4.2;f.whip=4.6;f.wk=.75;f.r=18;   // scorched reeds
+        for(let i=0;i<n;i++)f.bl.push([(i-n/2)*3,h*(.7+R()*.4),(i-(n-1)/2)*.12+(R()-.5)*.12]);f.ember=R()<.5;}
+      else{const n=3+Math.floor(R()*3),h=6+R()*7;for(let i=0;i<n;i++)f.bl.push([(i-n/2)*2.2,h*(.6+R()*.6),(i-(n-1)/2)*.26+(R()-.5)*.2]);f.kind='dry';f.ember=R()<.3;}}
+    out.push(f);}
+  return out;
+}
+function envBox(o){const b=BK[o.k].box,s=o.s;return{x:o.x+b[0]*s,y:GROUND+b[1]*s,w:b[2]*s,h:b[3]*s};}
+const ENV_INK={1:{jar:'#3a2a1f',stone:'#3b3731',wood:'#2c2117',cloth:'#7a3020',dust:'150,136,116',rim:'rgba(230,190,145,.55)'},2:{jar:'#28322f',stone:'#2b3234',wood:'#232b25',cloth:'#7a5a2a',dust:'150,166,162',rim:'rgba(190,220,215,.5)'},
+  3:{jar:'#26140f',stone:'#2c1b15',wood:'#28170f',cloth:'#5c1c10',dust:'140,110,96',rim:'rgba(255,150,90,.55)'}};
+function envBreak(o,ox){
+  o.broken=true;const pal=ENV_INK[ENV.ch]||ENV_INK[1],bx=envBox(o),d=Math.sign(o.x-ox)||(P?P.face:1),n=SET.fx?14:7;
+  const col=o.k==='jar'?pal.jar:o.k==='lantern'?pal.stone:pal.wood;
+  for(let i=0;i<n;i++){const cloth=o.k==='banner'&&i%2===0,strip=o.k==='basket'&&i%2===0;
+    if(ENV.shards.length>=80)ENV.shards.shift();
+    ENV.shards.push({x:bx.x+Math.random()*bx.w,y:bx.y+Math.random()*bx.h*.8,vx:d*rnd(40,300)+rnd(-90,90),vy:-rnd(140,cloth?220:420),r:Math.random()*6,vr:rnd(-14,14),
+      sz:cloth?rnd(5,9):strip?rnd(6,11):rnd(2.5,6.5)*o.s,col:cloth?pal.cloth:col,rim:pal.rim,kind:cloth?'cloth':strip?'strip':'shard',gy:GROUND+rnd(-1,10),life:rnd(1.8,3),rest:false,ph:Math.random()*6});}
+  if(SET.fx)for(let i=0;i<4;i++)ENV.dust.push({x:o.x+rnd(-12,12)+d*i*6,y:GROUND-rnd(6,bx.h*.6),r:rnd(14,26)*o.s,t:0,life:rnd(.7,1.1),rgb:pal.dust});
+  ENV.imp.push({x:o.x,r:80,s:1.6,d:0});
+}
+// the reaction pass: whips from swings, slams, landings, dodges and 精魄; props break under any player hitbox; springs
+function envTick(){
+  if(P!==ENV.P||worldCh!==ENV.ch)envReset();
+  let dt=clamp(clock-ENV.last,0,.05);ENV.last=clock;
+  if(paused||shopOpen||dojoUI||hitstop>0||!P)dt=0;
+  dt*=timeScale;ENV.dt=dt;if(!dt)return;
+  envWeatherTick(dt);
+  const imp=ENV.imp,boxes=ENV.boxes,bodies=ENV.bodies;boxes.length=0;bodies.length=0;
+  const vx0=camX-120,vx1=camX+W+120,live=P.state!=='dead';
+  if(live){
+    const hb=playerHit(P.x,P.face);
+    if(hb){boxes.push(hb,P.x);const key=P.atkId+P.state+(P.state==='sweep'&&P.t>.22?'b':'');
+      if(ENV.key!==key){ENV.key=key;const s=hb.heavy?2.3:1.25,r=hb.w/2+40;imp.push({x:hb.x+hb.w/2,r,s,d:0});for(const c of clones)imp.push({x:c.x+(hb.x+hb.w/2-P.x),r,s:s*.7,d:0});}}
+    else ENV.key=null;
+    for(const c of clones){const cb=playerHit(c.x,P.face);if(cb)boxes.push(cb,c.x);bodies.push({x:c.x,y:c.y,w:16,s:.7,vx:P.vx||0,h:1});}
+    if(P.ground&&!ENV.wasGround)imp.push({x:P.x,r:P.state==='spirit'?150:58,s:P.state==='spirit'?2.4:1,d:0});
+    ENV.wasGround=P.ground;
+    const dg=P.state==='dodge';if(dg&&!ENV.dodging)imp.push({x:P.x,r:62,s:1,d:P.dodgeDir||P.face});ENV.dodging=dg;
+    if(P.state==='spirit')boxes.push({x:P.x-110,y:P.y-150,w:220,h:150},P.x);
+    bodies.push({x:P.x,y:P.y,w:P.state==='spirit'?60:20,s:P.state==='spirit'?1.5:1,vx:P.vx||0,h:clamp(1-(GROUND-P.y)/70,0,1)});}
+  for(const e of enemies){if(e.dead||e.held||e.x<vx0||e.x>vx1)continue;const w=isBoss(e)?40:e.type==='wolf'||e.type==='brute'?30:e.type==='bat'||e.type==='cinder'?10:22;
+    const h=clamp(1-(GROUND-e.y)/70,0,1);if(h>0)bodies.push({x:e.x,y:e.y,w,s:isBoss(e)?1.3:1,vx:e.vx||0,h});}
+  for(const p of proj){if(p.life<=0||p.x<vx0||p.x>vx1)continue;
+    if(p.kind==='quake'){boxes.push({x:p.x-34,y:GROUND-50,w:68,h:50},p.x-p.vx*.1);bodies.push({x:p.x,y:GROUND,w:40,s:1.7,vx:p.vx,h:1});}
+    else if(p.kind==='wave')bodies.push({x:p.x,y:GROUND,w:32,s:1.2,vx:p.vx||0,h:1});}
+  for(const f of spiritFx){
+    if(f.kind==='lava'&&f.t>=0&&f.t<.3){boxes.push({x:f.x-34,y:GROUND-240,w:68,h:240},f.x);if(!ENV.seen.has(f)){ENV.seen.add(f);imp.push({x:f.x,r:110,s:2.4,d:0});}}
+    else if(f.kind==='feather'){boxes.push({x:f.x-16,y:f.y-8,w:32,h:16},f.x-f.vx*.05);if(f.y>=GROUND-6&&!ENV.seen.has(f)){ENV.seen.add(f);imp.push({x:f.x,r:40,s:1,d:Math.sign(f.vx)});}}
+    else if(f.kind==='bite'&&!ENV.seen.has(f)){ENV.seen.add(f);imp.push({x:f.x,r:120,s:2,d:f.face});}}
+  for(const o of ENV.props){if(o.broken||o.x<vx0||o.x>vx1)continue;const ob=envBox(o);
+    for(let i=0;i<boxes.length;i+=2)if(overlap(boxes[i],ob)){envBreak(o,boxes[i+1]);break;}}
+  // flora springs (only what is near the view)
+  const wn=ENV.wind;
+  for(const f of ENV.flora){if(f.x<vx0||f.x>vx1)continue;
+    let tg=wn*f.wk*(.7+.3*Math.sin(clock*2.6+f.x*.013));
+    for(const b of bodies){const dx=f.x-b.x,R=b.w+f.r;if(dx>R||dx<-R)continue;const q=(1-Math.abs(dx)/R)*b.h,side=dx>0?1:dx<0?-1:b.vx<0?-1:1;
+      const t=side*q*b.s*.95+clamp(b.vx/520,-.6,.6)*q;if(Math.abs(t)>Math.abs(tg))tg=t;}
+    for(const m of imp){const dx=f.x-m.x;if(dx>m.r||dx<-m.r)continue;f.v+=(m.d||(dx>0?1:-1))*(1-Math.abs(dx)/m.r)*m.s*f.whip;}
+    f.v+=((tg-f.b)*f.k-f.v*f.dmp)*dt;f.b=clamp(f.b+f.v*dt,-1.4,1.4);
+    if(f.ember&&Math.abs(f.v)>2&&ENV.sparks.length<40&&Math.random()<dt*16){const bl=f.bl[0],a=f.b*.9+bl[2];
+      ENV.sparks.push({x:f.x+bl[0]+Math.sin(a)*bl[1],y:GROUND-Math.cos(a)*bl[1],vx:f.v*12+rnd(-20,20),vy:-rnd(40,110),life:rnd(.5,1),max:1});}}
+  imp.length=0;
+  // ripples where someone walks through water or lands in it
+  if(ENV_WATER[worldCh]&&(ENV.rip-=dt)<=0){ENV.rip=.16;
+    for(const b of bodies)if(b.h>.9&&Math.abs(b.vx)>40&&envWet(b.x,-4)&&ENV.ripples.length<14)ENV.ripples.push({x:b.x+rnd(-6,6),t:0,life:.9,r:rnd(14,22)});}
+  for(const s of ENV.shards){s.life-=dt;if(s.rest)continue;
+    if(s.kind==='cloth'){s.vy+=300*dt;s.vy=Math.min(s.vy,90);s.vx*=1-1.6*dt;s.vx+=wn*120*dt;s.x+=Math.sin(clock*7+s.ph)*30*dt;}else s.vy+=1250*dt;
+    s.x+=s.vx*dt;s.y+=s.vy*dt;s.r+=s.vr*dt;
+    if(s.y>=s.gy){s.y=s.gy;if(s.vy>110&&s.kind!=='cloth'){s.vy*=-.32;s.vx*=.55;s.vr*=.5;}else{s.vy=0;s.vx=0;s.vr=0;s.rest=true;}}}
+  if(ENV.shards.length&&ENV.shards[0].life<=0)ENV.shards=ENV.shards.filter(s=>s.life>0);
+  for(const p of ENV.dust)p.t+=dt;if(ENV.dust.length)ENV.dust=ENV.dust.filter(p=>p.t<p.life);
+  for(const p of ENV.sparks){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy-=30*dt;}if(ENV.sparks.length)ENV.sparks=ENV.sparks.filter(p=>p.life>0);
+  for(const r of ENV.ripples)r.t+=dt;if(ENV.ripples.length)ENV.ripples=ENV.ripples.filter(r=>r.t<r.life);
+}
+// ---- weather: a gust now and then (leaves / ash across the screen, the grass leans), distant lightning over 黑松嶺, ash bursts in 焚天谷
+const LEAF_COL={1:['#9a7848','#6a5232'],2:['#8fb08a','#62806a'],3:['#9a908a','#ff9a4a'],4:['rgba(26,24,30,.75)','rgba(160,34,26,.7)']};
+function envEvent(k){
+  const lo=!SET.fx;
+  if(k==='gust'){const dir=Math.random()<.7?-1:1;ENV.gust={t:0,dur:3.4,dir,s:.65+Math.random()*.35};
+    for(let i=0,n=lo?8:18;i<n;i++)ENV.leaves.push({x:dir<0?W+20+Math.random()*420:-20-Math.random()*420,y:rnd(H*.2,GROUND+30),vx:dir*rnd(240,420),vy:rnd(-30,30),r:Math.random()*6,vr:rnd(-6,6),s:rnd(.7,1.3),c:i%5===4?1:0,ph:Math.random()*6});}
+  else if(k==='bolt'){const pts=[],x=rnd(120,W-120);let px=x,py=96+Math.random()*30;pts.push(px,py);
+    while(py<310){px+=rnd(-13,13)+(Math.random()<.2?rnd(-14,14):0);py+=rnd(7,16);pts.push(px,py);}
+    const br=[],bs=Math.random()<.5?-1:1;{const j=2*(3+Math.floor(Math.random()*4));let bx=pts[j],by=pts[j+1];br.push(bx,by);for(let i=0;i<6;i++){bx+=bs*rnd(4,16);by+=rnd(6,13);br.push(bx,by);}}
+    ENV.bolt={t:0,life:.75,pts,br,x};}
+  else if(k==='ash'){const cx=rnd(80,W-80);for(let i=0,n=lo?12:30;i<n;i++)ENV.ash.push({x:cx+rnd(-200,200),y:-rnd(10,160),vy:rnd(26,60),vx:rnd(-12,12),r:Math.random()*6,vr:rnd(-3,3),s:rnd(1,2.6),ph:Math.random()*6,t:0});}
+}
+function envWeatherTick(dt){
+  const storm=worldCh===2&&boss&&boss.phase===2&&!boss.dead;   // the frost storm already blows: lean with it
+  if(!cine&&!storm&&(ENV.gustIn-=dt)<=0){ENV.gustIn=14+Math.random()*14;envEvent('gust');}
+  if(ENV.gust){const g=ENV.gust;g.t+=dt;const u=clamp(g.t/g.dur,0,1);ENV.wind=g.dir*g.s*Math.pow(Math.sin(Math.PI*u),2);if(u>=1){ENV.gust=null;ENV.wind=0;}}
+  else ENV.wind=storm?-.5:0;
+  for(const l of ENV.leaves){const w=1+Math.abs(ENV.wind)*.8;l.x+=l.vx*w*dt;l.y+=(l.vy+Math.sin(clock*3+l.ph)*40)*dt;l.r+=l.vr*dt;}
+  if(ENV.leaves.length)ENV.leaves=ENV.leaves.filter(l=>l.x>-460&&l.x<W+460&&!(l.vx<0&&l.x<-30)&&!(l.vx>0&&l.x>W+30));
+  const p2=boss&&boss.phase===2&&!boss.dead;
+  if(worldCh===1&&!p2&&!cine&&(ENV.boltIn-=dt)<=0){ENV.boltIn=(bossStarted?30:16)+Math.random()*18;envEvent('bolt');}
+  if(ENV.bolt&&(ENV.bolt.t+=dt)>=ENV.bolt.life)ENV.bolt=null;
+  if(worldCh===3&&!cine&&(ENV.ashIn-=dt)<=0){ENV.ashIn=10+Math.random()*10;envEvent('ash');}
+  for(const a of ENV.ash){a.t+=dt;a.y+=a.vy*dt;a.x+=(a.vx+Math.sin(clock*1.7+a.ph)*16+ENV.wind*160)*dt;a.r+=a.vr*dt;}
+  if(ENV.ash.length)ENV.ash=ENV.ash.filter(a=>a.y<H+10&&a.t<9);
+}
+// world space, behind the clouds' layers of 黑松嶺: a far bolt behind the mountains (SET.flash: no sky glow, no flicker)
+function envSky(){
+  const b=ENV.bolt;if(!b||worldCh!==1)return;const u=b.t/b.life;
+  const I=SET.flash?.45*Math.sin(Math.PI*u):(u<.1?1:u<.18?.3:u<.28?.85:.85*(1-(u-.28)/.72));
+  if(SET.fx&&!SET.flash){ctx.save();ctx.globalCompositeOperation='lighter';glow(b.x,190,240,150,'150,160,200',.16*I);ctx.restore();}
+  ctx.lineCap='round';ctx.lineJoin='round';
+  for(const [lw,a] of [[5,.16],[1.5,.6]]){ctx.strokeStyle=`rgba(220,228,245,${a*I})`;ctx.lineWidth=lw;ctx.beginPath();
+    for(const L of [b.pts,b.br]){ctx.moveTo(L[0],L[1]);for(let i=2;i<L.length;i+=2)ctx.lineTo(L[i],L[i+1]);}ctx.stroke();}
+  ctx.lineCap='butt';ctx.lineJoin='miter';
+}
+// ---- prop sprites (device-resolution caches, like the set pieces): intact and rubble per kind and chapter
+function bkSprite(k,ch,br){const res=cacheRes(),key='bk'+k+ch+(br?1:0)+'|'+res.toFixed(4);let c=VIS[key];if(c)return c;
+  const top=BK[k].top,w=104;c=mkCanvas(w*res,(top+14)*res);const g=c.getContext('2d');g.scale(res,res);g.translate(w/2,top);
+  bkPaint(g,k,ch,br);c.res=res;c.w=w;c.top=top;c.h=top+14;return VIS[key]=c;}
+function bkPaint(g,k,ch,br){
+  const pal=ENV_INK[ch]||ENV_INK[1],hi=ch===2?'rgba(170,205,200,':ch===3?'rgba(255,150,90,':'rgba(225,185,140,';
+  glow(0,2,br?34:22,5,'0,0,0',.55,g);
+  if(br){g.fillStyle='rgba(10,8,8,.42)';for(const [x,y,r] of [[-14,4,13],[8,6,16],[24,3,8],[-30,5,6]]){g.beginPath();g.ellipse(x,y,r,r*.28,0,0,Math.PI*2);g.fill();}}
+  const shards=(col,list)=>{g.fillStyle=col;for(const [x,y,s,a] of list){g.beginPath();g.moveTo(x+Math.cos(a)*s,y+Math.sin(a)*s*.5);g.lineTo(x+Math.cos(a+2.2)*s*.8,y+Math.sin(a+2.2)*s*.4);g.lineTo(x+Math.cos(a+4)*s,y+Math.sin(a+4)*s*.5-1.5);g.closePath();g.fill();}};
+  if(k==='jar'){
+    if(!br){g.fillStyle=pal.jar;g.beginPath();g.moveTo(-7,-37);g.lineTo(7,-37);g.quadraticCurveTo(8,-32,13,-29);g.bezierCurveTo(19,-22,17,-6,9,0);g.lineTo(-9,0);g.bezierCurveTo(-17,-6,-19,-22,-13,-29);g.quadraticCurveTo(-8,-32,-7,-37);g.fill();
+      g.fillStyle='rgba(0,0,0,.35)';g.fillRect(-8,-39,16,3);g.beginPath();g.ellipse(0,-37,6,1.6,0,0,Math.PI*2);g.fill();
+      g.fillStyle='rgba(0,0,0,.22)';g.beginPath();g.moveTo(4,-30);g.bezierCurveTo(16,-22,14,-6,8,0);g.lineTo(9,0);g.bezierCurveTo(17,-6,19,-22,13,-29);g.fill();
+      g.strokeStyle=hi+'.22)';g.lineWidth=2.4;g.lineCap='round';g.beginPath();g.moveTo(-11,-25);g.quadraticCurveTo(-14,-16,-9,-6);g.stroke();
+      g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=1;g.beginPath();g.moveTo(-15,-18);g.quadraticCurveTo(0,-15,15,-18);g.stroke();
+      g.save();g.translate(0,-19);g.rotate(Math.PI/4);g.fillStyle=ch===3?'#7a2c16':'#8e2a1e';g.fillRect(-5,-5,10,10);g.restore();
+      g.fillStyle='rgba(20,10,8,.8)';g.font='900 7px '+FONT;g.textAlign='center';g.fillText(ch===1?'酒':ch===2?'香':'灰',0,-16.5);}
+    else{g.fillStyle=pal.jar;g.beginPath();g.moveTo(-9,0);g.bezierCurveTo(-14,-3,-15,-6,-14,-9);g.lineTo(-9,-6);g.lineTo(-6,-11);g.lineTo(-1,-5);g.lineTo(4,-12);g.lineTo(8,-6);g.lineTo(14,-9);g.bezierCurveTo(15,-6,14,-3,9,0);g.closePath();g.fill();
+      g.fillStyle='rgba(0,0,0,.4)';g.beginPath();g.ellipse(0,-7,10,2,0,0,Math.PI*2);g.fill();
+      shards(pal.jar,[[-24,1,6,.4],[20,2,7,2],[30,0,4,1],[-34,2,4,3],[12,4,5,5],[-18,4,4,4.4]]);
+      g.strokeStyle=hi+'.16)';g.lineWidth=1.2;g.beginPath();g.moveTo(-12,-5);g.lineTo(-8,-3);g.moveTo(18,0);g.lineTo(23,-1);g.stroke();
+      if(ch===1){g.fillStyle='rgba(70,22,16,.35)';g.beginPath();g.ellipse(14,6,22,3,0,0,Math.PI*2);g.fill();}}}
+  else if(k==='lantern'){
+    const stone=pal.stone,win=ch===3?'rgba(255,130,60,.85)':ch===2?'rgba(255,205,140,.8)':'rgba(255,190,120,.7)';
+    if(!br){g.fillStyle=stone;g.fillRect(-14,-6,28,6);g.fillRect(-10,-9,20,3);g.fillRect(-5,-36,10,28);g.fillRect(-12,-40,24,4);g.fillRect(-10,-56,20,16);
+      g.fillStyle=win;g.fillRect(-6,-53,12,10);g.fillStyle=stone;g.fillRect(-1,-53,2,10);g.fillRect(-6,-49,12,1.6);
+      g.beginPath();g.moveTo(-18,-55);g.quadraticCurveTo(-9,-58,0,-66);g.quadraticCurveTo(9,-58,18,-55);g.lineTo(15,-58);g.lineTo(-15,-58);g.closePath();g.fill();
+      g.beginPath();g.arc(0,-67,2.8,0,Math.PI*2);g.fill();
+      g.fillStyle=hi+'.12)';g.fillRect(-14,-6,28,1.2);g.fillRect(-5,-36,2,28);g.fillRect(-10,-56,2,16);
+      g.strokeStyle='rgba(0,0,0,.35)';g.lineWidth=1;g.beginPath();g.moveTo(-3,-30);g.lineTo(-1,-24);g.moveTo(2,-20);g.lineTo(4,-15);g.moveTo(-12,-3);g.lineTo(-6,-2);g.stroke();}
+    else{g.fillStyle=stone;g.fillRect(-14,-6,28,6);g.fillRect(-10,-9,20,3);g.beginPath();g.moveTo(-5,-9);g.lineTo(-5,-17);g.lineTo(-1,-14);g.lineTo(2,-19);g.lineTo(5,-15);g.lineTo(5,-9);g.fill();
+      g.save();g.translate(24,-4);g.rotate(.5);g.beginPath();g.moveTo(-18,4);g.quadraticCurveTo(-9,1,0,-7);g.quadraticCurveTo(9,1,18,4);g.lineTo(15,1);g.lineTo(-15,1);g.closePath();g.fill();g.restore();
+      g.save();g.translate(-22,-6);g.rotate(-.35);g.fillRect(-9,-7,18,13);g.fillStyle='rgba(0,0,0,.5)';g.fillRect(-5,-4,10,8);g.restore();
+      shards(stone,[[-36,2,4,1],[38,3,5,2],[-8,4,3,3],[10,3,4,4]]);g.fillStyle=hi+'.1)';g.fillRect(-14,-6,28,1.2);}}
+  else if(k==='basket'){
+    const wd=pal.wood,lt=ch===2?'rgba(150,170,140,.4)':ch===3?'rgba(170,110,80,.35)':'rgba(170,140,100,.4)';
+    const fill=(pts)=>{g.fillStyle=wd;g.beginPath();g.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);g.closePath();g.fill();};
+    if(!br){
+      if(ch===3){g.fillStyle='#120807';for(const [x,y,r] of [[-8,-30,5],[-1,-32,6],[7,-30,5],[3,-27,5]]){g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}g.fillStyle='rgba(255,120,50,.75)';g.fillRect(-3,-34,2,2);g.fillRect(6,-31,1.6,1.6);}
+      else if(ch===1){g.fillStyle='#2a1d12';for(const [x,y] of [[-7,-30],[1,-32],[8,-29]]){g.beginPath();g.ellipse(x,y,4,5,.3,0,Math.PI*2);g.fill();}}
+      else{g.fillStyle='#cfc2a0';g.fillRect(-9,-38,4,12);g.fillRect(-2,-36,4,10);g.fillStyle='#6e1d18';g.fillRect(-9,-38,4,2);g.fillRect(-2,-36,4,2);}
+      fill([-11,0,-15,-28,15,-28,11,0]);
+      g.strokeStyle=lt;g.lineWidth=1;g.beginPath();for(let y=-24;y<0;y+=5){const w=11+(-y/28)*4;g.moveTo(-w,y);g.lineTo(w,y);}
+      for(let x=-12;x<=12;x+=4){g.moveTo(x*.95,-1);g.lineTo(x*1.2,-27);}g.stroke();
+      g.strokeStyle='rgba(0,0,0,.4)';g.beginPath();for(let y=-21;y<0;y+=5){const w=11+(-y/28)*4;for(let x=-w+2;x<w;x+=4){g.moveTo(x,y);g.lineTo(x+2,y+2);}}g.stroke();
+      g.fillStyle=wd;g.fillRect(-16,-30,32,3);g.fillStyle=lt;g.fillRect(-16,-30,32,1);}
+    else{fill([-16,0,-18,-8,-4,-11,10,-7,18,-4,16,0]);
+      g.strokeStyle=lt;g.lineWidth=1;g.beginPath();g.moveTo(-15,-3);g.lineTo(15,-2);g.moveTo(-16,-6);g.lineTo(8,-7);g.stroke();
+      g.strokeStyle=wd;g.lineWidth=2;g.lineCap='round';g.beginPath();for(const [x,y,l,a] of [[-30,2,12,.2],[22,3,14,-.15],[34,0,9,.5],[-38,4,8,-.3]]){g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);}g.stroke();
+      if(ch===3){g.fillStyle='#120807';for(const [x,y,r] of [[24,1,4],[31,3,3],[-26,2,4],[-20,4,3],[38,4,2.5]]){g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}g.fillStyle='rgba(255,110,40,.55)';g.fillRect(24,-1,1.6,1.6);g.fillRect(-26,0,1.6,1.6);}
+      else if(ch===1){g.fillStyle='#2a1d12';for(const [x,y] of [[26,1],[-28,2],[36,3]]){g.beginPath();g.ellipse(x,y,4,3,.3,0,Math.PI*2);g.fill();}}
+      else{g.fillStyle='#cfc2a0';g.save();g.translate(28,0);g.rotate(-.2);g.fillRect(-6,-2,12,4);g.restore();g.fillRect(-34,-1,10,3);}}}
+  else{ // banner (rubble only; the standing one is drawn live so the cloth can move)
+    g.fillStyle='#16110d';for(const [x,y,r] of [[-6,-2,5],[5,-2,5],[0,-6,4]]){g.beginPath();g.ellipse(x,y,r,r*.7,0,0,Math.PI*2);g.fill();}
+    g.fillStyle=pal.wood;g.beginPath();g.moveTo(-1.8,-4);g.lineTo(-1.8,-30);g.lineTo(0,-26);g.lineTo(1.8,-33);g.lineTo(1.8,-4);g.fill();
+    g.save();g.translate(8,-1);g.rotate(-.06);g.fillRect(0,-1.6,44,3.2);g.restore();
+    g.fillStyle=pal.cloth;g.beginPath();g.moveTo(-34,2);g.quadraticCurveTo(-26,-6,-14,-3);g.quadraticCurveTo(-8,-7,-4,0);g.quadraticCurveTo(-18,5,-34,2);g.fill();
+    g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.moveTo(-26,1);g.quadraticCurveTo(-18,-3,-10,0);g.lineTo(-14,2);g.fill();}
+}
+function drawBannerLive(o){
+  const pal=ENV_INK[ENV.ch]||ENV_INK[1],x=o.x,top=GROUND-124,ch3=ENV.ch===3;
+  glow(x+4,GROUND+2,22,5,'0,0,0',.5);
+  ctx.fillStyle='#16110d';for(const [dx,dy,r] of [[-6,-2,5],[5,-2,5],[0,-6,4]]){ctx.beginPath();ctx.ellipse(x+dx,GROUND+dy,r,r*.7,0,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle=pal.wood;ctx.fillRect(x-1.6,top,3.2,124);ctx.fillRect(x-1,top+4,24,2.4);
+  ctx.beginPath();ctx.moveTo(x-3,top);ctx.lineTo(x,top-9);ctx.lineTo(x+3,top);ctx.fill();
+  const L=72,N=8,wind=ENV.wind*16,off=u=>Math.sin(clock*2.3+u*3+x)*3*u+wind*u*(1+Math.sin(clock*9+u*5)*.15);
+  ctx.fillStyle=pal.cloth;ctx.beginPath();ctx.moveTo(x+2,top+6);
+  for(let i=1;i<=N;i++){const u=i/N;ctx.lineTo(x+2+off(u),top+6+u*L);}
+  ctx.lineTo(x+11+off(.94),top+6+L*.9);
+  for(let i=N;i>=0;i--){const u=i/N;ctx.lineTo(x+20+off(u)-(ch3&&u>.7?Math.sin(i*2.7)*3:0),top+6+u*L-(ch3&&i===N?6:0));}
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle=ch3?'rgba(255,120,50,.45)':'rgba(20,12,8,.6)';ctx.lineWidth=ch3?1.2:1.6;ctx.beginPath();   // ink sigils (ch3: an ember-bitten hem)
+  if(ch3){for(let i=5;i<=N;i++){const u=i/N;ctx.moveTo(x+2+off(u),top+6+u*L);ctx.lineTo(x+20+off(u),top+6+u*L);}ctx.globalAlpha=.6;}
+  else for(let i=0;i<3;i++){const u=.2+i*.24,cx=x+11+off(u),cy=top+6+u*L;ctx.moveTo(cx+4,cy);ctx.arc(cx,cy,4,0,Math.PI*2);ctx.moveTo(cx-6,cy+7);ctx.lineTo(cx+6,cy+7);}
+  ctx.stroke();ctx.globalAlpha=1;
+}
+function drawBreakables(){
+  for(const o of ENV.props){if(o.x<camX-80||o.x>camX+W+80)continue;
+    if(o.k==='banner'&&!o.broken){drawBannerLive(o);continue;}
+    const c=bkSprite(o.k,ENV.ch,o.broken);
+    if(o.s!==1){ctx.save();ctx.translate(o.x,GROUND);ctx.scale(o.s,o.s);ctx.drawImage(c,-c.w/2,-c.top,c.w,c.h);ctx.restore();}
+    else blit(c,c.res,0,0,c.w,c.h,o.x-c.w/2,GROUND-c.top);
+    if(o.k==='lantern'&&!o.broken&&SET.fx){ctx.save();ctx.globalCompositeOperation='lighter';glowSpr(o.x,GROUND-48,34,ENV.ch===3?'255,120,50':'255,200,130',.22);ctx.restore();}}
+}
+// ---- water: a dark mirror strip in the ground band; the fighters above it are mirrored (squashed) and faintly tinted
+function envPool(a,b){const k='wp'+a+'_'+b;if(VIS[k])return VIS[k];const p=new Path2D(),R=vrng(a*.37+b),d=b-a>150?30:b-a>130?24:18,N=Math.ceil((b-a)/10);
+  p.moveTo(a,GROUND+5);for(let i=1;i<=N;i++){const u=i/N;p.lineTo(a+u*(b-a),GROUND+4+Math.sin(u*9+a)*.8+(R()-.5));}
+  for(let i=N;i>=0;i--){const u=i/N,e=Math.pow(Math.sin(Math.PI*u),.55);p.lineTo(a+u*(b-a)+(R()-.5)*3,GROUND+5+d*e*(.8+R()*.25));}
+  p.closePath();return VIS[k]={p,d};}
+function envWater(){
+  const L=ENV_WATER[worldCh];if(!L)return;const c2=worldCh===2,p2=boss&&boss.phase===2&&!boss.dead;
+  for(const [a,b] of L){if(b<camX-80||a>camX+W+80)continue;const {p,d}=envPool(a,b);
+    ctx.save();ctx.clip(p);
+    const g=ctx.createLinearGradient(0,GROUND+4,0,GROUND+6+d);
+    if(c2){g.addColorStop(0,p2?'#2c4854':'#121e24');g.addColorStop(1,p2?'#6a8e9a':'#30505c');}else{g.addColorStop(0,p2?'#2a1210':'#26222a');g.addColorStop(1,p2?'#8a3a20':'#8a5c44');}
+    ctx.fillStyle=g;ctx.fillRect(a-4,GROUND+2,b-a+8,d+10);
+    if(c2){const mx=290-camX*.015+camX;if(mx>a-10&&mx<b+10){ctx.fillStyle='rgba(220,235,238,.35)';ctx.beginPath();ctx.ellipse(mx,GROUND+6+d*.55,9,d*.28,0,0,Math.PI*2);ctx.fill();}}
+    const k=.42,hy=GROUND-d/k;   // squashed mirror; whoever is higher than hy would mirror below the pool's edge (skipped)
+    if(SET.fx){ctx.save();ctx.translate(0,GROUND*(1+k)+4);ctx.scale(1,-k);ctx.globalAlpha=.55;
+      for(const e of enemies){if(e.dead||e.x<a-70||e.x>b+70||e.y<hy)continue;const dr=DRAWERS[e.type];if(dr)dr(e);ctx.globalAlpha=.55;}
+      if(P&&P.state!=='dead'&&P.x>a-50&&P.x<b+50&&P.y>hy){const sa=staffAngle();drawStaff(P.x,P.y,P.face,sa,0,0);MKC=P;drawMonkey(P.x,P.y,P.face,P.state,P.anim,.55,false,sa);MKC=null;}
+      ctx.restore();ctx.globalAlpha=1;}
+    ctx.fillStyle=c2?'rgba(16,30,38,.38)':'rgba(40,30,30,.34)';ctx.fill(p);
+    ctx.strokeStyle=c2?'rgba(205,230,240,.34)':'rgba(245,200,150,.34)';ctx.lineWidth=1;ctx.beginPath();
+    for(let i=0;i<4;i++){const w=14+i*5,x=a+pmod(i*53+clock*(i%2?11:-8),b-a+w)-w,y=GROUND+8+i*(d-6)/4;ctx.moveTo(x,y);ctx.lineTo(x+w,y);}ctx.stroke();
+    for(const r of ENV.ripples){if(r.x<a-10||r.x>b+10)continue;const u=r.t/r.life,rx=r.r*(.3+u);ctx.strokeStyle=`rgba(230,236,232,${(1-u)*.45})`;ctx.beginPath();ctx.ellipse(r.x,GROUND+8+u*3,rx,rx*.16,0,0,Math.PI*2);ctx.stroke();}
+    ctx.restore();
+    ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=1.5;ctx.stroke(p);
+    ctx.strokeStyle=c2?'rgba(200,228,238,.28)':'rgba(245,205,160,.3)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(a+6,GROUND+5.5);ctx.lineTo(b-6,GROUND+5.5);ctx.stroke();   // the far bank catches the light
+  }
+}
+// ---- lava seams (焚天谷): a molten crack in the ground band whose glow pulses over the rocks beside it
+function lavaSprite(a,b){const res=cacheRes(),k='lv'+a+'_'+b+'|'+res.toFixed(4);let c=VIS[k];if(c)return c;
+  const w=b-a+80,h=60,R=vrng(a*.11+3);c=mkCanvas(w*res,h*res);const g=c.getContext('2d');g.scale(res,res);g.translate(40,40);   // origin: seam start at GROUND
+  const L=b-a,path=()=>{g.beginPath();g.moveTo(0,8);for(let i=1;i<=8;i++){const u=i/8;g.lineTo(u*L,6-Math.sin(Math.PI*u)*2+(R()-.5)*2);}for(let i=8;i>=0;i--){const u=i/8;g.lineTo(u*L,8+Math.sin(Math.PI*u)*12+(R()-.5)*2);}g.closePath();};
+  path();const gr=g.createLinearGradient(0,4,0,21);gr.addColorStop(0,'#ffd27a');gr.addColorStop(.45,'#ff7a2a');gr.addColorStop(1,'#a0260a');g.fillStyle=gr;g.fill();
+  g.fillStyle='#1a0b08';for(let i=0;i<6;i++){const x=8+R()*(L-16),y=8+R()*5,s=3+R()*4;g.beginPath();g.moveTo(x-s,y);g.lineTo(x-s*.3,y-s*.4);g.lineTo(x+s,y-s*.1);g.lineTo(x+s*.4,y+s*.4);g.closePath();g.fill();}
+  g.strokeStyle='rgba(30,10,6,.8)';g.lineWidth=1.4;path();g.stroke();
+  for(const [x,s] of [[-16,1],[L+14,-1]]){g.fillStyle='#120807';g.beginPath();g.moveTo(x-14,4);g.lineTo(x-10,-10);g.lineTo(x+1,-15);g.lineTo(x+12,-8);g.lineTo(x+14,4);g.closePath();g.fill();
+    g.strokeStyle='rgba(255,140,60,.55)';g.lineWidth=1.5;g.beginPath();if(s>0){g.moveTo(x+1,-15);g.lineTo(x+12,-8);g.lineTo(x+14,4);}else{g.moveTo(x-14,4);g.lineTo(x-10,-10);g.lineTo(x+1,-15);}g.stroke();}
+  c.res=res;c.w=w;c.h=h;return VIS[k]=c;}
+function envLava(){
+  const L=ENV_LAVA[worldCh];if(!L)return;
+  for(const [a,b] of L){if(b<camX-90||a>camX+W+90)continue;const c=lavaSprite(a,b),pu=.5+.5*Math.sin(clock*2.1+a*.01);
+    ctx.globalAlpha=.8+.2*pu;blit(c,c.res,0,0,c.w,c.h,a-40,GROUND-40);ctx.globalAlpha=1;
+    ctx.save();ctx.globalCompositeOperation='lighter';glow((a+b)/2,GROUND+4,(b-a)*.75+40,34,'255,110,40',(SET.fx?.26:.18)+.1*pu);ctx.restore();}
+}
+function envHeat(){   // 0..1: how much lava light reaches the player's underside (the glowing cracks give everyone a little)
+  let h=.35;const L=ENV_LAVA[3];for(const [a,b] of L){const d=Math.abs(P.x-(a+b)/2)-(b-a)/2;h=Math.max(h,clamp(1-d/170,0,1));}return h;}
+// world space, under the fighters: water, lava, props, then the flora so its blades overlap the props' feet
+function envBack(){
+  if(ENV.ch!==worldCh)return;
+  envWater();envLava();drawBreakables();
+  const F=ENV.flora;if(!F.length)return;
+  const x0=camX-70,x1=camX+W+70,lo=!SET.fx,sw=clock*1.3,G=GROUND+1;ctx.lineCap='round';
+  const blades=(kind,col,lw,hl)=>{ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();
+    for(const f of F){if(f.kind!==kind||f.x<x0||f.x>x1||(lo&&f.lo))continue;const a0=f.b+Math.sin(sw+f.ph)*.05;
+      for(let i=hl?1:0;i<f.bl.length;i+=hl?2:1){const [dx,h,ln]=f.bl[i],a=a0*(.8+h/80)+ln,sx=f.x+dx,am=a*.55;
+        ctx.moveTo(sx,G);ctx.quadraticCurveTo(sx+Math.sin(am)*h*.5,G-Math.cos(am)*h*.5,sx+Math.sin(a)*h,G-Math.cos(a)*h);}}
+    ctx.stroke();};
+  if(worldCh===1){blades('needle','#433e2c',1.4);blades('needle','#6c6446',.9,true);}
+  else if(worldCh===2){
+    blades('tuft','#33463d',1.5);blades('tuft','#53695c',.9,true);
+    ctx.fillStyle='#3c3a27';ctx.beginPath();
+    for(const f of F){if(f.kind!=='shoot'||f.x<x0||f.x>x1)continue;const t=f.b*.5,h=f.h,tx=f.x+Math.sin(t)*h,ty=G-Math.cos(t)*h;ctx.moveTo(f.x-5,G);ctx.quadraticCurveTo(f.x-4,G-h*.5,tx,ty);ctx.quadraticCurveTo(f.x+4,G-h*.5,f.x+5,G);}
+    ctx.fill();ctx.strokeStyle='rgba(170,160,115,.45)';ctx.lineWidth=1;ctx.beginPath();
+    for(const f of F){if(f.kind!=='shoot'||f.x<x0||f.x>x1)continue;const t=f.b*.5,h=f.h;for(const u of [.3,.55]){const y=G-h*u,x=f.x+Math.sin(t)*h*u*u;ctx.moveTo(x-4*(1-u),y+1);ctx.lineTo(x+3*(1-u),y-2);}}
+    ctx.stroke();
+    for(const f of F){if(f.kind!=='stalk'||f.x<x0||f.x>x1)continue;const a=f.b+Math.sin(sw*.8+f.ph)*.04,h=f.h,tx=f.x+Math.sin(a)*h,ty=G-Math.cos(a)*h,cx=f.x+Math.sin(a*.35)*h*.5,cy=G-h*.55;
+      ctx.strokeStyle='#2a3e36';ctx.lineWidth=3.6;ctx.beginPath();ctx.moveTo(f.x,G);ctx.quadraticCurveTo(cx,cy,tx,ty);ctx.stroke();
+      ctx.strokeStyle='rgba(170,210,190,.24)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(f.x-1,G);ctx.quadraticCurveTo(cx-1,cy,tx-1,ty);ctx.stroke();
+      ctx.fillStyle='#1a2823';const q=u=>[(1-u)*(1-u)*f.x+2*(1-u)*u*cx+u*u*tx,(1-u)*(1-u)*G+2*(1-u)*u*cy+u*u*ty];
+      for(const u of [.33,.66]){const [nx,ny]=q(u);ctx.fillRect(nx-2.4,ny-1,4.8,2);}
+      ctx.fillStyle='#2f4a3e';ctx.beginPath();for(let j=0;j<3;j++){const la=a+(j-1)*.7*f.leaf-f.leaf*.4+Math.sin(clock*2+f.ph+j)*.08+f.b*.4,l=12+j*3,ex=tx+Math.sin(la+1.2*f.leaf)*l,ey=ty-Math.cos(la+1.2*f.leaf)*l*.6;
+        ctx.moveTo(tx,ty);ctx.quadraticCurveTo((tx+ex)/2,(ty+ey)/2-3,ex,ey);ctx.quadraticCurveTo((tx+ex)/2,(ty+ey)/2+2,tx,ty);}ctx.fill();}}
+  else if(worldCh===3){
+    blades('dry','#3a2016',1.4);blades('reed','#150a07',1.7);blades('reed','rgba(170,86,48,.55)',.7,true);
+    ctx.fillStyle='#1a0d09';ctx.beginPath();
+    for(const f of F){if(f.kind!=='reed'||f.ember||f.x<x0||f.x>x1)continue;const [dx,h,ln]=f.bl[0],a=f.b*(.8+h/80)+ln+Math.sin(sw+f.ph)*.05,tx=f.x+dx+Math.sin(a)*h,ty=G-Math.cos(a)*h;ctx.moveTo(tx+Math.cos(a)*1.8,ty+Math.sin(a)*1.8);ctx.ellipse(tx,ty,1.8,5,a,0,Math.PI*2);}
+    ctx.fill();
+    const embers=[];for(const f of F){if(!f.ember||f.x<x0||f.x>x1||(lo&&f.lo))continue;const [dx,h,ln]=f.bl[0],a=f.b*(.8+h/80)+ln+Math.sin(sw+f.ph)*.05;embers.push(f.x+dx+Math.sin(a)*h,G-Math.cos(a)*h,1.3+.5*Math.sin(clock*3+f.ph));}
+    if(SET.fx){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(255,110,40,.22)';ctx.beginPath();for(let i=0;i<embers.length;i+=3){ctx.moveTo(embers[i]+4.5,embers[i+1]);ctx.arc(embers[i],embers[i+1],4.5,0,Math.PI*2);}ctx.fill();ctx.restore();}
+    ctx.fillStyle='rgba(255,150,70,.95)';ctx.beginPath();for(let i=0;i<embers.length;i+=3){const r=embers[i+2];ctx.moveTo(embers[i]+r,embers[i+1]);ctx.arc(embers[i],embers[i+1],r,0,Math.PI*2);}
+    ctx.fill();}
+  ctx.lineCap='butt';
+}
+// world space, over the fighters: flying shards and dust, embers off the reeds, the lava light on the player's underside
+function envFront(){
+  if(ENV.ch!==worldCh)return;
+  for(const p of ENV.dust){const u=p.t/p.life,s=p.r*(1+u*1.6);ctx.globalAlpha=(1-u)*.6;ctx.drawImage(puffSprite(p.rgb),p.x-s,p.y-s,s*2,s*2);}
+  ctx.globalAlpha=1;
+  for(const s of ENV.shards){const a=clamp(s.life/.6,0,1);if(a<=0)continue;ctx.globalAlpha=a;
+    if(s.kind==='strip'){ctx.strokeStyle=s.col;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(s.x-Math.cos(s.r)*s.sz,s.y-Math.sin(s.r)*s.sz*.5);ctx.lineTo(s.x+Math.cos(s.r)*s.sz,s.y+Math.sin(s.r)*s.sz*.5);ctx.stroke();continue;}
+    const z=s.sz,c=Math.cos(s.r),n=Math.sin(s.r),fl=s.kind==='cloth'?.5+.5*Math.abs(Math.sin(clock*8+s.ph)):1;
+    ctx.fillStyle=s.col;ctx.beginPath();ctx.moveTo(s.x+c*z,s.y+n*z*fl);ctx.lineTo(s.x-n*z*.8,s.y+c*z*.6*fl);ctx.lineTo(s.x-c*z*.9,s.y-n*z*fl);ctx.lineTo(s.x+n*z*.5,s.y-c*z*.7*fl);ctx.closePath();ctx.fill();
+    if(s.kind==='shard'){ctx.strokeStyle=s.rim;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(s.x+c*z,s.y+n*z);ctx.lineTo(s.x-n*z*.8,s.y+c*z*.6);ctx.stroke();}}
+  ctx.globalAlpha=1;
+  if(ENV.sparks.length){ctx.fillStyle='#ffa050';for(const p of ENV.sparks){ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillRect(p.x-.8,p.y-.8,1.6,1.6);}ctx.globalAlpha=1;}
+  if(worldCh===3&&P&&P.state!=='dead'){const up=clamp(1-(GROUND-P.y)/160,0,1);if(up>0){const h=envHeat(),pu=.8+.2*Math.sin(clock*2.1);
+    ctx.save();ctx.globalCompositeOperation='lighter';glow(P.x,P.y-12,38,30,'255,110,40',(.1+.2*h)*pu*up);ctx.restore();}}
+}
+// screen space, with the ambient motes: leaves on the gust, the ash bursts
+function envWeather(){
+  if(ENV.ch!==worldCh)return;
+  if(ENV.leaves.length){const C=LEAF_COL[worldCh]||LEAF_COL[1];
+    for(let c=0;c<2;c++){ctx.fillStyle=C[c];ctx.beginPath();
+      for(const l of ENV.leaves){if(l.c!==c)continue;const s=l.s*(worldCh===2?6.5:worldCh===3?3:5),co=Math.cos(l.r),si=Math.sin(l.r),fl=.35+.65*Math.abs(Math.sin(clock*6+l.ph));
+        ctx.moveTo(l.x+co*s,l.y+si*s*fl);ctx.lineTo(l.x-si*s*.3,l.y+co*s*.3*fl);ctx.lineTo(l.x-co*s,l.y-si*s*fl);ctx.lineTo(l.x+si*s*.3,l.y-co*s*.3*fl);ctx.closePath();}
+      ctx.fill();}}
+  if(ENV.ash.length){ctx.fillStyle='rgba(150,140,132,.6)';ctx.beginPath();
+    for(const a of ENV.ash){const s=a.s,co=Math.cos(a.r)*s,si=Math.sin(a.r)*s*.6;ctx.moveTo(a.x+co,a.y+si);ctx.lineTo(a.x-si,a.y+co*.6);ctx.lineTo(a.x-co,a.y-si);ctx.closePath();}ctx.fill();}
+}
 function drawMist(cx){
   const st=mistStrip(worldCh);
   for(let j=0;j<3;j++){const f=.8+j*.25,yy=GROUND+10-j*14,x0=pmod(-cx*f+clock*(10+j*6),1600)-620;ctx.globalAlpha=[.11,.08,.06][j];
@@ -7839,21 +8178,24 @@ function drawMist(cx){
 }
 function drawForeground(cx){
   const f=1.35,sp=380;ctx.fillStyle=worldCh===4?'rgba(8,8,11,.9)':worldCh===2?'rgba(4,9,8,.93)':worldCh===3?'rgba(12,4,2,.93)':'rgba(7,6,7,.93)';
-  const i0=Math.floor((cx*f-260)/sp),i1=Math.ceil((cx*f+W+260)/sp);
+  const i0=Math.floor((cx*f-260)/sp),i1=Math.ceil((cx*f+W+260)/sp),wd=ENV.ch===worldCh?ENV.wind:0;
+  // the tall pieces thin out where they would cross the player or the boss (and stay lighter in boss fights), so they never hide a fighter or a tell
+  const fx=[];if(P&&mode!=='title')fx.push(P.x-cx);for(const e of enemies)if(!e.dead&&(isBoss(e)||Math.abs(e.x-P.x)<360))fx.push(e.x-cx);
+  const fade=(a,b)=>{let d=1e9;for(const p of fx)d=Math.min(d,p<a?a-p:p>b?p-b:0);return clamp((d-20)/160,.18,1)*(bossStarted?.7:1);};
   for(let i=i0;i<=i1;i++){const x=i*sp-cx*f+pmod(i*137,120),h=24+pmod(i*53,36);
     ctx.beginPath();ctx.moveTo(x-52,H+2);
-    for(let k=0;k<9;k++){const bx=x-48+k*12,bh=h*(.5+.5*Math.abs(Math.sin(k*1.7+i)))+6;ctx.quadraticCurveTo(bx+3+Math.sin(clock*1.5+k+i)*3,H-bh,bx+9,H+2);}
+    for(let k=0;k<9;k++){const bx=x-48+k*12,bh=h*(.5+.5*Math.abs(Math.sin(k*1.7+i)))+6;ctx.quadraticCurveTo(bx+3+Math.sin(clock*1.5+k+i)*3+wd*12,H-bh,bx+9,H+2);}
     ctx.lineTo(x+62,H+2);ctx.fill();
-    if(pmod(i*7,5)===0){ctx.save();ctx.globalAlpha=.6;
+    if(pmod(i*7,5)===0){ctx.save();const fd=worldCh===2?fade(x+17,x+78):worldCh===4?fade(x+6,x+52):worldCh===3?fade(x-34,x+38):fade(x-24,x+140);ctx.globalAlpha=.6*fd;
       if(worldCh===2){ctx.fillRect(x+20,-10,13,H+20);for(let y=40;y<H;y+=62)ctx.fillRect(x+17,y,19,4);
-        for(let k=0;k<3;k++){ctx.beginPath();ctx.ellipse(x+52,60+k*30,26,4,-.5,0,Math.PI*2);ctx.fill();}}
-      else if(worldCh===4){ctx.globalAlpha=.5;const L=70+pmod(i*41,80),sw=Math.sin(clock*.8+i)*3;   // ink running down from the top edge
+        for(let k=0;k<3;k++){ctx.beginPath();ctx.ellipse(x+52+wd*(8+k*4),60+k*30,26,4,-.5+wd*.2,0,Math.PI*2);ctx.fill();}}
+      else if(worldCh===4){ctx.globalAlpha=.5*fd;const L=70+pmod(i*41,80),sw=Math.sin(clock*.8+i)*3;   // ink running down from the top edge
         ctx.beginPath();ctx.moveTo(x+14,-10);ctx.quadraticCurveTo(x+19+sw,L*.5,x+17+sw,L);ctx.lineTo(x+15+sw,L);ctx.quadraticCurveTo(x+12,L*.4,x+6,-10);ctx.fill();
         ctx.beginPath();ctx.arc(x+16+sw,L+5,3.6,0,Math.PI*2);ctx.fill();
         ctx.beginPath();ctx.moveTo(x+48,-10);ctx.quadraticCurveTo(x+51,L*.3,x+50,L*.55);ctx.lineTo(x+46,-10);ctx.fill();}
       else if(worldCh===3){ctx.beginPath();ctx.moveTo(x-34,H+2);ctx.lineTo(x-8,H-62-pmod(i*31,24));ctx.lineTo(x+20,H-40);ctx.lineTo(x+38,H+2);ctx.fill();}
-      else{ctx.beginPath();ctx.moveTo(x-20,-10);ctx.quadraticCurveTo(x+40,56,x+140,74);ctx.lineTo(x+132,86);ctx.quadraticCurveTo(x+30,78,x-24,26);ctx.fill();
-        for(let k=0;k<5;k++){ctx.beginPath();ctx.ellipse(x+34+k*22,66+k*4,20,6,.3,0,Math.PI*2);ctx.fill();}}
+      else{const bw=wd*10+Math.sin(clock*.9+i)*1.5;ctx.beginPath();ctx.moveTo(x-20,-10);ctx.quadraticCurveTo(x+40,56,x+140+bw,74);ctx.lineTo(x+132+bw,86);ctx.quadraticCurveTo(x+30,78,x-24,26);ctx.fill();
+        for(let k=0;k<5;k++){ctx.beginPath();ctx.ellipse(x+34+k*22+bw*k/4,66+k*4,20,6,.3,0,Math.PI*2);ctx.fill();}}
       ctx.restore();}
   }
 }
@@ -7921,13 +8263,14 @@ function render(){
   if(mode==='title'){drawTitle();if(titleSub!=='lore')drawAmbient(false);if(SET.fx)grainFx(.04);if(toastMsg)panelText(toastMsg.text,hs(26),'#e9dfc8',hs(14));return;}
   if(mode==='story'){drawStory();if(toastMsg)panelText(toastMsg.text,40,'#e9dfc8',hs(14));return;}
   const p2=boss&&boss.phase===2&&!boss.dead;
+  envTick();   // 場景互動: grass springs, breakable props, weather (visual only, reads the game state)
   const sk=shake*SHAKE_K[shakeLv],sx=sk?(Math.random()-.5)*sk:0,sy=sk?(Math.random()-.5)*sk:0;   // 設定 › 畫面震動 關 / 弱 / 標準
   ctx.save();ctx.translate(sx,sy);
   if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;ctx.translate(fx,fy);ctx.scale(zoom,zoom);ctx.translate(-fx,-fy);}
   drawBackdrop(camX,p2);drawGround(camX);
   if(SET.fx)drawMist(camX);
   ctx.save();ctx.translate(-Math.round(camX),0);
-  drawProps();drawDecals();drawSkids();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();
+  drawProps();drawDecals();drawSkids();envBack();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();
   if(worldCh===4)drawMindPool();
   if(arena&&(bossStarted||run.ring)){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
   drawImpactBack();
@@ -7938,7 +8281,7 @@ function render(){
   const inkL=inkLayerBegin();   // impact frame: the fighters turn to ink silhouettes for its first frames
   for(const e of enemies){if(isBoss(e)&&e.dead)continue;ngMark(e,0);drawEnemy(e);ngMark(e,1);if(e.ward>0&&!e.dead)drawWard(e);}
   drawProj();drawNg();drawSpiritFx(false);
-  drawPlayer();drawSpiritFx(true);inkLayerEnd(inkL);
+  drawPlayer();drawSpiritFx(true);inkLayerEnd(inkL);envFront();
   for(const p of parts){const a=clamp(p.life/p.max,0,1);ctx.globalAlpha=a;
     if(p.type==='streak'){ctx.strokeStyle=p.col;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*.035,p.y-p.vy*.035);ctx.stroke();}
     else if(p.type==='skid')continue;   // drawn under the fighters (drawSkids)
@@ -7958,7 +8301,7 @@ function render(){
   ctx.globalAlpha=1;
   ctx.restore();
   drawForeground(camX);
-  drawAmbient(p2);
+  drawAmbient(p2);envWeather();
   ctx.restore();
   vignette(H*.35,H*.9,.55);
   postFx();
@@ -8034,6 +8377,8 @@ Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJob
 // 百妖擂台 hooks: ring (the run's wave state), ringPick (the 加持 choice on screen), ringRes (the last settled run), ringRec (gunpo-arena), mainLabels (title menu rows)
 Object.defineProperties(window.__game,{ring:{get:()=>run&&run.ring||null},ringPick:{get:()=>ringPick},ringRes:{get:()=>ringRes},ringRec:{get:()=>RREC_RING},BLESS:{value:BLESS},
   mainLabels:{get:()=>mainItems().map(it=>it.label)},startRing:{value:startRing},ringPlan:{value:ringPlan}});
+// 場景互動 hooks: env (flora, props, shards, weather state), envEvent('gust' | 'bolt' | 'ash') to trigger a weather event now
+Object.defineProperties(window.__game,{env:{get:()=>ENV},envEvent:{value:k=>envEvent(k)}});
 // 法寶 hooks: the collection, this stage's sites, the trial and the pickup card; ST to check the effects
 Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
   RELICS:{value:RELICS},RELIC_SITES:{value:RELIC_SITES},relicToggle:{value:relicToggle},ST:{get:()=>ST}});
