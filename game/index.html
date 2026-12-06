@@ -778,7 +778,22 @@ let flashFx=0,speedLines=0;
 const SHAKE_N=['關','弱','標準'],SHAKE_K=[0,.45,1];
 let shakeLv=(()=>{const v=store.get('gunpo-shake-lv');return v==='0'||v==='1'||v==='2'?+v:store.get('gunpo-shake')==='0'?0:2;})();
 function setShake(v){shakeLv=(v+3)%3;store.set('gunpo-shake-lv',String(shakeLv));}
-function rumble(a,d){try{const gp=[...navigator.getGamepads()].find(g=>g);const ac=gp&&gp.vibrationActuator;if(ac&&ac.playEffect)ac.playEffect('dual-rumble',{duration:d,strongMagnitude:a,weakMagnitude:a});}catch(e){}}
+// 震動 (設定 › 手把震動 關 / 弱 / 強, 觸控震動 開 / 關): one short pulse per event — taking a hit, 識破, a heavy hit landing,
+// a boss turning (第二階段) and a boss falling. Rate-limited: inside a pulse only a stronger event cuts in. Every call is guarded
+// (no pad, no vibrationActuator, a refused promise, no navigator.vibrate), and nothing here touches game state.
+const BUZZ={hurt:[.7,160,40],perfect:[.45,90,[22,30,22]],heavy:[.5,110,28],phase:[.85,420,[70,40,110]],kill:[1,650,[90,50,160]]};   // [magnitude, ms, vibrate pattern]
+const RUMBLE_N=['關','弱','強'],RUMBLE_K=[0,.5,1];   // 強 = the strength the game always used before the setting existed
+let buzzUntil=0,buzzA=0,buzzLog=[];
+function buzz(kind){
+  const b=BUZZ[kind];if(!b)return;
+  const now=clock;if(now<buzzUntil&&b[0]<=buzzA)return;   // game clock (s): real time in play, frozen while the page is hidden
+  const k=RUMBLE_K[SET.rumble]||0,tv=SET.buzz&&touchUI;if(!k&&!tv)return;
+  buzzUntil=now+Math.max(.09,b[1]*.0008);buzzA=b[0];buzzLog.push(kind);if(buzzLog.length>20)buzzLog.shift();
+  if(k)try{const gps=navigator.getGamepads?navigator.getGamepads():null;let gp=null;if(gps)for(const g of gps)if(g){gp=g;break;}
+    const va=gp&&gp.vibrationActuator;
+    if(va&&va.playEffect){const pr=va.playEffect('dual-rumble',{startDelay:0,duration:b[1],strongMagnitude:Math.min(1,b[0]*k),weakMagnitude:Math.min(1,b[0]*k*.8)});if(pr&&pr.catch)pr.catch(()=>{});}}catch(e){}
+  if(tv&&navigator.vibrate)try{navigator.vibrate(b[2]);}catch(e){}
+}
 let hintMsg=null,hintQueue=[],hintsSeen={},toastMsg=null,newRecord=false,hitRects=[];
 const ATK=[
   {dur:.34,hs:.09,he:.19,dmg:9,lunge:140,st:8,reach:108,a0:-1.0,a1:.55},
@@ -835,8 +850,11 @@ function rushTry(){const r=run,k=rushRk(r.gauntlet?'g':r.ch,r.diff,r.rushNg),e=R
 function rushFinish(){
   const c=rushKey(),d=run.diff,v=run.rushNg?1:0,k=rushRk(c,d,v),st=run.stats,t=run.elapsed,taken=st.taken|0,perfect=st.perfect|0;
   const e=RREC.r[k]||(RREC.r[k]={t:0,g:-1,nh:0,h:-1,w:0,a:0}),old={t:e.t,g:e.g,nh:e.nh},G=rushGrade(c,d,v,t,taken,perfect);
-  rushRes={c,d,v,t,taken,perfect,counters:st.counters|0,hits:st.hits|0,G,prevT:old.t,prevG:old.g,first:!old.t,newT:!old.t||t<old.t,newG:G.g>old.g,nh:!taken,firstNH:!taken&&!old.nh};
-  if(rushRes.newT)e.t=t;if(G.g>e.g)e.g=G.g;if(!taken)e.nh=1;if(e.h<0||taken<e.h)e.h=taken;e.w++;e.a=Math.max(e.a,e.w);rushSave();
+  const slow=st.slow<100?st.slow:0;   // 遊戲速度 below 100% at any point of this fight: a win, but not a record
+  rushRes={c,d,v,t,taken,perfect,counters:st.counters|0,hits:st.hits|0,G,prevT:old.t,prevG:old.g,first:!old.t&&!slow,newT:!slow&&(!old.t||t<old.t),newG:!slow&&G.g>old.g,nh:!taken,firstNH:!slow&&!taken&&!old.nh,slow};
+  e.w++;e.a=Math.max(e.a,e.w);
+  if(slow){rushSave();return;}
+  if(rushRes.newT)e.t=t;if(G.g>e.g)e.g=G.g;if(!taken)e.nh=1;if(e.h<0||taken<e.h)e.h=taken;rushSave();
   if(!v){if(rushRes.newT)store.set('gunpo-rush-'+c+'-'+d,String(t));if(!taken)store.set('gunpo-rushnh-'+c+'-'+d,'1');}
   achGrade();}
 const getBest=d=>parseFloat(store.get('gunpo-best-'+d))||null;
@@ -1146,7 +1164,7 @@ function heldTick(){   // a latched 蓄力 ends once the charge (or pole / thrus
   else{if(!(P.ground&&['idle','run'].includes(P.state)))heavyLatch.t=clock;   // a tap during recovery waits until the player can act
     if(clock-heavyLatch.t>.5||clock-heavyLatch.t0>3){heavyLatch=null;held.heavy=false;}}
 }
-function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;pauseSel=0;if(paused){chargeStop();heavyLatch=null;impact=null;for(const k in held)held[k]=false;}}
+function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;pauseSel=0;if(paused){chargeStop();heavyLatch=null;impact=null;for(const k in held)held[k]=false;clearBuf();}}
 const cyc=n=>(['','一','二','三','四','五','六','七','八','九','十'][n]||String(n))+'周目';   // 2 → 二周目
 const okK=()=>dev()==='touch'?'輕觸':dev()==='pad'?klp('attack'):'Enter',backK=()=>dev()==='pad'?klp('dodge'):'Esc';
 function pauseQuit(){dojoUI=null;if(run&&run.ring){ringFinish();backToRing();return;}if(run&&run.rush&&!run.dojo){backToRush();return;}gauntletNext=0;shopSoon=0;paused=false;mode='title';titleSub='main';saveCache=loadSave();}
@@ -1256,29 +1274,47 @@ function menuInput(k){sfx.menu(k);
     else if(k==='dodge'||k==='pause'||k==='heal')titleSub='main';}
 }
 // ---------- settings (設定) ----------
+const SPEEDS=[100,90,80],STOP_N=['關','弱','標準'],STOP_K=[0,.5,1];
+const lvPref=(k,n,d)=>{const v=store.get(k);return v!==null&&/^\d$/.test(v)&&+v<n?+v:d;};   // a one-digit level 0…n-1, else the default
+const stopK=()=>STOP_K[SET.stop];   // 頓格: every hitstop is multiplied by this (標準 = 1, the game as it always was)
 const pctPref=k=>{const v=parseInt(store.get(k),10);return isNaN(v)?100:clamp(Math.round(v/10)*10,0,100);};
 const SET={music:pctPref('gunpo-vol-music'),sfx:pctPref('gunpo-vol-sfx'),dmg:store.get('gunpo-dmgnum')!=='0',pad:clamp(parseInt(store.get('gunpo-padsize')||'1',10)||0,0,2),fx:store.get('gunpo-fx')?store.get('gunpo-fx')==='1':!touchUI,
-  flash:store.get('gunpo-flash')==='1',big:store.get('gunpo-bigtext')==='1',hold:store.get('gunpo-hold')==='1'};
+  flash:store.get('gunpo-flash')==='1',big:store.get('gunpo-bigtext')==='1',hold:store.get('gunpo-hold')==='1',
+  // 手感與輔助 (all opt-in; the defaults play exactly as before): 手把震動 0 關 / 1 弱 / 2 強, 觸控震動, 遊戲速度 %, 頓格 0 關 / 1 弱 / 2 標準, 預兆高對比
+  rumble:lvPref('gunpo-rumble',3,1),buzz:store.get('gunpo-buzz')==='1',speed:SPEEDS.includes(+store.get('gunpo-speed'))?+store.get('gunpo-speed'):100,
+  stop:lvPref('gunpo-hitstop',3,2),hc:store.get('gunpo-hc')==='1'};
 const PAD_SIZES=['小','中','大'],PAD_SCALE=[.8,1,1.25];
 const hs=s=>SET.big?Math.round(s*1.25):s;   // 提示字體「大」: hint / toast / subtitle panels
 let setSel=0,setOpen=false,setPage='main';
 const onOff=v=>v?'開':'關';
 const flip=(k,store_)=>()=>{SET[k]=!SET[k];store.set(store_,SET[k]?'1':'0');};
-// rows: ch(d) changes the value (◀ ▶ / Enter), act() opens a page; desc may be a function (it can name the current keys)
+// rows: ch(d) changes the value (◀ ▶ / Enter), act() opens a page; desc may be a function (it can name the current keys).
+// Two tabs (SET_TABS); each row names its tab. setRows() is the visible tab, setSel −1 is the tab bar and setRows().length is 返回.
+const SET_TABS=['聲音與畫面','操作與輔助'];
+const cyc3=(k,store_,d)=>{SET[k]=(SET[k]+d+3)%3;store.set(store_,String(SET[k]));};
 const SET_ROWS=[
-  {name:'音樂音量',desc:'背景音樂與環境聲',val:()=>SET.music+'%',bar:()=>SET.music,ch:d=>{SET.music=clamp(SET.music+d*10,0,100);store.set('gunpo-vol-music',String(SET.music));}},
-  {name:'音效音量',desc:'攻擊、受擊等效果音',val:()=>SET.sfx+'%',bar:()=>SET.sfx,ch:d=>{SET.sfx=clamp(SET.sfx+d*10,0,100);store.set('gunpo-vol-sfx',String(SET.sfx));tone(660,880,.08,'triangle',.15);}},
-  {name:'畫面震動',desc:()=>'重擊與受擊時的鏡頭晃動，「弱」約為一半'+(dev()==='kb'&&klb('shake')?'（'+klb('shake')+' 鍵循環切換）':''),val:()=>SHAKE_N[shakeLv],ch:d=>setShake(shakeLv+d)},
-  {name:'減少閃光',desc:'壓低全畫面閃白、狂暴紅光、低血量脈動與受傷閃爍（光敏感適用）',val:()=>onOff(SET.flash),ch:flip('flash','gunpo-flash')},
-  {name:'提示字體',desc:'教學提示、通知與字幕的字體大小',val:()=>SET.big?'大':'標準',ch:flip('big','gunpo-bigtext')},
-  {name:'蓄力方式',desc:()=>SET.hold?'切換：按一下重棍開始蓄力，再按一下出棍（立棍、戳棍同樣）':'按住：按住重棍蓄力，放開出棍',val:()=>SET.hold?'切換':'按住',ch:flip('hold','gunpo-hold')},
-  {name:'傷害數字',desc:'命中與受傷時顯示數值',val:()=>onOff(SET.dmg),ch:flip('dmg','gunpo-dmgnum')},
-  {name:'觸控按鈕大小',desc:touchUI?'畫面上的觸控按鍵':'僅在觸控裝置上顯示',val:()=>PAD_SIZES[SET.pad],ch:d=>{SET.pad=(SET.pad+d+3)%3;store.set('gunpo-padsize',String(SET.pad));}},
-  {name:'畫面效果',desc:'底片顆粒、色調、光束與地面霧氣（低：較省效能）',val:()=>SET.fx?'高':'低',ch:()=>{flip('fx','gunpo-fx')();if(AQ.lowered)AQ.off=true;}},
-  {name:'新手教學',desc:()=>tutDesc(),val:()=>onOff(tutPref()),ch:()=>tutToggle()},
-  {name:'按鍵設定',desc:'重新配置鍵盤與手把的按鍵（每個動作最多兩個鍵）',act:()=>openBinds()}];
-function settingsItem(){return{label:'設定',act:()=>{titleSub='settings';setSel=0;setPage='main';}};}
-function openPauseSettings(){setOpen=true;setSel=0;setPage='main';}
+  {tab:0,name:'音樂音量',desc:'背景音樂與環境聲',val:()=>SET.music+'%',bar:()=>SET.music,ch:d=>{SET.music=clamp(SET.music+d*10,0,100);store.set('gunpo-vol-music',String(SET.music));}},
+  {tab:0,name:'音效音量',desc:'攻擊、受擊等效果音',val:()=>SET.sfx+'%',bar:()=>SET.sfx,ch:d=>{SET.sfx=clamp(SET.sfx+d*10,0,100);store.set('gunpo-vol-sfx',String(SET.sfx));tone(660,880,.08,'triangle',.15);}},
+  {tab:0,name:'畫面震動',desc:()=>'重擊與受擊時的鏡頭晃動，「弱」約為一半'+(dev()==='kb'&&klb('shake')?'（'+klb('shake')+' 鍵循環切換）':''),val:()=>SHAKE_N[shakeLv],ch:d=>setShake(shakeLv+d)},
+  {tab:0,name:'減少閃光',desc:'壓低全畫面閃白、狂暴紅光、低血量脈動與受傷閃爍（光敏感適用）',val:()=>onOff(SET.flash),ch:flip('flash','gunpo-flash')},
+  {tab:0,name:'提示字體',desc:'教學提示、通知與字幕的字體大小',val:()=>SET.big?'大':'標準',ch:flip('big','gunpo-bigtext')},
+  {tab:0,name:'傷害數字',desc:'命中與受傷時顯示數值',val:()=>onOff(SET.dmg),ch:flip('dmg','gunpo-dmgnum')},
+  {tab:0,name:'觸控按鈕大小',desc:touchUI?'畫面上的觸控按鍵':'僅在觸控裝置上顯示',val:()=>PAD_SIZES[SET.pad],ch:d=>{SET.pad=(SET.pad+d+3)%3;store.set('gunpo-padsize',String(SET.pad));}},
+  {tab:0,name:'畫面效果',desc:'底片顆粒、色調、光束與地面霧氣（低：較省效能）',val:()=>SET.fx?'高':'低',ch:()=>{flip('fx','gunpo-fx')();if(AQ.lowered)AQ.off=true;}},
+  {tab:1,name:'蓄力方式',desc:()=>SET.hold?'切換：按一下重棍開始蓄力，再按一下出棍（立棍、戳棍同樣）':'按住：按住重棍蓄力，放開出棍',val:()=>SET.hold?'切換':'按住',ch:flip('hold','gunpo-hold')},
+  {tab:1,name:'手把震動',desc:()=>'受擊、識破、重擊命中、妖王變身與倒下時震動手把'+(gpSeen?'':'（目前未偵測到手把）'),val:()=>RUMBLE_N[SET.rumble],ch:d=>{cyc3('rumble','gunpo-rumble',d);buzzUntil=0;buzz('heavy');}},
+  {tab:1,name:'觸控震動',desc:touchUI?'同樣的時機讓手機短暫震動（部分瀏覽器不支援）':'僅在觸控裝置上有效',val:()=>onOff(SET.buzz),ch:()=>{flip('buzz','gunpo-buzz')();buzzUntil=0;buzz('heavy');}},
+  {tab:1,name:'遊戲速度',desc:()=>SET.speed<100?'戰鬥放慢到 '+SET.speed+'%（音樂不變）；這段時間的 Boss 挑戰、百妖擂台與旅程不列入紀錄與評等':'放慢整個戰鬥，給需要更多反應時間的玩家（音樂與選單不變）',val:()=>SET.speed+'%',
+    ch:d=>{SET.speed=SPEEDS[(SPEEDS.indexOf(SET.speed)+(d<0?-1:1)+SPEEDS.length)%SPEEDS.length];store.set('gunpo-speed',String(SET.speed));}},
+  {tab:1,name:'頓格',desc:'命中時畫面短暫停住的長度（弱約一半，關閉則不停頓）',val:()=>STOP_N[SET.stop],ch:d=>cyc3('stop','gunpo-hitstop',d)},
+  {tab:1,name:'預兆高對比',desc:'敵人出招前的閃光與地面範圍，改用黑框加黃白的醒目標記（色弱適用）',val:()=>onOff(SET.hc),ch:flip('hc','gunpo-hc')},
+  {tab:1,name:'新手教學',desc:()=>tutDesc(),val:()=>onOff(tutPref()),ch:()=>tutToggle()},
+  {tab:1,name:'按鍵設定',desc:'重新配置鍵盤與手把的按鍵（每個動作最多兩個鍵）',act:()=>openBinds()}];
+let setTab=0;
+const setRows=()=>SET_ROWS.filter(r=>r.tab===setTab);
+function setTabTo(t){setTab=(t+SET_TABS.length)%SET_TABS.length;if(setSel>=0)setSel=Math.min(setSel,setRows().length);}
+function settingsItem(){return{label:'設定',act:()=>{titleSub='settings';setSel=0;setTab=0;setPage='main';}};}
+function openPauseSettings(){setOpen=true;setSel=0;setTab=0;setPage='main';}
 function closeSettings(){keyCap=null;setPage='main';if(mode==='title')titleSub='main';else setOpen=false;}
 function applyVolumes(now){
   if(!ac||!musicBus)return;const m=.55*SET.music/100,f=SET.sfx/100;
@@ -1290,9 +1326,11 @@ function setRow(r,d){r.ch(d);applySettings();}
 function settingsInput(k){
   if(setPage==='keys'){bindInput(k);return;}
   sfx.menu(k,1);
-  const n=SET_ROWS.length,r=SET_ROWS[setSel];
-  if(k==='up'||k==='jump')setSel=(setSel+n)%(n+1);
-  else if(k==='down')setSel=(setSel+1)%(n+1);
+  const R=setRows(),n=R.length,r=setSel>=0?R[setSel]:null;
+  if(k==='up'||k==='jump')setSel=setSel<=-1?n:setSel-1;   // wraps through the tab bar (−1) and 返回 (n)
+  else if(k==='down')setSel=setSel>=n?-1:setSel+1;
+  else if(k==='clone'||k==='spell')setTabTo(setTab+(k==='spell'?1:-1));   // the shoulder buttons (LB / RB by default) flip the tab from anywhere
+  else if(setSel<0&&(k==='left'||k==='right'||k==='start'||k==='attack'))setTabTo(setTab+(k==='left'?-1:1));
   else if((k==='left'||k==='right')&&r&&r.ch)setRow(r,k==='left'?-1:1);
   else if(k==='start'||k==='attack'){if(!r)closeSettings();else if(r.act)r.act();else if(!r.bar)setRow(r,1);}
   else if(k==='dodge'||k==='pause'||k==='heal')closeSettings();
@@ -1300,11 +1338,17 @@ function settingsInput(k){
 function drawSettings(){
   if(setPage==='keys'){drawBinds();return;}
   ctx.fillStyle='rgba(6,6,8,.72)';ctx.fillRect(0,0,W,H);
-  const n=SET_ROWS.length,rh=n>10?34:37,bh=rh-5,ty=Math.round(bh/2+6),pw=600,px=W/2-pw/2,ph=56+n*rh+94,py=Math.round((H-ph)/2),y0=py+56;   // eleven rows still fit the 540 stage
+  const R=setRows(),n=R.length,rh=touchUI?42:38,bh=rh-5,ty=Math.round(bh/2+6),pw=600,px=W/2-pw/2,ph=64+n*rh+94,py=Math.round((H-ph)/2),y0=py+64;   // eight rows a tab: fits the 540 stage with room to spare
   ctx.fillStyle='rgba(20,17,14,.96)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.5)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
   ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 24px '+FONT;ctx.fillText('設定',px+24,py+38);
-  ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;ctx.fillText((dev()!=='touch'&&klb('mute')?klb('mute')+' ':'')+'靜音（目前：'+(muted?'靜音':'有聲')+'）',px+pw-24,py+38);
-  SET_ROWS.forEach((r,i)=>{const y=y0+i*rh,sel=i===setSel,ax=px+pw-258,bx=px+pw-62,cx=(ax+48+bx)/2;
+  SET_TABS.forEach((s,i)=>{const w=116,x=px+88+i*(w+8),y=py+12,on=setTab===i,f=on&&setSel===-1;
+    ctx.fillStyle=on?'rgba(217,164,65,.2)':'rgba(8,8,10,.5)';ctx.fillRect(x,y,w,34);
+    ctx.strokeStyle=f?'#ffd36b':on?'#d9a441':'rgba(217,164,65,.28)';ctx.lineWidth=f?2:1;ctx.strokeRect(x+.5,y+.5,w-1,33);
+    ctx.textAlign='center';ctx.fillStyle=on?'#ffe6a0':'#c9bfa8';ctx.font='900 15px '+FONT;ctx.fillText(s,x+w/2,y+23);
+    hitRects.push({x,y,w,h:34,act:()=>{if(setTab!==i){setTab=i;setSel=0;}}});});
+  ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;ctx.fillText((dev()!=='touch'&&klb('mute')?klb('mute')+' ':'')+'靜音（目前：'+(muted?'靜音':'有聲')+'）',px+pw-24,py+36);
+  brushLine(px+20,py+56,px+pw-20,1,'rgba(217,164,65,.35)');
+  R.forEach((r,i)=>{const y=y0+i*rh,sel=i===setSel,ax=px+pw-258,bx=px+pw-62,cx=(ax+48+bx)/2;
     if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,bh);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,bh);}
     hitRects.push({x:px+10,y,w:pw-20,h:bh,act:()=>{const was=setSel===i;setSel=i;if(r.act)r.act();else if(touchUI&&was&&!r.bar)setRow(r,1);}});   // touch: tapping the selected row again changes it
     ctx.textAlign='left';ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 16px '+FONT;ctx.fillText(r.name,px+28,y+ty);
@@ -1316,14 +1360,15 @@ function drawSettings(){
       ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(g,x+24,y+ty);
       hitRects.push({x,y,w:48,h:bh,act:()=>{setSel=i;setRow(r,d);}});});
     ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 17px '+FONT;ctx.fillText(r.val(),cx,y+ty);});
-  const r=SET_ROWS[setSel],ly=y0+n*rh+24,sel=!r;
-  if(r){ctx.textAlign='center';ctx.fillStyle='rgba(255,214,140,.9)';ctx.font='500 13px '+FONT;ctx.fillText(txt(r.desc),W/2,y0+n*rh+14);}
+  const r=setSel>=0?R[setSel]:null,ly=y0+n*rh+24,sel=setSel===n;
+  const dsc=setSel<0?(dev()==='touch'?'輕觸分頁切換':dev()==='pad'?'左右切換分頁（'+klp('clone')+' / '+klp('spell')+' 隨時可切換）':navKey('left','ArrowLeft')+' / '+navKey('right','ArrowRight')+' 切換分頁'):r?txt(r.desc):'';
+  if(dsc){ctx.textAlign='center';ctx.fillStyle='rgba(255,214,140,.9)';fitText(dsc,W/2,y0+n*rh+14,pw-24,hs(13));}
   ctx.fillStyle=sel?'rgba(217,164,65,.14)':'rgba(255,255,255,.03)';ctx.fillRect(px+10,ly,pw-20,40);
   if(sel){ctx.fillStyle='#d9a441';ctx.fillRect(px+10,ly,3,40);}
   ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 17px '+FONT;ctx.fillText('返回',W/2,ly+27);
   hitRects.push({x:px+10,y:ly,w:pw-20,h:40,act:closeSettings});
-  ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
-  ctx.fillText(dev()==='touch'?'輕觸 ◀ ▶ 調整（再點一下選中的項目也可切換），輕觸返回離開':navHint({ud:'選擇',lr:'調整',ok:'確定',back:'返回'})+'　設定自動儲存',W/2,py+ph-10);
+  ctx.fillStyle='rgba(201,191,168,.6)';
+  fitText(dev()==='touch'?'輕觸分頁切換，輕觸 ◀ ▶ 調整（再點一下選中的項目也可切換），輕觸返回離開':navHint({ud:'選擇',lr:'調整',ok:'確定',back:'返回'})+'　設定自動儲存',W/2,py+ph-10,pw-24,12);
 }
 applySettings();
 // ---- 按鍵設定: 鍵盤 / 手把 tabs. Pick a slot, press the new key (Esc cancels, Backspace clears the slot).
@@ -1673,7 +1718,7 @@ function updatePlayer(dt){
       const sh=nearShrine();
       if(sh&&P.ground&&(take('interact')||take('up'))){openShop(sh);break;}
       if(ST.pole&&P.ground&&held.heavy&&take('up')){P.charge=0;startPole();break;}
-      if((take('jump')||take('up'))&&P.ground){P.vy=-640;P.ground=false;P.airUsed=false;dust(P.x,6);sfx.jump();}
+      if(P.ground&&(take('jump')||take('up'))){P.vy=-640;P.ground=false;P.airUsed=false;dust(P.x,6);sfx.jump();}
       if(take('dodge'))tryDodge(move);
       else if(!P.ground&&!P.airUsed&&take('attack')){P.airUsed=true;newHit();setP('air');spend(6);sfx.swing(4);}
       else if(!P.ground&&take('heavy')){setP('plunge');P.vy=-160;newHit();spend(10);}
@@ -1688,7 +1733,7 @@ function updatePlayer(dt){
       const a=ATK[P.combo];
       P.vx=P.t<a.hs?P.face*a.lunge:P.vx*.82;
       if(a.spin&&P.t>=a.mid&&!P.midDone){P.midDone=true;newHit();sfx.swing(3);}
-      if(P.t>a.hs*.5&&take('attack'))P.queued=true;
+      if(P.combo<3&&P.t>a.hs*.5&&take('attack'))P.queued=true;   // the finisher has no follow-up: a late press stays buffered and opens a new chain
       if(P.t>a.he&&take('dodge'))tryDodge(move);
       else if(P.t>a.he&&held.heavy&&P.combo>=1&&P.combo<3){if(ST.thrust&&held.down)enterThrust(.3);else{setP('charge');P.charge=.3;buf.heavy=0;sfx.charge();}}
       else if(P.t>=a.dur){if(P.queued&&P.combo<3){if(!startAttack(P.combo+1))setP('idle');}else setP('idle');}
@@ -1811,7 +1856,7 @@ function damageEnemy(e,hb,mult,ox,main){
   if((e.ward>0&&wardHit(e,hb,main,mult))||(XEN[e.type]&&XEN[e.type].pre&&XEN[e.type].pre(e,hb,main)))return;
   if(e.type==='shield'&&e.frozen<=0&&GUARD[e.state]&&Math.sign(ox-e.x)===e.face&&!hb.breaker){
     sparks(e.x+e.face*24,e.y-78,10);sfx.clang();e.guardFlash=.15;
-    if(main){P.vx=-P.face*200;hitstop=.05;addText(e.x,e.y-140,'格擋','#9aa3a8',18);if(e.elite)eliteBash(e);}
+    if(main){P.vx=-P.face*200;hitstop=.05*stopK();addText(e.x,e.y-140,'格擋','#9aa3a8',18);if(e.elite)eliteBash(e);}
     return;
   }
   let dmg=hb.dmg*mult*ST.dmg;if(hb.counter)dmg*=ST.counter;if(e.frozen>0)dmg*=1.2;if(e.state==='stagger'||e.state==='landed')dmg*=1.4;if(e.state==='broken')dmg*=1.4;if(run.ring)dmg*=ringVs(e);
@@ -1820,7 +1865,7 @@ function damageEnemy(e,hb,mult,ox,main){
   e.hitK=1;e.hitD=Math.sign(e.x-ox)||P.face;e.hitH=hb.heavy?1:0;   // presentation: hit reaction pose (drawEnemy)
   if(!hb.heavy)P.focus=Math.min(3,P.focus+.13*mult*ST.focus);
   if(hb.counter&&main)P.focus=Math.min(3,P.focus+.4*ST.focus);
-  if(main){hitstop=hb.heavy?.13:.055;shake=Math.max(shake,hb.heavy?9:3);if(hb.heavy){sfx.heavy();rumble(.5,110);}else sfx.hit();}else sfx.hit(.5);
+  if(main){hitstop=(hb.heavy?.13:.055)*stopK();shake=Math.max(shake,hb.heavy?9:3);if(hb.heavy){sfx.heavy();buzz('heavy');}else sfx.hit();}else sfx.hit(.5);
   if(hb.heavy&&e.frozen>0&&!(e.type==='crane'&&e.y<GROUND))e.frozen=0;
   const bx=enemyBox(e);
   if(SET.dmg)addText(e.x+rnd(-15,15),bx.y-8,dmg,hb.heavy?'#ffd36b':main?'#efe6d2':'#e8c46a',hb.heavy?30:main?20:16);
@@ -1850,7 +1895,7 @@ function damageEnemy(e,hb,mult,ox,main){
   if(e.hp<=0){e.hp=0;killEnemy(e);}
 }
 function killEnemy(e){
-  if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];if(!run.ring)subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.3;slowT=1.2;if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
+  if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];if(!run.ring)subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.3;slowT=1.2;buzz('kill');if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
     kickZoom(1.18,2,{x:e.x,y:GROUND-100});flashFx=.24;proj=proj.filter(p=>p.kind==='quake');e.hasBlade=true;e.rolling=false;
     {const kb=enemyBox(e);impactFx(e.x,kb.y+kb.h*.45,'kill',e.x>P.x?1:-1);}return;}
   e.dead=true;e.state='dead';e.t=0;sfx.puff();burst(e.x,e.y-30,14,'#3c3f44',200,.9,400);{const kb=enemyBox(e);inkBurst(e.x,kb.y+kb.h*.5,10,260,11);wisps(e.x,kb.y+kb.h,6,kb.w*.4);}inkSplat(e.x,7);P.focus=Math.min(3,P.focus+.3*ST.focus);gainEss(e);unlockLore(e.type);
@@ -1867,7 +1912,7 @@ function bossDefeated(e){
   gainEss(e);
   if(worldCh<3){mode='clear';winT=0;step=0;clearedCh=worldCh;run.ch=worldCh+1;saveRun('start');}
   else{mode='win';winT=0;step=0;newRecord=false;const b=getBest(run.diff);
-    if(!run.ng&&(!b||run.elapsed<b)){newRecord=true;store.set('gunpo-best-'+run.diff,String(run.elapsed));}
+    if(!run.ng&&!(run.stats&&run.stats.slow<100)&&(!b||run.elapsed<b)){newRecord=true;store.set('gunpo-best-'+run.diff,String(run.elapsed));}
     store.set('gunpo-save',JSON.stringify(Object.assign({},run,{ch:1,ng:(run.ng||0)+1,cp:'start',elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0}})));
     startEnding(()=>{mode='win';winT=0;step=0;});}
 }
@@ -2212,7 +2257,7 @@ function shatterWard(o,loud){if(!(o.ward>0))return;o.ward=0;o.wardBy=null;o.mirr
 function wardHit(e,hb,main,mult){ // true = the blow was soaked by the ward
   if(hb.heavy||hb.breaker){shatterWard(e,true);return false;}
   e.ward-=hb.dmg*(mult||1)*ST.dmg;e.wardHitAt=clock;const b=enemyBox(e);sparks(e.x+(P.x<e.x?-1:1)*(b.w*.5+10),b.y+b.h*.45,6,'#cfeeff');
-  if(main){hitstop=.04;P.focus=Math.min(3,P.focus+.05*ST.focus);sfx.wardHit();if(e.mirror)mirrorNova(e);}
+  if(main){hitstop=.04*stopK();P.focus=Math.min(3,P.focus+.05*ST.focus);sfx.wardHit();if(e.mirror)mirrorNova(e);}
   if(e.ward<=0)shatterWard(e,true);
   return true;
 }
@@ -2574,12 +2619,12 @@ function hurtPlayer(dmg,fromX){
   const dodging=P.state==='dodge'&&P.t<.28;
   if(dodging||P.inv>0){
     if(dodging&&!P.perfect&&P.t<ST.perfect){P.perfect=true;run.stats.perfect++;achUnlock('perfect');P.focus=Math.min(3,P.focus+.6*ST.focus);P.counterT=.75;P.lastAtkX=fromX;
-      timeScale=.3;slowT=.45;kickZoom(1.1,.4);sfx.perfect();addText(P.x,P.y-120,'識破','#ffd36b',30);flashFx=.14;speedLines=.4;burst(P.x,P.y-50,24,'#ffd36b',200,.6);impactFx(P.x,P.y-56,'perfect',P.face);
+      timeScale=.3;slowT=.45;kickZoom(1.1,.4);sfx.perfect();buzz('perfect');addText(P.x,P.y-120,'識破','#ffd36b',30);flashFx=.14;speedLines=.4;burst(P.x,P.y-50,24,'#ffd36b',200,.6);impactFx(P.x,P.y-56,'perfect',P.face);
       hint('counter',()=>'識破之後立刻按 '+kl('attack')+'，可施展「反擊」');}
     return false;
   }
   dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*ngLv())*(run.ring?ringDmgK():1)));
-  P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;sfx.hurt();rumble(.7,160);shake=Math.max(shake,7);hitstop=.07;
+  P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;sfx.hurt();buzz('hurt');shake=Math.max(shake,7);hitstop=.07*stopK();
   if(SET.dmg)addText(P.x,P.y-110,'-'+dmg,'#e0614f',22);burst(P.x,P.y-50,14,'#b8322a',180,.5,300);
   if(run.dojo&&P.hp<=0){P.hp=P.maxHp;addText(P.x,P.y-170,'木人手下留情','#9fd18b',16);}   // the dojo never knocks you out
   if(tutOn()&&P.hp<=0)P.hp=1;   // nor does the 新手教學
@@ -2643,13 +2688,13 @@ function update(rdt){
   if(mode==='story'){if(story){if(story.ending)endingTick(rdt);else story.t+=rdt;}return;}
   if(ringPick&&!paused)ringPick.t+=rdt;   // 百妖擂台 加持: the choice holds the fight (its key guard runs on real time)
   if(mode==='title'||paused||shopOpen||dojoUI||ringPick)return;
+  if(SET.speed<100&&mode==='play'){rdt*=SET.speed/100;if(run&&run.stats&&!run.dojo)run.stats.slow=Math.min(run.stats.slow||100,SET.speed);}   // 遊戲速度: the fight runs slower; the run is marked (no records / grades)
   impactTick(rdt);
   if(subtitle){subtitle.life-=rdt;if(subtitle.life<=0)subtitle=null;}
-  if(boss&&boss.phase===2&&!boss.said2&&boss.state!=='dying'){boss.said2=1;bossSay(boss,1);}
+  if(boss&&boss.phase===2&&!boss.said2&&boss.state!=='dying'){boss.said2=1;bossSay(boss,1);buzz('phase');}
   if(boss&&boss.phase===2&&!boss.p2fx&&boss.state==='roar'){boss.p2fx=1;impactFx(boss.x,GROUND-(boss.type==='golem'?130:100),'rage',boss.face);}   // 怒: the transformation beat
   if(gauntletNext>0){gauntletNext-=rdt;if(gauntletNext<=0&&mode==='play'){run.carry={hp:Math.min(P.maxHp,P.hp+30),gourd:Math.min(P.maxGourd,P.gourd+1),focus:P.focus,soul:P.soul||0};run.ch++;resetWorld('rush');clearBuf();return;}}
   if(shopSoon>0){shopSoon-=rdt;if(shopSoon<=0&&mode==='play'){openShop(SHRINES[0]);return;}}
-  for(const k in buf)buf[k]=Math.max(0,buf[k]-rdt);
   if(slowT>0){slowT-=rdt;if(slowT<=0)timeScale=1;}
   if(banner){banner.life-=rdt;if(banner.life<=0)banner=null;}
   if(cine){cine.t+=rdt;if(cine.t>=cine.dur)cine=null;}
@@ -2660,6 +2705,7 @@ function update(rdt){
   if(mode==='dead')deadT+=rdt;
   if(mode==='win'||mode==='clear')winT+=rdt;
   if(hitstop>0){hitstop-=rdt;return;}
+  for(const k in buf)buf[k]=Math.max(0,buf[k]-rdt);   // after the hitstop: a press made during the freeze still has its whole window when the fight moves again
   const dt=rdt*timeScale;
   if(mode==='play')run.elapsed+=rdt;
   updatePlayer(dt);
@@ -3590,7 +3636,11 @@ function drawPlayer(){
 
 // ---------- drawing: enemies ----------
 function hpBar(e,y){if(e.dead||e.hp>=e.maxHp)return;const w=56;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(e.x-w/2,y,w,5);ctx.fillStyle='#b8322a';ctx.fillRect(e.x-w/2,y,w*e.hp/e.maxHp,5);}
-function glint(x,y,t,col){ctx.save();ctx.globalAlpha=.9;ctx.fillStyle=col||'#ff4a2a';const s=1+Math.sin(t*40)*.25;ctx.beginPath();ctx.moveTo(x-11*s,y);ctx.lineTo(x,y-3*s);ctx.lineTo(x+11*s,y);ctx.lineTo(x,y+3*s);ctx.fill();ctx.restore();}
+function glint(x,y,t,col){ctx.save();
+  if(SET.hc){const s=1.3+Math.sin(t*40)*.2;ctx.lineJoin='round';   // 預兆高對比: a white diamond with a black edge inside a black + yellow ring, whatever the enemy's colour
+    ctx.beginPath();ctx.arc(x,y,19*s,0,Math.PI*2);ctx.lineWidth=6;ctx.strokeStyle='#000';ctx.stroke();ctx.lineWidth=3;ctx.strokeStyle=HC_Y;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-14*s,y);ctx.lineTo(x,y-6*s);ctx.lineTo(x+14*s,y);ctx.lineTo(x,y+6*s);ctx.closePath();ctx.lineWidth=4;ctx.strokeStyle='#000';ctx.stroke();ctx.fillStyle='#fff';ctx.fill();
+    ctx.restore();return;}ctx.globalAlpha=.9;ctx.fillStyle=col||'#ff4a2a';const s=1+Math.sin(t*40)*.25;ctx.beginPath();ctx.moveTo(x-11*s,y);ctx.lineTo(x,y-3*s);ctx.lineTo(x+11*s,y);ctx.lineTo(x,y+3*s);ctx.fill();ctx.restore();}
 function drawSeal(x,y,r){ctx.save();ctx.translate(x,y);ctx.rotate(clock*.8);ctx.strokeStyle='rgba(255,211,107,.8)';ctx.lineWidth=2;
   ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.beginPath();for(let i=0;i<8;i++){const a=i/8*Math.PI*2;ctx.moveTo(Math.cos(a)*r*.6,Math.sin(a)*r*.6);ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.stroke();ctx.restore();}
 const _enShC={};let enDet=true; // fine detail only when enemies are drawn large enough to see it
@@ -5124,6 +5174,38 @@ function drawProj(){
   }
 }
 
+// ---- 預兆高對比 (設定 › 預兆高對比): over the projectiles, every ground warning also gets a thick black ring with a dashed yellow one,
+// a white ring that grows to the full reach, and a yellow「!」plate, so it reads by brightness and shape alone (red, blue and orange
+// warnings all look the same). Glints switch to a white diamond in a black / yellow ring inside glint(). Drawing only.
+const HC_Y='#ffe600';
+function hcBang(x,y){ctx.beginPath();ctx.moveTo(x,y-14);ctx.lineTo(x+12,y+7);ctx.lineTo(x-12,y+7);ctx.closePath();ctx.lineJoin='round';ctx.lineWidth=4;ctx.strokeStyle='#000';ctx.stroke();ctx.fillStyle=HC_Y;ctx.fill();
+  ctx.fillStyle='#000';ctx.fillRect(x-1.5,y-7,3,8);ctx.fillRect(x-1.5,y+2.5,3,3);}
+function hcRing(x,rx,k){k=clamp(k,0,1);const h=clamp(rx*.13,6,13),r=Math.max(8,rx*(.3+.7*k)),hr=h*r/rx;
+  ctx.save();ctx.fillStyle=`rgba(255,230,0,${.12+.2*k})`;ctx.beginPath();ctx.ellipse(x,GROUND+3,r,hr,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(x,GROUND+3,rx,h,0,0,Math.PI*2);ctx.lineWidth=6;ctx.strokeStyle='#000';ctx.stroke();
+  ctx.setLineDash([12,8]);ctx.lineDashOffset=-clock*40;ctx.lineWidth=3;ctx.strokeStyle=HC_Y;ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.ellipse(x,GROUND+3,r,hr,0,0,Math.PI*2);ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
+  hcBang(x,GROUND-h-14);ctx.restore();}
+function drawHC(){
+  for(const p of proj){if(!(p.life>0))continue;const t=p.t;
+    switch(p.kind){
+      case 'pillar':if(t>=0&&t<p.warn)hcRing(p.x,40,t/p.warn);break;
+      case 'rain':if(t<p.warn)hcRing(p.x,31,t/p.warn);break;
+      case 'sigil':if(t>=0&&t<p.warn)hcRing(p.x,84,t/p.warn);break;
+      case 'nova':if(t<p.warn)hcRing(p.x,p.r,t/p.warn);break;
+      case 'rift':{const at=RIFT_AT[p.n];if(at!==undefined&&t<at&&at-t<.6)hcRing(p.x,p.hw+6,1-(at-t)/.6);break;}
+      case 'mirror':if(p.st==='wind')hcRing(p.tx,100,p.st_t/.6);break;
+      case 'magma':{const S=MAGMA[p.n];if(!S||t>=S[0]||S[0]-t>.8||!arena)break;const y=GROUND-S[1],k=1-(S[0]-t)/.8;   // the coming surge's height across the arena
+        ctx.save();ctx.beginPath();ctx.moveTo(arena.l,y);ctx.lineTo(arena.r,y);ctx.lineWidth=6;ctx.strokeStyle='#000';ctx.stroke();
+        ctx.setLineDash([16,10]);ctx.lineDashOffset=-clock*50;ctx.lineWidth=3;ctx.strokeStyle=HC_Y;ctx.stroke();ctx.setLineDash([]);
+        ctx.fillStyle=`rgba(255,230,0,${.08+.14*k})`;ctx.fillRect(arena.l,y,arena.r-arena.l,GROUND-y);
+        for(let x=camX+90;x<camX+W;x+=260)hcBang(x,y-20);ctx.restore();break;}
+    }}
+  for(const e of enemies){if(e.dead||e.frozen>0)continue;const st=e.state,t=e.t;
+    if(e.type==='pango'&&st==='tell')hcRing(e.x,52,t/.62);
+    else if(e.type==='crane'&&st==='diveWind'&&e.tx!==undefined)hcRing(e.tx,60,1);
+    else if(e.type==='shade'&&st==='leap'&&!e.landed&&e.tx!==undefined&&t>SH_LEAP[0]/e.spd)hcRing(e.tx,115,(t-SH_LEAP[0]/e.spd)/((SH_LEAP[1]+SH_LEAP[2])/e.spd));}
+}
 // ---- 二周目 drawing: elite flame aura + 「精」 seal (ngMark, called before and after each enemy drawer), mirror-ward sheen,
 // and the NG projectiles (drawNg): rift, firepatch, nova, arc, mirror, magma ----
 const NG_FLAME={1:['128,20,14','214,64,34','255,204,112'],2:['118,18,24','206,58,46','246,214,150'],3:['16,6,4','196,52,18','255,206,112'],4:['24,12,14','190,44,34','240,220,200']};
@@ -5292,8 +5374,12 @@ function skillIcon(cx,cy,ch,cd,max,active,key){
 function essIcon(x,y,s){ctx.fillStyle='#ffd36b';ctx.beginPath();ctx.moveTo(x,y-s);ctx.lineTo(x+s*.7,y);ctx.lineTo(x,y+s);ctx.lineTo(x-s*.7,y);ctx.fill();
   ctx.fillStyle='rgba(150,90,20,.5)';ctx.beginPath();ctx.moveTo(x,y-s);ctx.lineTo(x+s*.7,y);ctx.lineTo(x,y+s);ctx.closePath();ctx.fill();
   ctx.fillStyle='rgba(255,250,225,.85)';ctx.beginPath();ctx.moveTo(x,y-s);ctx.lineTo(x-s*.38,y-s*.42);ctx.lineTo(x,y-s*.1);ctx.fill();}
+// 遊戲速度 below 100%: a small amber tag (HUD, under the gourd row; pause screen, beside the title)
+function speedTag(x,y,align){if(SET.speed>=100)return;const s='速度 '+SET.speed+'%';ctx.font='900 12px '+FONT;const w=ctx.measureText(s).width+14,x0=align==='center'?x-w/2:x;
+  ctx.fillStyle='rgba(10,8,6,.7)';ctx.fillRect(x0,y-13,w,19);ctx.strokeStyle='rgba(255,211,107,.75)';ctx.lineWidth=1;ctx.strokeRect(x0+.5,y-12.5,w-1,18);
+  ctx.fillStyle='#ffd36b';ctx.textAlign='center';ctx.fillText(s,x0+w/2,y+1);}
 function drawHUD(){
-  const x=28,y=30;
+  const x=28,y=30;speedTag(x-6,y+64);
   {const b=brushSprite('hud',440,110,'0,0,0',3);ctx.globalAlpha=.6;blit(b,b.res,0,0,440,110,x-34,y-44);}ctx.globalAlpha=1;
   ctx.fillStyle='#e9dfc8';ctx.font='900 15px '+FONT;ctx.textAlign='left';ctx.fillText('石猿',x,y-6);
   ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 11px '+FONT;ctx.fillText((run.dojo?'修行場':run.ring?'百妖擂台':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰'):CH[worldCh].name)+' · '+DIFF[run.diff].name+(ngLv()?' · '+cyc(ngLv()+1):''),x+42,y-7);
@@ -5514,11 +5600,13 @@ function drawRushWin(){
   if(p>0&&!R.stamped){R.stamped=1;sfx.buy();if(R.G.g===3)sfx.gong();shake=Math.max(shake,R.G.g>=2?5:3);}
   ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('評等',sx,py+30);
   gradeSeal(sx,sy+6,92,R.G.g,p,-.1);
-  if(p>=1&&R.newG&&R.prevG>=0){ctx.fillStyle='#ffd36b';ctx.font='900 '+hs(13)+'px '+FONT;ctx.fillText('評等新高（舊：'+GRADE_N[R.prevG]+'）',sx,py+ph-16);}
+  if(p>=1&&R.slow){ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText('速度 '+R.slow+'% · 僅供參考',sx,py+ph-16);}
+  else if(p>=1&&R.newG&&R.prevG>=0){ctx.fillStyle='#ffd36b';ctx.font='900 '+hs(13)+'px '+FONT;ctx.fillText('評等新高（舊：'+GRADE_N[R.prevG]+'）',sx,py+ph-16);}
   else if(p>=1&&R.prevG>=0&&!R.newG){ctx.fillStyle='rgba(201,191,168,.55)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText('最高評等 '+GRADE_N[R.prevG],sx,py+ph-16);}
   // the records
   ctx.globalAlpha=a*ease(clamp((winT-.7)/.4,0,1));const gap=R.prevT?Math.abs(R.t-R.prevT):0,dt=w=>gap<.05?w+'不到 0.1 秒':w+' '+gap.toFixed(1)+' 秒',fs=hs(18),nh=R.nh?[['　無傷擊敗！','#ff8a6a']]:[];
-  if(R.first)segLine([['首次擊敗！','#ffd36b'],...nh],py+ph+36,'900',fs);
+  if(R.slow)segLine([['遊戲速度 '+R.slow+'%','#ffd36b'],['　評等僅供參考，不列入紀錄','#c9bfa8'],...nh],py+ph+36,'900',fs);
+  else if(R.first)segLine([['首次擊敗！','#ffd36b'],...nh],py+ph+36,'900',fs);
   else if(R.newT)segLine([['新紀錄！','#ffd36b'],['　舊紀錄 '+fmtTime(R.prevT)+'（'+dt('快')+'）','#e9dfc8'],...nh],py+ph+36,'900',fs);
   else segLine([['最佳紀錄 '+fmtTime(R.prevT)+'（'+dt('慢')+'）','#c9bfa8'],...nh],py+ph+36,'900',fs);
   ctx.globalAlpha=a;
@@ -5581,7 +5669,7 @@ function drawOverlay(){
     if(winT>2){ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;ctx.fillText(okK()+' 回到標題',W/2,H/2+104);}ctx.globalAlpha=1;}
   if(paused&&setOpen)drawSettings();
   else if(paused){ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
-    ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,92);
+    ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,92);speedTag(W/2+96,80,'center');
     ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText((run.dojo?'修行場 · 寒寺庭院':run.ring?'百妖擂台 · 第 '+Math.max(1,RING.wave)+' 陣 · '+CH[worldCh].place:run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰')+' · '+CH[worldCh].boss:CH[worldCh].name+' '+CH[worldCh].place)+' · '+DIFF[run.diff].name+(run.rush&&run.rushNg?' · 二周目':'')+' · 用時 '+fmtTime(run.elapsed),W/2,120);
     const lock='（土地祠修習後可用）',T=dev()==='touch',stance=T?[['立棍',ST.pole?'按住 重 往上滑，放開 重 砸下':lock,!ST.pole],['戳棍／旋棍',ST.thrust?'按住 重 往下滑，放開戳出；再按 棍 旋棍':lock,!ST.thrust]]
       :[['立棍',ST.pole?(SET.hold?'按一下 '+kl('heavy')+' 後':'按住 '+kl('heavy')+' 時')+'按 '+kl('up')+'，'+relL()+' 砸下':lock,!ST.pole],
@@ -6240,7 +6328,7 @@ function ringNext(){
 function ringClear(){
   const R=RING,n=R.wave;R.cleared=n;R.score+=Math.round(40*n*RING_SCORE_D[run.diff]);R.t=0;R.ph='rest';
   if(n%5===0){P.gourd=Math.min(P.maxGourd,P.gourd+2);ringHeal(P.maxHp*.2);toast('第 '+n+' 陣 · 破　葫蘆 +2');}else toast('第 '+n+' 陣 · 破');
-  if(n>=10)achUnlock('ring');
+  if(n>=10&&!(run.stats.slow<100))achUnlock('ring');
   R.pickDue=n%3===0||n%5===0;R.rest=R.pickDue?1.1:3.2;sfx.shrine();
 }
 function ringTick(dt){   // from update(): the wave clock, the spawn queue and the end of a wave
@@ -6268,9 +6356,10 @@ function ringTake(id){
 function ringFinish(){
   const R=RING;if(!R||ringRes&&ringRes.R===R)return;
   const d=run.diff,e=RREC_RING[d]||(RREC_RING[d]={w:0,t:0,k:0,s:0,a:1}),old={w:e.w,t:e.t,s:e.s},w=R.cleared,t=run.elapsed,s=R.score;
-  const newW=w>0&&(w>old.w||(w===old.w&&t<old.t));if(newW){e.w=w;e.t=t;e.k=R.kills;}if(s>e.s)e.s=s;ringSave();
+  const slow=run.stats.slow<100?run.stats.slow:0,newW=!slow&&w>0&&(w>old.w||(w===old.w&&t<old.t)),newS=!slow&&s>old.s;   // 遊戲速度 below 100%: no record
+  if(newW){e.w=w;e.t=t;e.k=R.kills;}if(newS)e.s=s;ringSave();
   ringRes={R,d,w,wave:Math.max(1,R.wave),t,s,kills:R.kills,boss:R.bossKills,taken:run.stats.taken|0,perfect:run.stats.perfect|0,order:R.order.slice(),bless:Object.assign({},R.bless),
-    prevW:old.w,prevT:old.t,prevS:old.s,first:!old.w&&!old.s,newW,newS:s>old.s};}
+    prevW:old.w,prevT:old.t,prevS:old.s,first:!slow&&!old.w&&!old.s,newW,newS,slow};}
 // a 加持 chip: vermilion seal with its character, the stack count in the corner
 function ringChip(x,y,s,B,n){ctx.save();ctx.fillStyle='#a3261c';ctx.fillRect(x,y,s,s);ctx.strokeStyle='rgba(243,228,208,.5)';ctx.lineWidth=1;ctx.strokeRect(x+2.5,y+2.5,s-5,s-5);
   ctx.textAlign='center';ctx.fillStyle='#f3e4d0';ctx.font='900 '+Math.round(s*.56)+'px '+FONT;ctx.fillText(B.glyph,x+s/2,y+s*.7);
@@ -6353,7 +6442,7 @@ function drawRingRes(){
   else{ctx.fillStyle='rgba(201,191,168,.45)';ctx.fillText('（未得加持）',lx+44,py+170);}
   // right: the record for this difficulty
   const sx=px+560;ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('最遠紀錄',sx,py+38);
-  const bw=Math.max(R.w,R.prevW),bt=R.newW?R.t:R.prevT;
+  const bw=R.slow?R.prevW:Math.max(R.w,R.prevW),bt=R.newW?R.t:R.prevT;
   ctx.fillStyle=R.newW?'#ffd36b':'#efe6d2';ctx.font='900 '+hs(26)+'px '+FONT;ctx.fillText(bw?'撐過 '+bw+' 陣':'—',sx,py+80);
   if(bw){ctx.fillStyle='#c9bfa8';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('用時 '+fmtTime(bt),sx,py+108);}
   ctx.fillStyle='#d9a441';ctx.font='500 '+hs(13)+'px '+FONT;ctx.fillText('最高分 '+Math.max(R.s,R.prevS),sx,py+136);
@@ -6361,7 +6450,8 @@ function drawRingRes(){
     ctx.fillStyle='#a3261c';ctx.fillRect(-tw/2,-hs(13)-2,tw,hs(13)+10);ctx.fillStyle='#f3e4d0';ctx.fillText(tg,0,3);ctx.restore();}
   // under the panel: what changed
   ctx.globalAlpha=a*ease(clamp((t-.3)/.4,0,1));const fs=hs(18);
-  if(R.first||(R.newW&&!R.prevW))segLine([[R.w?'首次守擂：撐過 '+R.w+' 陣':'這一回沒撐過第一陣，再來！',R.w?'#ffd36b':'#e9dfc8']],py+ph+34,'900',fs);
+  if(R.slow)segLine([['遊戲速度 '+R.slow+'%','#ffd36b'],['　撐過 '+R.w+' 陣，不列入紀錄','#c9bfa8']],py+ph+34,'900',fs);
+  else if(R.first||(R.newW&&!R.prevW))segLine([[R.w?'首次守擂：撐過 '+R.w+' 陣':'這一回沒撐過第一陣，再來！',R.w?'#ffd36b':'#e9dfc8']],py+ph+34,'900',fs);
   else if(R.newW&&R.w>R.prevW)segLine([['新紀錄！','#ffd36b'],['　撐過 '+R.w+' 陣（舊：'+R.prevW+' 陣）','#e9dfc8'],...(R.newS?[['　得分新高','#ff9a7a']]:[])],py+ph+34,'900',fs);
   else if(R.newW)segLine([['新紀錄！','#ffd36b'],['　同樣 '+R.w+' 陣，快了 '+Math.max(.1,R.prevT-R.t).toFixed(1)+' 秒','#e9dfc8'],...(R.newS?[['　得分新高','#ff9a7a']]:[])],py+ph+34,'900',fs);
   else if(R.newS)segLine([['得分新高！','#ffd36b'],['　最遠仍是 '+R.prevW+' 陣','#e9dfc8']],py+ph+34,'900',fs);
@@ -8280,7 +8370,7 @@ function render(){
   ctx.beginPath();ctx.ellipse(P.x,GROUND+2,20*(1-Math.min(.6,(GROUND-P.y)/300)),5,0,0,Math.PI*2);ctx.fill();
   const inkL=inkLayerBegin();   // impact frame: the fighters turn to ink silhouettes for its first frames
   for(const e of enemies){if(isBoss(e)&&e.dead)continue;ngMark(e,0);drawEnemy(e);ngMark(e,1);if(e.ward>0&&!e.dead)drawWard(e);}
-  drawProj();drawNg();drawSpiritFx(false);
+  drawProj();drawNg();if(SET.hc)drawHC();drawSpiritFx(false);
   drawPlayer();drawSpiritFx(true);inkLayerEnd(inkL);envFront();
   for(const p of parts){const a=clamp(p.life/p.max,0,1);ctx.globalAlpha=a;
     if(p.type==='streak'){ctx.strokeStyle=p.col;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*.035,p.y-p.vy*.035);ctx.stroke();}
@@ -8369,7 +8459,7 @@ Object.defineProperties(window.__game,{dojo:{get:()=>D},dojoUI:{get:()=>dojoUI},
 // input / settings hooks: bindings, the 按鍵設定 page and the accessibility options
 Object.defineProperties(window.__game,{keys:{get:()=>KB},padKeys:{get:()=>PADB},keyCap:{get:()=>keyCap},setPage:{get:()=>setPage},setSel:{get:()=>setSel},setOpen:{get:()=>setOpen},
   bind:{get:()=>({tab:bindTab,r:bindR,c:bindC,s:bindS,msg:bindMsg&&bindMsg.text})},pauseSel:{get:()=>pauseSel},shakeLv:{get:()=>shakeLv},SET:{value:SET},hintMsg:{get:()=>hintMsg&&txt(hintMsg.text)},
-  lastDev:{get:()=>lastDev,set:v=>{lastDev=v;}},kl:{value:kl},klk:{value:klk},klp:{value:klp},drawSettings:{value:drawSettings},hint:{value:hint},flashFx:{get:()=>flashFx,set:v=>{flashFx=v;}},shake:{get:()=>shake,set:v=>{shake=v;}}});
+  lastDev:{get:()=>lastDev,set:v=>{lastDev=v;}},buf:{get:()=>buf},hitstop:{get:()=>hitstop,set:v=>{hitstop=v;}},buzzLog:{get:()=>buzzLog},setTab:{get:()=>setTab},setRows:{value:()=>setRows().map(r=>r.name)},kl:{value:kl},klk:{value:klk},klp:{value:klp},drawSettings:{value:drawSettings},hint:{value:hint},flashFx:{get:()=>flashFx,set:v=>{flashFx=v;}},shake:{get:()=>shake,set:v=>{shake=v;}}});
 Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>loreTab}});
 // Boss 挑戰 records and grades: rushRes (the last clear), rushRec (the stored entries and the menu's 周目 switch), rushGrade(c,d,v,t,taken,perfect), ngLv()
 Object.defineProperties(window.__game,{rushRes:{get:()=>rushRes},rushRec:{get:()=>RREC},rushGrade:{value:rushGrade},ngLv:{value:()=>ngLv()},rushNgOpen:{value:()=>rushNgOpen()},diffSel:{get:()=>diffSel}});
