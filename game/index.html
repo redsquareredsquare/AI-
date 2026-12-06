@@ -91,7 +91,7 @@ const UPG=[
   {id:'quake',name:'裂地',desc:'新招：消耗棍勢的重棍送出裂地衝擊',max:1,cost:150},
   {id:'pole',name:'立棍',desc:'新招：蓄力時立棍登高，避開地波與橫掃，放開自棍頂砸下',max:1,cost:120},
   {id:'thrust',name:'戳棍',desc:'新招：下 + 重棍擺出戳式，蓄力後貫穿敵陣，可接旋棍',max:1,cost:100}];
-const ESS={wolf:10,shield:20,archer:15,bat:8,brute:30,imp:12,pango:18,bell:22,ash:20,cinder:5,boss:200,crane:300,golem:420,shade:500};
+const ESS={wolf:10,shield:20,archer:15,bat:8,brute:30,imp:12,pango:18,bell:22,ash:20,cinder:5,pine:22,parasol:18,beetle:26,boss:200,crane:300,golem:420,shade:500};
 const upgCost=(it,lv)=>Math.round(it.cost*(1+lv*.8));
 // ---------- story text (original) ----------
 const PROLOGUE=['山河失序之年','天上三盞明燈，墜落人間','月燈落入黑松嶺','霜燈沉進竹海寒寺','火燈陷入焚天谷底','得燈之妖，各自稱王','四季停轉，土地祠一座座冷了','崩山之下，一隻石猿睜開了眼','不記來處，只握著一根鐵棍','棍上刻著四字：【棍破山河】'];
@@ -105,7 +105,8 @@ Object.assign(CH[1],{verse:'松濤如墨夜如鐵，狼牙咬碎半輪月。',sa
   last:'這月光……原來不刺眼。',epi:'月燈回到天上。黑松嶺的狼，第一次在夜裡睡著了。',
   talk:{start:['土地：你總算醒了。月燈落進黑松嶺之後，這嶺上的夜，就再也不黑了。','土地：靈蘊是妖散去後留下的氣，留著無用，不如拿來修習。',
       '土地：地上鼓起土堆，就是穿山甲鑽過來了。往旁閃開，等牠鑽出來發暈再打。','土地：盾兵只顧得了前面。重棍、落棍砸得開那面盾，繞到背後更省事。',
-      '土地：弓手放箭前會瞄上好一陣，那道紅線就是箭路。輕棍也打得落箭。','土地：老朽這座祠小，香火斷了好些年。你肯進來坐坐，就算是客了。'],
+      '土地：弓手放箭前會瞄上好一陣，那道紅線就是箭路。輕棍也打得落箭。',
+      '土地：嶺上那株老松醒了。地上裂開一道亮痕，就是它的根要竄出來；跳過去、立棍，或繞到它背後。','土地：老朽這座祠小，香火斷了好些年。你肯進來坐坐，就算是客了。'],
     shrine:['土地：前頭就是蒼牙嶺。狼王的刀有時會停一下再落，別急著閃。','土地：狼王跳起砸地，兩側都會掀起地波。學了立棍，站上棍頂就讓它過去。',
       '土地：牠半血之後會把刀擲出來，那刀還會飛回去，回程一樣要躲。','土地：牠最怕黑，被逼急了會放火燒嶺。腳下亮起火圈，就快走開。'],
     die:['土地：又倒下了？不打緊，靈蘊還在你身上。先修習幾樣，再上路不遲。','土地：急不得。看清楚牠出手前的樣子，閃得晚一點，反而躲得過。'],
@@ -115,6 +116,7 @@ Object.assign(CH[2],{verse:'萬竿翠影藏古寺，一聲寒鐘落白霜。',sa
   last:'飛了三百年……原來落地是這種感覺。',epi:'霜燈回到天上。寒鐘停了，竹葉上的雪開始融化。',
   talk:{start:['土地：這片竹海原本四季常青。霜燈落進寒寺之後，雪就沒停過。','土地：石僧挨得住打，輕棍推不動他。等他砸完地、冰浪過了，再用重棍。',
       '土地：那個搖鈴的老和尚，三聲鈴響完，身邊的妖就罩上一層霜。趁他搖鈴時打斷他。','土地：飛蝠在半空打不著。跳起來迴旋一棍，或等牠撲下來再打。',
+      '土地：山門外那把紙傘，挨一棍就撐開轉個不停，輕棍敲不進去，得用重棍把傘打破。牠收傘升空，就是要刺下來了。',
       '土地：狼王的魄跟著你了。命中、識破都能積魄，魄滿了就放出來。','土地：老朽年輕時也在寺裡聽過經。聽懂了沒有？……不好說。'],
     shrine:['土地：那隻鶴在天上待不久，等牠俯衝落地，就是你的機會。','土地：牠俯衝之前，會先畫下一道虛線，那就是牠要落下的地方。',
       '土地：鶴在天上時，用定身術定住牠，牠就直接摔下來。','土地：牠搧風時會把你往後推，羽毛一高一低飛來，看準了跳或閃。'],
@@ -125,6 +127,7 @@ Object.assign(CH[3],{verse:'谷底熔漿千年沸，岩中一顆不冷心。',sa
   last:'心……終於涼了。',epi:'火燈回到天上。焚天谷的火，終於肯睡了。',
   talk:{start:['土地：焚天谷燒了千年。火燈落下來以前，這裡也有過一條河。','土地：炎靈一閃紅光就要炸，別讓牠貼著你。',
       '土地：燼魂被輕棍打散，會分成兩團燼星。用重棍收尾，就散得乾乾淨淨。','土地：燼魂在遠處吸氣，就是要吐灰了。那團灰飄得慢，跳過去或閃過去。',
+      '土地：熔甲蟲的殼燙得很，輕輕敲只聽個響。重棍敲兩下，殼碎了，牠就軟了。',
       '土地：戳棍蓄足了力，一口氣能貫穿整排妖怪，盾牌也擋不住。','土地：谷裡太熱，老朽祠裡的香，都不用點，自己就著了。'],
     shrine:['土地：魔君胸口那團火就是牠的心，打到牠站不穩，心就露出來了。','土地：牠橫掃時要跳，砸地時要閃；火柱一根接一根往前噴，別站著等。',
       '土地：橫掃、翻滾都貼著地走，立棍站上棍頂就過去了；天上落的火石可不行。','土地：牠原本只是一座冷山。老朽常想，牠吞下火燈，也許只是想暖一暖。'],
@@ -147,6 +150,9 @@ const LORE=[
    lore:'總在遠處，總在瞄準。射偏的箭插滿了黑松嶺的樹幹。',tip:'紅色虛線就是箭的去向。跳起或閃避，輕棍也能把箭打落。'},
   {id:'pango',name:'穿山甲',title:'地底伏爪',where:1,poem:['鱗甲層層似瓦堆','千山穿盡不須開','忽聞腳下松根響','一爪先從地底來'],
    lore:'嶺下睡了千年的穿山甲，被月燈的光吵醒。狼王許牠吃不完的蟻窩，牠便替狼群在嶺下挖地道。',tip:'地面隆起就往旁閃開，牠鑽出後會暈一下。落棍或重棍打中土堆，能把牠震出地面。'},
+  {id:'pine',name:'松鬼',title:'老根纏足',where:1,poem:['百年老松不見天','月燈一照醒成仙','根鬚暗走三丈地','專纏過客腳跟前'],
+   lore:'嶺上最老的一株黑松。月燈墜嶺之後，它夜夜被照著，竟睜開了眼。它走不了，只把根鬚伸得越來越遠，誰從樹下經過，便纏誰的腳。',
+   tip:'地上亮起裂痕，根鞭就沿線竄出：跳起、立棍或閃避識破，繞到背後最安全。貼身橫掃跳不過，要閃。輕棍打不斷牠出招，重棍才能。'},
   {id:'boss',name:'蒼牙狼王',title:'嶺上妖王',where:1,poem:['披甲持刀鎮嶺頭','偷來月色刃中留','平生怕黑貪燈火','一嶺狼嚎不肯休'],
    lore:'狼群裡最怕黑的那一隻。得了月燈，便把它掛在嶺上，從此夜裡也亮如白晝。',tip:'連斬有時停頓再落刀；跳斬落地會向兩側掀起地波。半血後擲出回旋刀，回程也要躲。'},
   {id:'bat',name:'寒寺飛蝠',title:'鐘下黑影',where:2,poem:['寒鐘一響萬蝠驚','倒掛梁間聽佛經','聽了千年不成佛','反把鐘聲當獵聲'],
@@ -155,12 +161,18 @@ const LORE=[
    lore:'寺裡原本的石雕護法，被霜燈照了太久，忘了自己為何站在那裡。',tip:'輕棍打不退他。砸地會送出冰浪，躍過或閃過再進攻；重棍能打破他的架勢。'},
   {id:'bell',name:'寒鈴僧',title:'振鈴護法',where:2,poem:['一聲寒鈴一層霜','罩得群妖似鐵牆','鈴舌一停霜便化','滿階冰水映斜陽'],
    lore:'寒鐘寺裡專司打鐘的老僧，霜燈墜寺那夜沒有逃走。如今他搖響的每一聲鈴，都替群妖凝出一層霜罩。',tip:'搖鈴時打斷他，或先擊倒他，霜罩便散。重棍、落棍、反擊能直接擊碎霜罩。'},
+  {id:'parasol',name:'紙傘妖',title:'雪中傘客',where:2,poem:['一把油傘落山門','三百年來等一人','傘下不知誰家影','收傘一刺雪無痕'],
+   lore:'香客遺在寒寺山門的一把油紙傘，在雪裡撐了三百年，等一個不會再來的人。等得久了，傘下便多了一道影子。',
+   tip:'挨一記輕棍便撐傘旋轉，再打都被擋開，改用重棍、反擊或蓄力戳棍破傘。升空時地上的圈是落點，閃開後牠拔不出來正好痛打；空中定身會墜地。'},
   {id:'crane',name:'玄鶴禪仙',title:'寒寺妖仙',where:2,poem:['聽經三百年未悟','銜燈飛上最高樓','羽落如刀霜滿地','一聲長唳竹林秋'],
    lore:'在寒鐘寺聽經三百年仍未開悟，索性叼走霜燈，自封為仙。',tip:'升空時跳起迴旋可以打中，定身術能讓牠直接墜地；俯衝落地後是還手的好時機。'},
   {id:'imp',name:'炎靈',title:'谷底火種',where:3,poem:['熔漿濺起一星火','化作頑童滿谷飄','見人便要撲懷抱','抱完只剩一縷焦'],
    lore:'火燈的碎屑化成的小妖，不懂危險，只懂靠近。',tip:'身上閃紅光就要自爆。先手打倒牠，或閃避、跳開。'},
   {id:'ash',name:'燼魂',title:'餘燼不滅',where:3,poem:['谷風捲起舊時灰','輕敲一散兩團來','須教重棍千鈞落','一擊化作滿天埃'],
    lore:'焚天谷燒了千年，被燒成灰的草木鳥獸有些不肯散去，聚成了燼魂。打散了牠，餘燼又會各自燃起。',tip:'輕棍打倒會分成兩團燼星，用重棍、落棍或反擊收尾就不會分裂。灰霧要跳過或閃過。'},
+  {id:'beetle',name:'熔甲蟲',title:'谷底熔殼',where:3,poem:['背負熔岩當甲胄','一身赤殼似爐紅','輕敲只聽叮噹響','重棍一聲碎火中'],
+   lore:'在熔漿裡泡大的甲蟲，殼是一層冷了又熱、熱了又冷的岩。牠不怕火，只怕有人一棍敲在殼上。',
+   tip:'熔殼擋得住輕棍，重棍、反擊或蓄力戳棍敲兩下就碎。蜷起發光會滾過來，跳過、立棍或閃避識破；貼身時殼縫噴火，往外閃開。'},
   {id:'golem',name:'熔山魔君',title:'焚天谷主',where:3,poem:['熔山千丈臥谷深','吞下火燈當作心','燒了千年燒不暖','一身岩骨冷森森'],
    lore:'原本只是谷底一座冷山，羨慕火的溫暖，便吞下火燈當作心臟。從此燒了千年，停不下來，也從沒暖過。',tip:'橫掃要跳起，火柱會沿著地面一路噴發，半血後還會天降火石。打到破勢時核心外露。'},
   {id:'shade',name:'心猿',title:'石猿之影',where:4,poem:['墨池照影影成形','學盡猿棍不學停','急招一出先遭破','心猿歸處自然寧'],
@@ -527,6 +539,19 @@ const sfx={
   volley(){if(!canPlay('vo',1,.2))return;const t=ac.currentTime;for(let i=0;i<7;i++)whoosh(t+i*.02,.32,(2400+i*180)*vr(.05),(4200+i*200)*vr(.05),3000,5,.07);metal(t+.05,mRoot*16,PING,.02,.6);},
   geyser(){if(!canPlay('gy',3,.1))return;const t=ac.currentTime,p=vr(.1);osc('sine',80*p,30,t,.45,.3,0,.003,.35);whoosh(t,.5,200*p,1100*p,400,.6,.42);nz(t+.05,.4,.1,'highpass',2600,0,.7,0,.05);crackleS(t);},
   // ---- 修行場: the wooden dummy takes a blow (hollow wood, the post springing on its rope), and soft cues for each timing verdict ----
+  // the new road enemies: 松鬼 (wood creaks, roots tearing up the ground), 紙傘妖 (the canopy snapping open, a blow on taut paper, a rip,
+  // the dive's whistle), 熔甲蟲 (a blow pinging off cooled lava, a plate cracking)
+  creak(){if(!canPlay('ck',1,.3))return;const t=ac.currentTime,p=vr(.08);nz(t,.55,.22,'bandpass',260*p,520*p,9,0,.18);osc('sawtooth',66*p,50*p,t,.5,.035,0,.2);
+    for(let i=0;i<4;i++)nz(t+.05+i*.09+Math.random()*.03,.022,.09,'bandpass',900*p,0,4);},
+  roots(){if(!canPlay('rt',2,.12))return;const t=ac.currentTime,p=vr(.06);osc('sine',92*p,40,t,.32,.22,0,.004);nz(t,.38,.3,'lowpass',520*p,140,1,0,.01);
+    for(let i=0;i<7;i++)nz(t+i*.045+Math.random()*.02,.03,.12,'bandpass',700+Math.random()*900,0,3);},
+  paraOpen(){if(!canPlay('po',1,.15))return;const t=ac.currentTime,p=vr(.06);whoosh(t,.18,900*p,2400*p,1200*p,1.6,.32);woodAt(t+.11,520*p,.12,sfxOut||sfxBus);nz(t+.11,.06,.18,'highpass',3200,0,.7);},
+  paraBlock(){if(!canPlay('pb',2,.06))return;const t=ac.currentTime,p=vr(.06);nz(t,.09,.3,'bandpass',1300*p,650,2);osc('triangle',380*p,230,t,.08,.12,0,.002);woodAt(t,640*p,.06,sfxOut||sfxBus);},
+  paraTear(){if(!canPlay('pr',1,.2))return;const t=ac.currentTime,p=vr(.06);nz(t,.3,.36,'bandpass',2600*p,900,1.4,0,.01);for(let i=0;i<5;i++)nz(t+i*.035,.02,.12,'highpass',3600,0,.7);woodAt(t+.16,300*p,.12,sfxOut||sfxBus);},
+  paraDive(){if(!canPlay('pd',1,.2))return;const t=ac.currentTime,p=vr(.05);osc('sine',1900*p,620,t,.26,.035,0,.02);whoosh(t,.28,600*p,2600*p,800,1,.34);},
+  shell(){if(!canPlay('se',2,.07))return;const t=ac.currentTime,p=vr(.07);metal(t,1180*p,PING,.045,.28);nz(t,.05,.16,'bandpass',2300*p,0,2);osc('sine',210*p,120,t,.08,.08,0,.002);},
+  crack(){if(!canPlay('cr',1,.1))return;const t=ac.currentTime,p=vr(.06);osc('sine',118*p,44,t,.32,.26,0,.003);nz(t,.32,.34,'lowpass',1800*p,300,.8,0,.003);
+    for(let i=0;i<5;i++)nz(t+i*.03+Math.random()*.02,.02,.14,'bandpass',1800+Math.random()*1500,0,3);},
   dummy(h){if(!canPlay('dj',2,.05))return;const t=ac.currentTime,p=vr(.06);woodAt(t,(h?240:380)*p,h?.12:.08,sfxBus);osc('sine',(h?160:220)*p,(h?140:200)*p,t,h?.32:.22,h?.08:.05,0,.003);
     if(canPlay('dr',1,.35)){const d=.24,o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();o.type='sawtooth';o.frequency.setValueAtTime(36*p,t+.06);o.frequency.linearRampToValueAtTime(22*p,t+.06+d);
       f.type='bandpass';f.frequency.value=1200*p;f.Q.value=8;envG(g,t+.06,h?.09:.06,.02,d);o.connect(f);f.connect(g);g.connect(sfxBus);o.start(t+.06);o.stop(t+.06+d+.03);}},
@@ -973,7 +998,7 @@ function statBoss(e){if(!statOn())return;
   else if(worldCh>=3){stats.clears[run.diff]++;if(run.ng)stats.ng[run.diff]++;}
   statsSave();}
 // what dealt the last blow: anything in a boss arena is the boss; melee passes the attacker's x, projectiles where they came from
-const PROJ_SRC={arrow:'archer',ashcloud:'ash',burst:'imp',wave:'brute'};
+const PROJ_SRC={arrow:'archer',ashcloud:'ash',burst:'imp',wave:'brute',roots:'pine'};
 function statDeath(fromX){if(!statOn())return;stats.deaths++;
   let src=bossStarted&&boss&&enemies.includes(boss)?boss.type:null;
   if(!src){let bd=1;for(const e of enemies){const d=Math.abs(e.x-fromX);if(d<bd){bd=d;src=e.type;}}}
@@ -1019,14 +1044,14 @@ function drawStats(){
     ctx.textAlign='center';ctx.fillStyle=v?'#ffe6a0':dim;ctx.font='900 21px '+FONT;ctx.fillText(v,x,y+70);ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText(n,x,y+91);});
   // 斬妖錄: every kind of enemy, bosses in gold (旅程 + 挑戰)
   y=220;const kinds=[...LORE.filter(l=>l.id!=='player').map(l=>l.id)];kinds.splice(kinds.indexOf('ash')+1,0,'cinder');
-  const kills=sum(S.kills),bossN=sum(S.boss)+sum(S.bossRush)+sum(S.bossRing);statPanel(R,y,CW,194,'妖','斬妖錄','小妖 '+kills+' · 妖王 '+bossN);const half=Math.ceil(kinds.length/2);
-  kinds.forEach((id,i)=>{const col=i<half?0:1,row=i%half,x=R+18+col*212,yy=y+66+row*18.6,bs=!!BOSS_CH[id],n=bs?(S.boss[id]||0)+(S.bossRush[id]||0)+(S.bossRing[id]||0):S.kills[id]||0,
+  const kills=sum(S.kills),bossN=sum(S.boss)+sum(S.bossRush)+sum(S.bossRing);statPanel(R,y,CW,194,'妖','斬妖錄','小妖 '+kills+' · 妖王 '+bossN);const nc=kinds.length>14?3:2,half=Math.ceil(kinds.length/nc),cw=(CW-36)/nc;   // 17 kinds: three columns of six
+  kinds.forEach((id,i)=>{const col=Math.floor(i/half),row=i%half,x=R+18+col*(cw+(nc>2?6:22)),yy=y+66+row*(nc>2?21:18.6),bs=!!BOSS_CH[id],n=bs?(S.boss[id]||0)+(S.bossRush[id]||0)+(S.bossRing[id]||0):S.kills[id]||0,
       seen=n>0||(id==='cinder'?loreHas('ash'):loreHas(id)),sh=id==='shade';
     ctx.textAlign='left';ctx.font=(bs?'900 ':'500 ')+'14px '+FONT;ctx.fillStyle=!seen&&!(sh&&shadeOpen())?dim:bs?'#d9a441':'#c9bfa8';
     ctx.fillText(seen||(sh&&shadeOpen())?statName(id):'？？？',x,yy);
     ctx.textAlign='right';ctx.font='900 15px '+FONT;
-    if(sh&&!n){ctx.fillStyle=shadeOpen()?'rgba(192,54,44,.85)':dim;ctx.font='500 13px '+FONT;ctx.fillText(shadeOpen()?'待降伏':'未現身',x+190,yy);}
-    else{ctx.fillStyle=n?(bs?'#ffe6a0':'#efe6d2'):dim;ctx.fillText(n||'—',x+190,yy);}});
+    if(sh&&!n){ctx.fillStyle=shadeOpen()?'rgba(192,54,44,.85)':dim;ctx.font='500 13px '+FONT;ctx.fillText(shadeOpen()?'待降伏':'未現身',x+cw,yy);}
+    else{ctx.fillStyle=n?(bs?'#ffe6a0':'#efe6d2'):dim;ctx.fillText(n||'—',x+cw,yy);}});
   // 倒下: the most frequent causes
   y=422;statPanel(R,y,CW,74,'敗','倒下',S.deaths+' 次');
   const top=Object.entries(S.deathBy).sort((a,b)=>b[1]-a[1]).slice(0,3);ctx.textAlign='left';ctx.font='500 14px '+FONT;
@@ -1534,14 +1559,18 @@ const pango=x=>base('pango',x,60,{state:'lurk',under:true,digT:0});
 const bellMonk=x=>base('bell',x,70,{cd:rnd(1.2,2),acd:0,rung:0});
 const ashWraith=x=>base('ash',x,56,{cd:rnd(.8,1.6)});
 const cinder=(x,d)=>base('cinder',x,16,{state:'spawn',vx:d*250,face:d,cd:rnd(.5,1)});
+const pineGhoul=x=>base('pine',x,90,{cd:rnd(.4,.9),acd:0});
+const parasol=x=>base('parasol',x,52,{y:GROUND-PARA_HOVER,cd:rnd(1,1.6),spin:0});
+const lavaBeetle=x=>base('beetle',x,70,{cd:rnd(.8,1.4),shell:2});
+// the new road enemies are appended after each chapter's original list, so NG_ELITE's indices for the others stay put
 function spawnChapter(c){
-  if(c===3)return ngRemix(c,[imp(560),imp(640),ashWraith(860),imp(1010),shieldWolf(1180),imp(1250),imp(1310),brute(1480),archer(1660),ashWraith(1760),shieldWolf(1930),brute(2080),archer(2240),imp(2290)]);
-  if(c===1)return ngRemix(c,[wolf(700),wolf(960),wolf(1040),pango(1320),shieldWolf(1620),archer(1830),pango(1980),shieldWolf(2100),archer(2250)]);
-  return ngRemix(c,[bat(560),wolf(780),bat(900),wolf(1080),bellMonk(1250),bat(1340),brute(1650),bellMonk(1820),archer(1960),brute(2160),bat(2260)]);
+  if(c===3)return ngRemix(c,[imp(560),imp(640),ashWraith(860),imp(1010),shieldWolf(1180),imp(1250),imp(1310),brute(1480),archer(1660),ashWraith(1760),shieldWolf(1930),brute(2080),archer(2240),imp(2290),lavaBeetle(1580),lavaBeetle(2150)]);
+  if(c===1)return ngRemix(c,[wolf(700),wolf(960),wolf(1040),pango(1320),shieldWolf(1620),archer(1830),pango(1980),shieldWolf(2100),archer(2250),pineGhoul(1740)]);
+  return ngRemix(c,[bat(560),wolf(780),bat(900),wolf(1080),bellMonk(1250),bat(1340),brute(1650),bellMonk(1820),archer(1960),brute(2160),bat(2260),parasol(1560),parasol(2060)]);
 }
 // ---- 二周目 (NG+, story only: rush and the dojo keep run.ng=0): 精英 elites and one guest from another chapter per stage.
 // NG_ELITE[c] = [spawn indices that turn elite from 2周目, extra ones from 3周目]; NG_GUEST[c] = extra placements (2周目+).
-const NG_ELITE={1:[[2,3,5,6,7],[0,4]],2:[[3,4,6,8,9],[1,7]],3:[[1,2,4,7,9,12],[6,10,11]]},ELITE_HP=1.5;
+const NG_ELITE={1:[[2,3,5,6,7,9],[0,4]],2:[[3,4,6,8,9,11],[1,7,12]],3:[[1,2,4,7,9,12,14],[6,10,11,15]]},ELITE_HP=1.5;
 const NG_GUEST={1:()=>[bellMonk(2190)],2:()=>[pango(1500)],3:()=>[bat(1400)]};
 function makeElite(e){e.elite=1;e.hp=e.maxHp=Math.round(e.maxHp*ELITE_HP);return e;}
 function ngRemix(c,L){
@@ -1808,13 +1837,14 @@ function damageEnemy(e,hb,mult,ox,main){
   if(e.held)return;   // frozen until its 法寶 trial wave starts
   if(e.state==='dying'||e.dead)return;
   if(e.type==='shade'){if(e.state==='dodge'&&e.t<SHADE_INV){if(!e.evaded){e.evaded=true;addText(e.x,e.y-150,'識破','#c8382c',26);}return;}e.struck=true;}
+  const xk=XEN[e.type]&&XEN[e.type].mult?XEN[e.type].mult(e,hb):1;   // 熔甲蟲: its shell (read before beetlePre cracks a plate)
   if((e.ward>0&&wardHit(e,hb,main,mult))||(XEN[e.type]&&XEN[e.type].pre&&XEN[e.type].pre(e,hb,main)))return;
   if(e.type==='shield'&&e.frozen<=0&&GUARD[e.state]&&Math.sign(ox-e.x)===e.face&&!hb.breaker){
     sparks(e.x+e.face*24,e.y-78,10);sfx.clang();e.guardFlash=.15;
     if(main){P.vx=-P.face*200;hitstop=.05;addText(e.x,e.y-140,'格擋','#9aa3a8',18);if(e.elite)eliteBash(e);}
     return;
   }
-  let dmg=hb.dmg*mult*ST.dmg;if(hb.counter)dmg*=ST.counter;if(e.frozen>0)dmg*=1.2;if(e.state==='stagger'||e.state==='landed')dmg*=1.4;if(e.state==='broken')dmg*=1.4;if(run.ring)dmg*=ringVs(e);
+  let dmg=hb.dmg*mult*ST.dmg*xk;if(hb.counter)dmg*=ST.counter;if(e.frozen>0)dmg*=1.2;if(e.state==='stagger'||e.state==='landed')dmg*=1.4;if(e.state==='broken')dmg*=1.4;if(run.ring)dmg*=ringVs(e);
   dmg=Math.max(1,Math.round(dmg));if(run.ring&&hb.heavy&&main)ringDrink(dmg);   // 加持 破甲 / 飲刃
   e.hp-=dmg;e.flash=.12;if(isBoss(e))e.lagHold=.55;run.stats.hits++;
   e.hitK=1;e.hitD=Math.sign(e.x-ox)||P.face;e.hitH=hb.heavy?1:0;   // presentation: hit reaction pose (drawEnemy)
@@ -1889,6 +1919,9 @@ function enemyBox(e){
     case 'bell':return{x:e.x-22,y:e.y-108,w:44,h:108};
     case 'ash':return{x:e.x-26,y:e.y-106,w:52,h:96};
     case 'cinder':return{x:e.x-16,y:e.y-62,w:32,h:36};
+    case 'pine':return{x:e.x-28,y:e.y-150,w:56,h:150};
+    case 'parasol':return e.state==='stagger'?{x:e.x-34,y:e.y-58,w:68,h:58}:{x:e.x-26,y:e.y-104,w:52,h:104};
+    case 'beetle':return e.rolling?{x:e.x-30,y:e.y-58,w:60,h:58}:{x:e.x-40,y:e.y-60,w:80,h:60};
     default:return{x:e.x-38,y:e.y-50,w:76,h:50};
   }
 }
@@ -1904,6 +1937,9 @@ function enemyHit(e){
     case 'bell':return e.state==='strike'&&e.t<.14?{x:e.x-114,y:e.y-104,w:228,h:104,dmg:13}:null;
     case 'ash':return e.state==='slash'&&e.t>=.04&&e.t<.22?{x:e.face>0?e.x-10:e.x-126,y:e.y-104,w:136,h:94,dmg:14}:null;
     case 'cinder':return e.state==='dash'&&e.t<.22?{x:e.x-20,y:e.y-62,w:40,h:40,dmg:8}:null;
+    case 'pine':return e.state==='sweep'&&e.t<PINE.sweepOn?{x:e.face>0?e.x-10:e.x-PINE.sweepR,y:e.y-150,w:PINE.sweepR+10,h:118,dmg:14}:null;
+    case 'parasol':return e.state==='dive'||(e.state==='landed'&&e.t<.06)?{x:e.x-28,y:e.y-80,w:56,h:84,dmg:14}:null;
+    case 'beetle':return e.rolling?{x:e.x-32,y:e.y-56,w:64,h:56,dmg:15}:null;
     case 'boss':
       if(e.state==='slash'&&e.t>=e.wind&&e.t<=e.wind+.17/s)return{x:e.face>0?e.x-10:e.x-185,y:e.y-170,w:195,h:170,dmg:18};
       if(e.state==='dash'&&e.dashStarted&&e.t<.45)return{x:e.x-60,y:e.y-150,w:120,h:150,dmg:19};
@@ -2285,11 +2321,153 @@ function updateCinder(e,dt){
   }
   e.x+=e.vx*dt;e.x=clamp(e.x,30,SHRINE_X-40);
 }
-const XEN={ // per-type hooks for damageEnemy (pre: true = blow ignored; react: flinch) and killEnemy (die)
+// ---- 松鬼 (ch1): an old pine that woke up under the moon lamp. Rooted to its spot (it never walks, is never knocked back, and light
+// blows don't make it flinch): from range it lashes its roots along the ground toward the monkey (a glowing crack marks the lane during
+// the wind-up; jump, 立棍 or dodge through it, or step behind the trunk), up close it sweeps a branch high across its front (too high to
+// jump: dodge or step back). A heavy blow knocks it out of a wind-up. 精松鬼: the roots run back along the lane a moment later (回根).
+// In 百妖擂台 it arrives at the ring's edge and creeps to its post (e.home) before it roots.
+const PINE={lashW:.75,lashR:430,lashSpd:820,lashUp:.22,lashH:46,back:.35,sweepW:.55,sweepR:150,sweepOn:.16,near:150};
+function updatePine(e,dt){
+  e.t+=dt;e.anim+=dt;e.vx=0;const dx=P.x-e.x,ad=Math.abs(dx),A=aggr(),pd=P.state==='dead';
+  switch(e.state){
+    case 'idle':if(ad<560&&!pd){e.state='wake';e.t=0;e.face=dx>0?1:-1;sfx.creak();burst(e.x,e.y-128,14,'#3a4a2a',120,.8,300);}break;
+    case 'wake':if(e.t>=.5){e.state='root';e.t=0;}break;
+    case 'creep':{const g=e.home-e.x;e.face=g>0?1:-1;e.x+=Math.sign(g)*Math.min(Math.abs(g),85*dt);
+      if(Math.random()<.35)parts.push({x:e.x+rnd(-20,20),y:GROUND-2,vx:rnd(-30,30),vy:-rnd(40,110),life:.4,max:.4,col:Math.random()<.5?'#5a4a32':'#3a4a2a',r:rnd(1.5,3),g:600});
+      if(Math.abs(g)<2){e.state='root';e.t=0;e.cd=rnd(.4,.8);sfx.creak();dust(e.x,8);}break;}
+    case 'root':turnSlow(e,dx,dt,.45);e.cd-=dt*A;e.acd=Math.max(0,e.acd-dt*A);
+      if(pd)break;
+      if(ad<PINE.near&&e.acd<=0){e.state='sweepWind';e.t=0;e.face=dx>0?1:-1;e.acd=rnd(1.4,2);cue(e,'heave');}
+      else if(e.cd<=0&&ad>=90&&ad<PINE.lashR+60){e.state='lashWind';e.t=0;e.face=dx>0?1:-1;e.cd=rnd(1.6,2.4);cue(e,'tremor');}
+      break;
+    case 'lashWind':if(Math.random()<.5){const d=rnd(0,PINE.lashR*Math.min(1,e.t/.5));parts.push({x:e.x+e.face*(26+d),y:GROUND-1,vx:rnd(-20,20),vy:-rnd(30,90),life:.35,max:.35,col:Math.random()<.5?'#6b5a3a':'#c9a24a',r:rnd(1.5,3),g:500});}
+      if(e.t>=PINE.lashW){e.state='lash';e.t=0;sfx.roots();shake=Math.max(shake,4);
+        proj.push({kind:'roots',x:e.x,x0:e.x+e.face*26,dir:e.face,reach:PINE.lashR,t:0,back:e.elite?1:0,dmg:13,life:1});}break;
+    case 'lash':if(e.t>=.45){e.state='recover';e.t=0;}break;
+    case 'sweepWind':if(e.t>=PINE.sweepW){e.state='sweep';e.t=0;sfx.swing(7);}break;
+    case 'sweep':if(e.t>=.34){e.state='recover';e.t=0;}break;
+    case 'recover':if(e.t>=.8/A){e.state='root';e.t=0;}break;
+    case 'hurt':if(e.t>=e.stun){e.state='root';e.t=0;e.cd=Math.max(e.cd,.6);e.acd=Math.max(e.acd,.5);}break;
+  }
+  if(run.ring)e.x=clamp(e.x,arena.l+10,arena.r-10);
+}
+function pineReact(e,hb){if(!hb.heavy&&!hb.breaker)return;   // light blows only shake the needles: no flinch, a wind-up carries on
+  e.state='hurt';e.t=0;e.stun=.55;burst(e.x,e.y-120,10,'#3a4a2a',140,.6,300);}
+// 根鞭 (proj 'roots', from updatePine): the roots break the surface in a band that runs out along the lane at PINE.lashSpd; each stretch
+// stays up PINE.lashUp s. With p.back (精) a second band runs from the far end back to the trunk after PINE.back s. One hit per band;
+// a dodge that meets a band spends it (識破 if in time). p.x is the trunk (the blow comes from there; statDeath's PROJ_SRC).
+function rootsBand(p,k){const S=PINE.lashSpd,U=PINE.lashUp,R=p.reach,tk=p.t-(k?R/S+U+PINE.back:0);if(tk<0)return null;
+  let a=Math.max(0,(tk-U)*S),b=Math.min(R,tk*S);if(a>=b)return null;if(k){const a2=R-b;b=R-a;a=a2;}
+  return[p.x0+p.dir*a,p.x0+p.dir*b];}
+const rootsEnd=p=>(p.back?2*(p.reach/PINE.lashSpd+PINE.lashUp)+PINE.back:p.reach/PINE.lashSpd+PINE.lashUp)+.2;
+function updateRoots(p,dt,pb){p.t+=dt;
+  for(let k=0;k<(p.back?2:1);k++){const B=rootsBand(p,k);if(!B)continue;
+    if(k&&!p.s1){p.s1=1;sfx.roots();}
+    const x1=Math.min(B[0],B[1]),x2=Math.max(B[0],B[1]),fx=k?(p.dir>0?x1:x2):(p.dir>0?x2:x1);
+    if(Math.random()<.9)parts.push({x:fx+rnd(-8,8),y:GROUND-rnd(0,10),vx:rnd(-40,40),vy:-rnd(120,260),life:.4,max:.4,col:Math.random()<.5?'#5a4a32':'#2e3a22',r:rnd(1.5,3.5),g:800});
+    if(!p['h'+k]&&overlap(pb,{x:x1,y:GROUND-PINE.lashH,w:x2-x1,h:PINE.lashH})&&(hurtPlayer(p.dmg,p.x)||(P.state==='dodge'&&P.t<.28)))p['h'+k]=1;}
+  if(p.t>rootsEnd(p))p.life=0;}
+// ---- 紙傘妖 (ch2): an oil-paper umbrella that grew a shadow, floating PARA_HOVER above the snow. The first light blow lands; then it
+// snaps the canopy open and spins (PARA.spin s) and further light blows glance off (傘擋). A heavy blow on the spinning canopy (重棍 / 落棍 /
+// 反擊 / 蓄力戳棍 / 裂地 / 精魄) tears it (破傘: for good, so it can't spin again) and the spirit drops to the ground dazed ('stagger', ×1.4).
+// Its attack: it rises and furls the umbrella while a ring on the ground marks where it will strike (the ring follows the monkey for
+// PARA.lock s, then holds), and dives tip first; a miss leaves the tip stuck in the ground ('landed': ×1.4). 定身術 in the air drops it.
+// 精紙傘妖: when the tip strikes the ground it shakes a ring of frost water off the canopy (nova) before the stuck window.
+const PARA_HOVER=36,PARA={rise:.85,lock:.5,dive:.24,top:GROUND-200,stuck:1.05,spin:1.4,torn:1.6,lift:.45};
+function updateParasol(e,dt){
+  e.t+=dt;e.anim+=dt;const dx=P.x-e.x,ad=Math.abs(dx),A=aggr(),pd=P.state==='dead',hy=GROUND-PARA_HOVER+Math.sin(e.anim*2.4)*6;
+  const lo=run.ring&&arena?arena.l+30:40,hi=run.ring&&arena?arena.r-30:SHRINE_X-60,hover=k=>{e.y+=(hy-e.y)*Math.min(1,dt*k);};
+  switch(e.state){
+    case 'idle':hover(3);e.vx*=.9;if(ad<560&&!pd){e.state='drift';e.t=0;}break;
+    case 'drift':{hover(3);e.face=dx>0?1:-1;const want=ad>260?e.face*90:ad<170?-e.face*70:0;e.vx+=(want-e.vx)*Math.min(1,dt*2.5);e.cd-=dt*A;
+      if(pd)e.state='idle';
+      else if(e.cd<=0&&ad<480){e.state='rise';e.t=0;e.tx=clamp(P.x,lo,hi);cue(e,'swoop');}
+      break;}
+    case 'rise':{const k=ease(clamp(e.t/.45,0,1));e.y=hy+(PARA.top-hy)*k;e.vx*=.85;if(e.t<PARA.lock)e.tx=clamp(P.x,lo,hi);e.face=e.tx>=e.x?1:-1;
+      if(e.t>=PARA.rise){e.state='dive';e.t=0;e.sx=e.x;e.sy=e.y;e.vx=0;sfx.paraDive();}break;}
+    case 'dive':{const k=clamp(e.t/PARA.dive,0,1),kk=k*(.45+.55*k);e.x=e.sx+(e.tx-e.sx)*kk;e.y=e.sy+(GROUND-e.sy)*kk;
+      if(k>=1){e.state='landed';e.t=0;e.y=GROUND;sfx.boom();shake=Math.max(shake,5);burst(e.x,GROUND,18,'#dfeaf0',200,.6,600);ring(e.x,GROUND,70,'rgba(220,236,245,.85)');inkSplat(e.x,3,'30,40,52');
+        if(e.elite)proj.push({kind:'nova',x:e.x,y:GROUND-50,r:96,t:0,warn:.38,dmg:11,hit:false,life:1});}break;}
+    case 'landed':e.vx=0;e.y=GROUND;if(e.t>=PARA.stuck){e.state='lift';e.t=0;sfx.paraOpen();burst(e.x,GROUND,10,'#dfeaf0',140,.5,500);}break;
+    case 'lift':hover(5);e.vx*=.85;if(e.t>=PARA.lift){e.state='drift';e.t=0;e.cd=rnd(1.8,2.6);}break;
+    case 'spin':hover(3);e.face=dx>0?1:-1;e.vx+=(e.face*40-e.vx)*Math.min(1,dt*3);if(e.t>=PARA.spin){e.state='drift';e.t=0;e.cd=Math.min(e.cd,.6);}break;
+    case 'hurt':hover(2);e.vx*=.88;if(e.t>=e.stun){e.state='drift';e.t=0;e.cd=Math.max(e.cd,.5);}break;
+    case 'stagger':e.y=Math.min(GROUND,e.y+520*dt);e.vx*=.85;if(e.t>=PARA.torn){e.state='lift';e.t=0;}break;
+  }
+  if(e.state!=='dive'&&e.state!=='landed')e.x+=e.vx*dt;
+  e.x=clamp(e.x,lo-10,hi+10);if(e.state==='drift'||e.state==='idle')separate(e,dt);
+}
+function paraPre(e,hb,main){
+  if(e.state!=='spin'||e.torn)return false;
+  const b=enemyBox(e);
+  if(hb.heavy||hb.breaker){e.torn=1;e.state='stagger';e.t=0;e.vx=(Math.sign(e.x-P.x)||1)*130;sfx.paraTear();addText(e.x,b.y-24,'破傘','#ffd36b',24);
+    burst(e.x,b.y+18,22,'#e8dccb',220,.8,400);burst(e.x,b.y+18,10,'#a8322a',180,.7,400);return false;}
+  sparks(e.x+(P.x<e.x?-1:1)*30,b.y+26,6,'#f2e6d2');
+  if(main){hitstop=.04;P.vx=-P.face*140;sfx.paraBlock();P.focus=Math.min(3,P.focus+.05*ST.focus);if(clock-(e.blockTxt||-9)>.5){e.blockTxt=clock;addText(e.x,b.y-14,'傘擋','#e8d6c0',18);}}
+  return true;
+}
+function paraReact(e,hb,dir){
+  if(e.state==='stagger'){e.vx=dir*60;return;}            // torn and down: it just takes the blows (×1.4)
+  if(e.state==='landed')return;                           // the tip is stuck in the ground
+  if(!hb.heavy&&!e.torn){e.state='spin';e.t=0;e.vx=dir*90;sfx.paraOpen();return;}   // the first light blow lands, then the canopy snaps open
+  e.state='hurt';e.t=0;e.stun=hb.heavy?.55:.3;e.vx=dir*hb.knock*.6;
+}
+// ---- 熔甲蟲 (ch3): a beetle in a shell of cooled lava. While the shell holds (e.shell plates), light blows only ping off it
+// (×BEETLE.shellK, no flinch); a heavy blow (重棍 / 落棍 / 反擊 / 蓄力戳棍 / 裂地 / 精魄) cracks a plate (×BEETLE.crackK through the shell).
+// With both plates gone it is flipped for a moment (stagger, ×1.4) and every blow lands in full. From range it curls up and rolls at the
+// monkey (low: jump, 立棍 or dodge through); when crowded it vents fire from the seams of its shell (a burst around it).
+// 精熔甲蟲: the roll leaves a trail of burning ground (firepatch).
+const BEETLE={shellK:.2,crackK:.6,curl:.7,roll:.85,rollV:560,skid:.95,vent:.65,ventR:92};
+function updateBeetle(e,dt){
+  e.t+=dt;e.anim+=dt*(Math.abs(e.vx)>8?1:.3);const dx=P.x-e.x,ad=Math.abs(dx),A=aggr(),pd=P.state==='dead';
+  const lo=run.ring&&arena?arena.l+10:30,hi=run.ring&&arena?arena.r-10:SHRINE_X-60;
+  switch(e.state){
+    case 'idle':e.vx*=.8;if(ad<540&&!pd){e.state='crawl';e.t=0;}break;
+    case 'crawl':turnSlow(e,dx,dt,.35);e.vx=ad>110?e.face*(e.shell?55:80):e.vx*.8;e.cd-=dt*A;
+      if(pd)e.state='idle';
+      else if(e.cd<=0&&ad<130){e.state='vent';e.t=0;e.vx=0;cue(e,'fuse');}
+      else if(e.cd<=0&&ad>=180&&ad<500){e.state='curl';e.t=0;e.vx=0;cue(e,'growl');}
+      break;
+    case 'curl':e.vx=0;if(e.t<.45)e.face=dx>0?1:-1;
+      if(e.t>=BEETLE.curl){e.state='roll';e.t=0;e.rolling=true;e.trail=e.x;e.vx=e.face*BEETLE.rollV;sfx.roll();dust(e.x,8);}break;
+    case 'roll':e.vx=e.face*BEETLE.rollV*(e.t<.6?1:1-(e.t-.6)/.25*.55);
+      if(Math.random()<.7)parts.push({x:e.x-e.face*24,y:GROUND-rnd(0,6),vx:-e.face*rnd(40,140),vy:-rnd(40,140),life:.35,max:.35,col:Math.random()<.4?'#ff8a3a':'#4a3a30',r:rnd(1.5,3.5),g:700});
+      if(e.elite&&Math.abs(e.x-e.trail)>130){e.trail=e.x;proj.push({kind:'firepatch',x:e.x-e.face*30,r:40,t:0,life:2.6,dmg:6});sfx.patch();}
+      if(e.t>=BEETLE.roll||(e.face<0&&e.x<=lo)||(e.face>0&&e.x>=hi)){e.state='skid';e.t=0;e.rolling=false;e.vx*=.5;}break;
+    case 'skid':e.vx*=.9;if(e.t>=BEETLE.skid/A){e.state='crawl';e.t=0;e.cd=rnd(1.2,2);}break;
+    case 'vent':e.vx=0;if(Math.random()<.6)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(30,55),vx:rnd(-20,20),vy:-rnd(60,140),life:.4,max:.4,col:Math.random()<.5?'#ffd36b':'#ff6a2a',r:rnd(1.5,3),g:0});
+      if(e.t>=BEETLE.vent){e.state='venting';e.t=0;sfx.blast();shake=Math.max(shake,4);burst(e.x,e.y-40,24,'#ff8a3a',240,.6,300);ring(e.x,GROUND,BEETLE.ventR+10,'rgba(255,140,60,.9)');
+        proj.push({kind:'burst',x:e.x,r:BEETLE.ventR,life:.12,dmg:15});}break;
+    case 'venting':e.vx=0;if(e.t>=.5){e.state='crawl';e.t=0;e.cd=rnd(1.3,2.1);}break;
+    case 'hurt':e.vx*=.86;if(e.t>=e.stun){e.state='crawl';e.t=0;e.cd=Math.max(e.cd,.4);}break;
+    case 'stagger':e.vx*=.85;if(e.t>=1.3){e.state='crawl';e.t=0;e.cd=.5;}break;
+  }
+  e.x+=e.vx*dt;e.x=clamp(e.x,lo,hi);if(!e.rolling)separate(e,dt);
+}
+const beetleK=(e,hb)=>e.shell>0?(hb.heavy||hb.breaker?BEETLE.crackK:BEETLE.shellK):1;   // XEN mult: read before beetlePre cracks a plate
+function beetlePre(e,hb,main){
+  if(!(e.shell>0))return false;const b=enemyBox(e);
+  if(hb.heavy||hb.breaker){e.shell--;e.rolling=false;sfx.crack();shake=Math.max(shake,5);burst(e.x,b.y+20,16,'#3a2a22',230,.7,700);burst(e.x,b.y+20,10,'#ff8a3a',200,.5,300);
+    if(e.shell>0)addText(e.x,b.y-26,'裂甲','#ffb070',22);
+    else{e.state='stagger';e.t=0;addText(e.x,b.y-26,'碎甲','#ffd36b',26);burst(e.x,b.y+24,26,'#5a4438',300,.9,800);inkBurst(e.x,b.y+30,6,220,9);}
+    return false;}
+  sparks(e.x+(P.x<e.x?-1:1)*34,b.y+24,5,'#ffb070');
+  if(main){sfx.shell();if(clock-(e.shellTxt||-9)>.6){e.shellTxt=clock;addText(e.x,b.y-30,'甲','#b8aca0',18);}}
+  return false;
+}
+function beetleReact(e,hb,dir){
+  if(e.state==='stagger'){e.vx=dir*70;return;}
+  if(e.shell>0&&!hb.heavy&&!hb.breaker)return;           // the shell shrugs off light blows: no flinch, a roll keeps going
+  e.rolling=false;e.state='hurt';e.t=0;e.stun=hb.heavy?.55:.28;e.vx=dir*hb.knock*(e.shell?.35:.7);
+}
+const XEN={ // per-type hooks for damageEnemy (mult: damage factor, read first; pre: true = blow ignored; react: flinch) and killEnemy (die)
   pango:{pre:pangoPre,react:pangoReact},
   bell:{pre:bellPre,die:bellDie},
   ash:{pre:(e,hb)=>{e.lastHeavy=!!hb.heavy;return false;},die:ashDie},
-  cinder:{pre:e=>e.state==='spawn'&&e.t<.3}};
+  cinder:{pre:e=>e.state==='spawn'&&e.t<.3},
+  pine:{react:pineReact},
+  parasol:{pre:paraPre,react:paraReact},
+  beetle:{mult:beetleK,pre:beetlePre,react:beetleReact}};
 // ---------- 二周目 (NG+): elite behaviours and the bosses' extra moves (only when ngOn(); rush and dojo runs keep run.ng=0, and a
 // Boss 挑戰 in its 二周目 form sets run.rushNg instead, so ngLv() gives its bosses the moves and stats without touching the journey) ----------
 // Elites (e.elite, see ngRemix): 精狼 feint + two lunges (updateWolf), 精盾 counter-bash after blocking a light blow (eliteBash),
@@ -2568,7 +2746,7 @@ function updateShade(e,dt){
     else{e.ewhiff=false;e.ehb=0;}}
   else if(!e.snaps.length)e.echo=null;
 }
-const UPDATERS={wolf:updateWolf,shield:updateShield,archer:updateArcher,bat:updateBat,brute:updateBrute,imp:updateImp,golem:updateGolem,boss:updateBoss,crane:updateCrane,shade:updateShade,pango:updatePango,bell:updateBell,ash:updateAsh,cinder:updateCinder};
+const UPDATERS={wolf:updateWolf,shield:updateShield,archer:updateArcher,bat:updateBat,brute:updateBrute,imp:updateImp,golem:updateGolem,boss:updateBoss,crane:updateCrane,shade:updateShade,pango:updatePango,bell:updateBell,ash:updateAsh,cinder:updateCinder,pine:updatePine,parasol:updateParasol,beetle:updateBeetle};
 function hurtPlayer(dmg,fromX){
   if(P.state==='dead'||mode!=='play')return false;
   const dodging=P.state==='dodge'&&P.t<.28;
@@ -2619,6 +2797,7 @@ function updateProj(dt){
           if(p.t>=t0&&!p['b'+k]){p['b'+k]=1;sfx.sigil();shake=Math.max(shake,k?4:6);inkBurst(p.x,GROUND-70,k?6:10,k?200:280,k?8:11);ring(p.x,GROUND,k?110:140,k?'rgba(184,50,42,.7)':'rgba(20,18,24,.85)');ripple(p.x,90,1.2);}
           if(p.t>=t0&&p.t<t0+.16&&!p['h'+k]&&overlap(pb,{x:p.x-66,y:GROUND-160,w:132,h:160})){if(hurtPlayer(Math.round(p.dmg*(k?.8:1)),p.x)||(P.state==='dodge'&&P.t<.28))p['h'+k]=1;}}
         if(p.t>(p.echo?T+.75:T+.4))p.life=0;break;}
+      case 'roots':updateRoots(p,dt,pb);break;
       case 'ashcloud':p.t+=dt;p.life-=dt;p.x+=p.vx*dt;p.vx*=Math.pow(.7,dt);p.y=p.y0+Math.sin(p.t*4)*5;if(!p.hit&&p.life>.3&&overlap(pb,{x:p.x-p.r,y:p.y-p.r,w:p.r*2,h:p.r*2})&&(hurtPlayer(p.dmg,p.x-p.vx)||(P.state==='dodge'&&P.t<.28))){p.hit=true;p.life=Math.min(p.life,.3);}break;
       case 'quake':{p.life-=dt;p.x+=p.vx*dt;
         if(Math.random()<.9)parts.push({x:p.x+rnd(-10,10),y:GROUND,vx:rnd(-30,30),vy:-rnd(120,320),life:.45,max:.45,col:Math.random()<.5?'#ffd36b':'#8a7a5a',r:rnd(2,4),g:900});
@@ -2670,6 +2849,8 @@ function update(rdt){
     if(e.frozen>0){e.frozen-=dt;
       if((e.type==='crane'||e.type==='bat')&&e.y<GROUND-(e.type==='bat'?14:0)){e.y=Math.min(GROUND-(e.type==='bat'?14:0),e.y+560*dt);
         if(e.type==='crane'&&e.y>=GROUND&&!e.downed){e.downed=true;shake=9;sfx.boom();ring(e.x,GROUND,150);addText(e.x,e.y-200,'墜！','#ffd36b',32);achUnlock('crane');e.state='landed';e.t=-1.4;}}
+      if(e.type==='parasol'&&(e.drop||e.y<GROUND-PARA_HOVER-12)){e.drop=1;e.y=Math.min(GROUND,e.y+560*dt);   // 紙傘妖 caught rising or diving: it drops out of the air
+        if(e.y>=GROUND){e.drop=0;e.state='stagger';e.t=0;e.vx=0;shake=Math.max(shake,5);sfx.boom();ring(e.x,GROUND,80);addText(e.x,e.y-110,'墜！','#ffd36b',26);}}
       if(e.type==='shade'){if(e.y<GROUND)e.y=Math.min(GROUND,e.y+560*dt);if(e.state==='leap'||e.state==='dodge'){e.state='rest';e.t=0;e.vx=0;}e.snaps.length=0;e.echo=null;}
       if(Math.random()<.2)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(0,isBoss(e)?160:50),vx:0,vy:-30,life:.6,max:.6,col:'#ffd36b',r:1.5,g:0});continue;}
     UPDATERS[e.type](e,dt);
@@ -2710,7 +2891,10 @@ function update(rdt){
       if(e.type==='brute'&&ad<520)hint('brute','石僧：輕棍打不退，用重棍破勢，躲過砸地再進攻');
       if(e.type==='pango'&&ad<440)hint('pango','穿山甲：地面隆起時往旁閃開；落棍或重棍打中土堆，能把牠震出地面');
       if(e.type==='bell'&&ad<600)hint('bell','寒鈴僧：搖鈴會替附近的妖怪罩上霜罩，打斷或先擊倒他；重棍可擊碎霜罩');
-      if(e.type==='ash'&&ad<520)hint('ash','燼魂：輕棍打倒會分成兩團燼星；用重棍、落棍或反擊收尾就不會分裂');}
+      if(e.type==='ash'&&ad<520)hint('ash','燼魂：輕棍打倒會分成兩團燼星；用重棍、落棍或反擊收尾就不會分裂');
+      if(e.type==='pine'&&ad<600)hint('pine','松鬼：紮根不動。地上亮起裂痕就是根鞭的路：跳起、立棍或閃避，繞到背後最安全');
+      if(e.type==='parasol'&&ad<560)hint('parasol','紙傘妖：挨了輕棍就撐傘旋轉擋棍，用重棍破傘；地上出現圈，就是牠要刺下來的地方');
+      if(e.type==='beetle'&&ad<540)hint('beetle','熔甲蟲：熔殼擋輕棍，重棍、落棍或反擊敲兩下才會碎；蜷起發光就要滾過來');}
     if(P.focus>=1)hint('focus',()=>'棍勢滿一格：'+holdL()+' 蓄力，'+(SET.hold?'再按一下':'放開')+'打出重棍');
     if(ST.pole)hint('pole',()=>dev()==='touch'?'立棍：按住 重 往上滑，登上棍頂避開地波；放開 重 自棍頂砸下':'立棍：'+holdL()+' 蓄力時按 '+kl('up')+'，登上棍頂避開地波與橫掃；'+relL()+' 自棍頂砸下');
     if(ST.thrust)hint('thrust',()=>dev()==='touch'?'戳棍：按住 重 往下滑擺出戳式，蓄力越久戳得越遠；戳後按 棍 接旋棍':'戳棍：按住 '+kl('down')+' 再'+holdL()+' 擺出戳式，蓄力越久戳得越遠；戳後按 '+kl('attack')+' 接旋棍');
@@ -5031,7 +5215,260 @@ function drawShade(e,refl){
   if(fz)drawSeal(e.x,e.y-70,52);
   if((st==='combo'&&e.combo===0&&t>e.wind-.22&&t<e.wind)||(st==='counter'&&!e.thrust)||(st==='slam'&&t>e.wind-.28&&t<e.wind)||(st==='leap'&&e.fired&&!e.landed))glint(e.x+e.face*30,e.y-(st==='leap'?20:120),t,'#ff3b24');
 }
-const DRAWERS={wolf:drawWolf,shield:drawShield,archer:drawArcher,bat:drawBat,brute:drawBrute,imp:drawImp,golem:drawGolem,boss:drawBoss,crane:drawCrane,shade:drawShade,pango:drawPango,bell:drawBell,ash:drawAsh,cinder:drawCinder};
+// ---- the new road enemies: 松鬼 (drawPineGhoul; drawPine is the backdrop tree), 紙傘妖, 熔甲蟲 ----
+// a flat pine-needle cloud like the backdrop pines (pineCluster): a few domes with a fringe of needle ticks along the bottom
+function ghoulTuft(x,y,w,col,colL,ph){
+  ctx.fillStyle=col;ctx.beginPath();const n=3,D=[];
+  for(let i=0;i<n;i++){const u=(i/(n-1)-.5)*w*.8,r=w*(.26+.06*Math.sin(i*2.1+ph)),h=r*.68,yy=y-(1-Math.abs(u*2)/w)*h*.55;D.push([x+u,yy,r]);ctx.moveTo(x+u+r,yy);ctx.ellipse(x+u,yy,r,h,0,Math.PI,Math.PI*2);ctx.lineTo(x+u-r,yy);}
+  ctx.moveTo(x-w*.42,y);ctx.lineTo(x+w*.42,y);ctx.lineTo(x+w*.3,y+w*.08);ctx.lineTo(x-w*.3,y+w*.08);ctx.fill();
+  ctx.strokeStyle=col;ctx.lineWidth=1.1;ctx.beginPath();for(const [dx,dy,r] of D)for(let k=-r;k<=r;k+=enDet?3.2:6){ctx.moveTo(dx+k,dy-.5);ctx.lineTo(dx+k*1.08+.6,dy+3+((k*7+ph*3)%3+3)%3);}ctx.stroke();
+  if(colL){ctx.strokeStyle=colL;ctx.lineWidth=1.3;ctx.beginPath();for(const [dx,dy,r] of D){ctx.moveTo(dx-r*.7,dy-r*.42);ctx.quadraticCurveTo(dx-r*.1,dy-r*.72,dx+r*.5,dy-r*.5);}ctx.stroke();}
+}
+function drawPineGhoul(e){
+  enDet=ctx.getTransform().a>=1.9;
+  const fl=e.flash>0,fz=e.frozen>0,st=e.state,t=e.t,awake=st!=='idle';
+  const bark=fl?'#efe6d6':fz?'#8a7440':'#3a2c20',barkD=fl?'#d6cdbd':fz?'#5e4c24':'#1e1610',barkL=fl?'#fff':fz?'#d8bc72':'#6e5a40',
+    leaf=fl?'#e8e4d8':fz?'#9a8440':'#1e2a1c',leafD=fl?'#cfcabc':fz?'#6e5a28':'#121a12',leafL=fl?'#fff':fz?'#e0c47a':'#3e5236',
+    eye=st==='lashWind'||st==='sweepWind'||st==='sweep'||st==='lash'?'#ffe27a':'#d8d08a';
+  // pose: the near (sweeping) branch angle, the trunk's lean and shiver
+  let arm=.35,lean=0,shiver=0;
+  if(st==='sweepWind'){const k=ease(clamp(t/.4,0,1));arm=.35-2.1*k;lean=-.06*k;shiver=k*1.2;}
+  else if(st==='sweep'){const k=ease(clamp(t/.12,0,1));arm=-1.75+2.65*k;lean=.07*k;}
+  else if(st==='lashWind'){const k=clamp(t/PINE.lashW,0,1);lean=-.04*k;shiver=k*1.6;arm=.35+.25*k;}
+  else if(st==='lash'){lean=.05*(1-clamp(t/.3,0,1));arm=.6-.25*clamp(t/.3,0,1);}
+  else if(st==='hurt'){lean=-.09;shiver=1.5;}
+  else if(st==='wake'){shiver=2*(1-clamp(t/.5,0,1));}
+  const sx=shiver?Math.sin(clock*60)*shiver:0,sway=Math.sin(e.anim*1.2+e.x*.01)*.025;
+  ctx.save();ctx.translate(e.x+sx,e.y);ctx.scale(e.face,1);ctx.globalAlpha=e.alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  if(awake&&!fl){const ag=ctx.createRadialGradient(0,-104,8,0,-104,118),k=st==='wake'?clamp(t/.4,0,1):1;   // a pale haunt-glow so it reads against the dark scenery
+    ag.addColorStop(0,'rgba(160,200,130,'+(.2*k).toFixed(3)+')');ag.addColorStop(1,'rgba(160,200,130,0)');ctx.fillStyle=ag;ctx.fillRect(-120,-222,240,226);}
+  // roots gripping the ground (they bulge and twitch while it winds up the lash)
+  const rk=st==='lashWind'?clamp(t/PINE.lashW,0,1):0;
+  ctx.fillStyle=barkD;ctx.beginPath();
+  for(const [x1,l,c] of [[-14,-44,-10],[-6,-30,8],[10,40,-9],[16,58+rk*30,7],[4,24,10]]){const tw=st==='lashWind'?Math.sin(clock*30+x1)*rk*2:0;
+    ctx.moveTo(x1-7,-14);ctx.quadraticCurveTo(x1+l*.4,-6+c*.3+tw,x1+l,2);ctx.lineTo(x1+l*.9,4);ctx.quadraticCurveTo(x1+l*.35,-1,x1+6,-6);ctx.closePath();}
+  ctx.fill();
+  ctx.save();ctx.rotate(lean+sway);
+  // far branch (static, behind the trunk) with its needle cloud
+  ctx.fillStyle=barkD;ctx.beginPath();enLimb(-6,-112,-48,-136,9,4);enLimb(-30,-126,-40,-150,4,2);ctx.fill();
+  ghoulTuft(-50,-140,46,leafD,null,1.3);ghoulTuft(-34,-156,30,leafD,null,2.2);
+  // the trunk: gnarled, twisting, a hollow face in the bark
+  ctx.fillStyle=bark;ctx.beginPath();ctx.moveTo(-22,0);ctx.bezierCurveTo(-18,-40,-26,-70,-14,-104);ctx.bezierCurveTo(-8,-122,-12,-144,-2,-170);
+  ctx.lineTo(6,-168);ctx.bezierCurveTo(4,-146,14,-126,12,-104);ctx.bezierCurveTo(10,-76,22,-40,22,0);ctx.closePath();ctx.fill();
+  ctx.fillStyle=barkD;ctx.beginPath();ctx.moveTo(-22,0);ctx.bezierCurveTo(-18,-40,-26,-70,-14,-104);ctx.bezierCurveTo(-8,-122,-12,-144,-2,-170);ctx.lineTo(0,-168);
+  ctx.bezierCurveTo(-6,-140,-2,-122,-6,-104);ctx.bezierCurveTo(-14,-72,-8,-40,-10,0);ctx.closePath();ctx.fill();
+  if(!fl){ctx.strokeStyle=fz?'rgba(255,230,150,.5)':'rgba(190,215,165,.42)';ctx.lineWidth=1.6;ctx.beginPath();   // moonlit rim along the trunk
+    ctx.moveTo(-22,0);ctx.bezierCurveTo(-18,-40,-26,-70,-14,-104);ctx.bezierCurveTo(-8,-122,-12,-144,-2,-170);ctx.lineTo(6,-168);ctx.bezierCurveTo(4,-146,14,-126,12,-104);ctx.bezierCurveTo(10,-76,22,-40,22,0);ctx.stroke();}
+  // bark plates
+  ctx.strokeStyle=barkD;ctx.lineWidth=1.3;ctx.beginPath();
+  for(const [y,w] of enDet?[[-14,10],[-30,9],[-48,8],[-64,9],[-120,6],[-140,5],[-156,4]]:[[-20,10],[-50,8],[-130,5]]){ctx.moveTo(-w+4,y);ctx.quadraticCurveTo(4,y-4,w+6,y+1);}
+  ctx.stroke();
+  ctx.strokeStyle=barkL;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(14,-8);ctx.bezierCurveTo(16,-40,8,-74,10,-102);ctx.moveTo(8,-114);ctx.bezierCurveTo(10,-132,3,-150,4,-164);ctx.stroke();
+  // face: two knot-hole eyes and a split mouth; asleep (idle) the eyes are shut seams
+  ctx.fillStyle=barkD;ctx.beginPath();ctx.ellipse(-1,-92,11,13,0,0,Math.PI*2);ctx.fill();
+  if(awake){const o=st==='wake'?clamp(t/.4,0,1):1,big=eye==='#ffe27a'?1.25:1;
+    enEyeGlow(-5,-96,6*big*o,eye);enEyeGlow(6,-95,5.4*big*o,eye);
+    ctx.fillStyle=eye;ctx.beginPath();ctx.ellipse(-5,-96,2.4*o,1.6*o*big,-.2,0,Math.PI*2);ctx.ellipse(6,-95,2.1*o,1.4*o*big,.2,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#0c0805';ctx.beginPath();ctx.moveTo(-6,-84);ctx.quadraticCurveTo(1,-80-(st==='sweep'||st==='lash'?-6:0),8,-85);ctx.quadraticCurveTo(1,-78-(st==='sweep'||st==='lash'?-8:0),-6,-84);ctx.fill();}
+  else{ctx.strokeStyle='#0c0805';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-8,-95);ctx.lineTo(-2,-96);ctx.moveTo(3,-95);ctx.lineTo(9,-94);ctx.moveTo(-4,-84);ctx.lineTo(5,-84);ctx.stroke();}
+  // crown: needle clouds stacked up the top
+  ghoulTuft(4,-170,50,leaf,leafL,0);ghoulTuft(-16,-158,40,leaf,leafL,.8);ghoulTuft(22,-150,38,leaf,leafL,1.7);
+  // near branch: the arm that sweeps, a claw of twigs and a needle cloud at its end
+  ctx.save();ctx.translate(8,-118);ctx.rotate(arm);
+  ctx.fillStyle=bark;ctx.beginPath();enLimb(0,0,46,10,11,6);enLimb(46,10,70,4,6,3);enLimb(40,8,56,26,4,2);enLimb(58,6,74,18,3,1.5);ctx.fill();
+  ctx.strokeStyle=barkL;ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(6,-4);ctx.quadraticCurveTo(26,-2,44,4);ctx.stroke();
+  ghoulTuft(66,2,44,leaf,leafL,2.6);
+  ctx.restore();
+  ctx.restore();
+  ctx.restore();
+  // world-space tells: the lash lane cracks open and glows; the raised branch glints before the sweep; the sweep's ink arc
+  if(st==='lashWind'&&!fz){const k=clamp(t/PINE.lashW,0,1),x0=e.x+e.face*26,len=PINE.lashR*Math.min(1,.25+k*1.1);
+    ctx.save();ctx.fillStyle=`rgba(232,190,90,${.05+.14*k})`;ctx.beginPath();ctx.ellipse(x0+e.face*PINE.lashR/2,GROUND+3,PINE.lashR/2,6,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='rgba(16,12,8,.75)';ctx.lineWidth=3;ctx.beginPath();for(let j=0;j<=14;j++){const d=len*j/14,y=GROUND+2+((j*37)%5)-2;j?ctx.lineTo(x0+e.face*d,y):ctx.moveTo(x0,y);}ctx.stroke();
+    ctx.strokeStyle=`rgba(255,214,120,${.35+.6*k})`;ctx.lineWidth=1.4;ctx.stroke();
+    ctx.fillStyle=`rgba(255,214,120,${.5+.5*k})`;ctx.beginPath();ctx.moveTo(x0+e.face*(PINE.lashR+6),GROUND-5);ctx.lineTo(x0+e.face*(PINE.lashR-6),GROUND-1);ctx.lineTo(x0+e.face*(PINE.lashR+6),GROUND+3);ctx.fill();
+    ctx.restore();if(t>.35)glint(e.x+e.face*8,GROUND-6,t,'#ffd36b');}
+  if(st==='sweepWind'&&t>.2&&!fz){const a=lean+(.35-2.1*ease(clamp(t/.4,0,1)));glint(e.x+e.face*(8+Math.cos(a)*70),e.y-118+Math.sin(a)*70,t);}
+  if(st==='sweep'&&t<.22){const u=t/.22;ctx.save();ctx.globalAlpha=1-u;ctx.strokeStyle='rgba(20,26,18,.8)';ctx.lineWidth=9*(1-u)+2;ctx.beginPath();
+    ctx.arc(e.x+e.face*8,e.y-118,78,e.face>0?-1.6:Math.PI+1.6,e.face>0?.85:Math.PI-.85,e.face<0);ctx.stroke();ctx.restore();}
+  hpBar(e,e.y-178);
+  if(fz)drawSeal(e.x,e.y-100,40);
+}
+// 根鞭 roots: gnarled spikes breaking the surface along the lane (rootsBand), with a dark furrow left behind
+function drawRoots(p){
+  ctx.save();const R=p.reach,end=rootsEnd(p),fade=clamp((end-p.t)/.3,0,1);
+  ctx.globalAlpha=fade;ctx.strokeStyle='rgba(20,14,8,.55)';ctx.lineWidth=3;ctx.beginPath();const far=Math.min(R,p.t*PINE.lashSpd);ctx.moveTo(p.x0,GROUND+2);ctx.lineTo(p.x0+p.dir*far,GROUND+2);ctx.stroke();
+  for(let k=0;k<(p.back?2:1);k++){const B=rootsBand(p,k);if(!B)continue;const a=Math.min(B[0],B[1]),b=Math.max(B[0],B[1]),n=Math.max(1,Math.round((b-a)/18));
+    for(let j=0;j<n;j++){const x=a+(j+.5)*(b-a)/n,d=Math.abs(x-p.x0),seg=Math.floor(d/18),
+        age=(k?p.t-(R/PINE.lashSpd+PINE.lashUp+PINE.back)-(R-d)/PINE.lashSpd:p.t-d/PINE.lashSpd)/PINE.lashUp,   // 0 → 1 over the stretch's time up
+        h=(PINE.lashH+6+((seg*29)%14))*Math.sin(clamp(age,0,1)*Math.PI)**.6,s=(((seg*13)%7)-3)*1.6;
+      if(h<2)continue;
+      ctx.fillStyle='#1a120a';ctx.beginPath();ctx.moveTo(x-8,GROUND+2);ctx.quadraticCurveTo(x-6+s*.4,GROUND-h*.5,x+s,GROUND-h-2);ctx.quadraticCurveTo(x+5+s*.3,GROUND-h*.45,x+8,GROUND+2);ctx.fill();
+      ctx.fillStyle='#4a3826';ctx.beginPath();ctx.moveTo(x-4,GROUND+1);ctx.quadraticCurveTo(x-3+s*.4,GROUND-h*.5,x+s,GROUND-h);ctx.quadraticCurveTo(x+1+s*.3,GROUND-h*.5,x+2,GROUND+1);ctx.fill();
+      if(seg%3===0){ctx.strokeStyle='#2e3a22';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x+s*.6,GROUND-h*.7);ctx.lineTo(x+s*.6+6*p.dir,GROUND-h*.8-5);ctx.stroke();}}}
+  ctx.restore();
+}
+// an oil-paper umbrella in its own frame: the handle at (0,0), the shaft up -y; open 0..1 (furled → open), torn: rips in the paper
+function umbrellaP(open,torn,C,ph){
+  const L=70,top=-L,W=6+40*open,rim=-22-20*open,n=8;
+  ctx.strokeStyle=C.shaft;ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(0,4);ctx.lineTo(0,top-6);ctx.stroke();
+  ctx.fillStyle=C.shaft;ctx.beginPath();ctx.ellipse(0,4,2.6,5,0,0,Math.PI*2);ctx.fill();
+  // canopy: a shallow dome with a scalloped rim between the ribs
+  ctx.fillStyle=C.paper;ctx.beginPath();ctx.moveTo(0,top);
+  ctx.quadraticCurveTo(-W*.75,top+(rim-top)*.25,-W,rim);
+  for(let i=0;i<n;i++){const x0=-W+2*W*i/n,x1=-W+2*W*(i+1)/n,sag=open*(3+((i*5)%3));ctx.quadraticCurveTo((x0+x1)/2,rim+sag+(torn&&i%3===1?8:0),x1,rim);}
+  ctx.quadraticCurveTo(W*.75,top+(rim-top)*.25,0,top);ctx.fill();
+  ctx.fillStyle=C.paperD;ctx.beginPath();ctx.moveTo(0,top);ctx.quadraticCurveTo(W*.75,top+(rim-top)*.25,W,rim);ctx.quadraticCurveTo(W*.5,rim+3*open,0,rim+2*open);ctx.closePath();ctx.fill();
+  // ribs and a band of painted plum blossom near the rim
+  ctx.strokeStyle=C.rib;ctx.lineWidth=1;ctx.beginPath();for(let i=0;i<=n;i++){const x=-W+2*W*i/n;ctx.moveTo(0,top);ctx.quadraticCurveTo(x*.6,top+(rim-top)*.4,x,rim);}ctx.stroke();
+  if(open>.5&&enDet){ctx.fillStyle=C.bloom;ctx.beginPath();for(let i=0;i<4;i++){const x=-W*.6+i*W*.38,y=rim-6-(i%2)*4;ctx.moveTo(x+2.6,y);ctx.arc(x,y,2.6,0,Math.PI*2);}ctx.fill();}
+  ctx.strokeStyle=C.rim;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-W,rim);for(let i=0;i<n;i++){const x0=-W+2*W*i/n,x1=-W+2*W*(i+1)/n;ctx.quadraticCurveTo((x0+x1)/2,rim+open*(3+((i*5)%3)),x1,rim);}ctx.stroke();
+  if(torn){ctx.fillStyle=C.hole;ctx.beginPath();ctx.moveTo(-W*.3,rim-4);ctx.lineTo(-W*.12,top+(rim-top)*.45);ctx.lineTo(-W*.02,rim-2);ctx.moveTo(W*.42,rim-2);ctx.lineTo(W*.5,top+(rim-top)*.6);ctx.lineTo(W*.66,rim-1);ctx.fill();
+    ctx.strokeStyle=C.paper;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(-W*.2,rim+1);ctx.quadraticCurveTo(-W*.22,rim+8+Math.sin(ph*5)*2,-W*.1,rim+12);ctx.moveTo(W*.55,rim+1);ctx.quadraticCurveTo(W*.6,rim+9,W*.5,rim+14+Math.sin(ph*4)*2);ctx.stroke();}
+  ctx.fillStyle=C.shaft;ctx.beginPath();ctx.arc(0,top-4,2.4,0,Math.PI*2);ctx.fill();
+}
+function drawParasol(e){
+  enDet=ctx.getTransform().a>=1.9;
+  const fl=e.flash>0,fz=e.frozen>0,st=e.state,t=e.t;
+  const C={paper:fl?'#fff':fz?'#c9a24a':'#a8322a',paperD:fl?'#e8e0d0':fz?'#8a6a24':'#6e1c18',rib:fl?'#ddd':fz?'#6e5a28':'#3a120e',rim:fl?'#fff':fz?'#f0dc9a':'#efe2c8',
+    bloom:fl?'#fff':fz?'#ffe6a0':'#f4e8d6',shaft:fl?'#ddd':fz?'#7a6230':'#3a2a1a',hole:'rgba(20,26,34,.85)'};
+  const robe=fl?'#fff':fz?'#d8bc72':'#e4e2dc',robeD=fl?'#e8e0d0':fz?'#9a8440':'#a9b0ba',hair=fl?'#ddd':'#121418',skin=fl?'#fff':fz?'#f0dc9a':'#f2efe8',eye=st==='rise'||st==='dive'?'#ffffff':'#9fd3ff';
+  const bob=Math.sin(e.anim*2.4)*2,down=st==='landed'||st==='stagger';
+  ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.face,1);ctx.globalAlpha=e.alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  // the umbrella's frame: angle (0 = upright), handle position, how open it is
+  let ua=-.12+Math.sin(e.anim*1.6)*.06,ux=10,uy=-58,open=1,lean=0,trail=1;
+  if(st==='rise'){const k=ease(clamp(t/.55,0,1));open=1-k;const dy=GROUND-(e.y-40),ang=Math.atan2((e.tx-e.x)*e.face,dy);ua=-.12+(Math.PI-ang+.12)*k;ux=10-4*k;uy=-58+22*k;lean=-.15*k;}
+  else if(st==='dive'){open=0;const ang=Math.atan2((e.tx-e.sx)*e.face,GROUND-e.sy);ua=Math.PI-ang;ux=4;uy=-36;lean=ang*.6;trail=1.6;}
+  else if(st==='landed'){open=0;ua=Math.PI-.35;ux=4;uy=-34;lean=.4+Math.sin(t*16)*.04*(t<.6?1:0);trail=.5;}
+  else if(st==='lift'){const k=ease(clamp(t/PARA.lift,0,1));open=k;ua=Math.PI*(1-k)-.12*k;ux=4+6*k;uy=-34-24*k;}
+  else if(st==='hurt'){ua=-.5;lean=-.2;}
+  else if(st==='stagger'){open=.75;ua=1.9;ux=-20;uy=-10;lean=.9;trail=.3;}
+  // wisp tail: the robe trails off into mist below the floating figure
+  ctx.save();ctx.rotate(lean*.5);
+  if(!down){ctx.fillStyle=robeD;ctx.globalAlpha=e.alpha*.55;ctx.beginPath();ctx.moveTo(-14,-14);ctx.quadraticCurveTo(-18-6*trail,10*trail+bob,-4-14*trail,22*trail);ctx.quadraticCurveTo(4,6,12,-12);ctx.closePath();ctx.fill();ctx.globalAlpha=e.alpha;}
+  // robe: a long pale gown, sleeves hanging; its hem frays into wisps
+  ctx.fillStyle=robe;ctx.beginPath();ctx.moveTo(-6,-72);ctx.quadraticCurveTo(-18,-50,-17,-16);
+  for(let i=0;i<=5;i++){const x=-17+i*6.4,y=(i%2?-6:-12)+(down?6:Math.sin(clock*4+i)*2);ctx.lineTo(x,y);}
+  ctx.quadraticCurveTo(16,-42,10,-70);ctx.closePath();ctx.fill();
+  ctx.fillStyle=robeD;ctx.beginPath();ctx.moveTo(-6,-72);ctx.quadraticCurveTo(-18,-50,-17,-16);ctx.lineTo(-11,-10);ctx.quadraticCurveTo(-10,-46,-2,-71);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=robeD;ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(4,-60);ctx.quadraticCurveTo(6,-36,4,-12);ctx.moveTo(-6,-56);ctx.quadraticCurveTo(-6,-34,-8,-12);ctx.stroke();
+  // a red sash
+  ctx.fillStyle=fl?'#fff':fz?'#b08a3a':'#8a2a22';ctx.beginPath();ctx.moveTo(-12,-50);ctx.quadraticCurveTo(0,-47,13,-50);ctx.lineTo(13,-45);ctx.quadraticCurveTo(0,-42,-13,-45);ctx.closePath();ctx.fill();
+  // head: long black hair falling over a pale face, cold eyes
+  ctx.fillStyle=hair;ctx.beginPath();ctx.ellipse(2,-80,9,10,0,0,Math.PI*2);ctx.moveTo(-7,-82);ctx.quadraticCurveTo(-12,-60,-10,-40+Math.sin(clock*2)*2);ctx.lineTo(-4,-46);ctx.quadraticCurveTo(-4,-66,-2,-74);ctx.fill();
+  ctx.fillStyle=skin;ctx.beginPath();ctx.ellipse(6,-79,5.5,7.5,.1,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=hair;ctx.beginPath();ctx.moveTo(-6,-86);ctx.quadraticCurveTo(4,-94,12,-84);ctx.quadraticCurveTo(6,-86,2,-82);ctx.closePath();ctx.fill();
+  if(st==='stagger'){ctx.strokeStyle='#121418';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(6,-81);ctx.lineTo(9,-78);ctx.moveTo(9,-81);ctx.lineTo(6,-78);ctx.stroke();}
+  else{enEyeGlow(8,-80,3.6,eye);ctx.fillStyle=eye;ctx.beginPath();ctx.ellipse(8,-80,1.8,.9,0,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle='#a8322a';ctx.beginPath();ctx.ellipse(9.5,-74,1.4,.8,0,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  // the umbrella, or (spinning) its canopy turned toward the monkey as a whirling disc
+  if(st==='spin'&&!e.torn){const sp=clock*26;ctx.save();ctx.translate(30,-62);
+    ctx.fillStyle=C.paperD;ctx.beginPath();ctx.ellipse(0,0,13,47,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=C.paper;ctx.beginPath();ctx.ellipse(-2,0,11,45,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=C.rib;ctx.lineWidth=1.2;ctx.beginPath();for(let i=0;i<8;i++){const a=sp+i*Math.PI/4,y=Math.sin(a)*44,x=Math.cos(a)*10;if(Math.cos(a)<-.2)continue;ctx.moveTo(-2,0);ctx.lineTo(x-2,y);}ctx.stroke();
+    ctx.strokeStyle=C.rim;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(-2,0,11,45,0,0,Math.PI*2);ctx.stroke();
+    ctx.globalAlpha=e.alpha*.35;ctx.strokeStyle='#f6eedc';ctx.lineWidth=1.4;ctx.beginPath();ctx.ellipse(-2,0,17,52,0,-1.2+sp%6.28,.2+sp%6.28);ctx.stroke();ctx.globalAlpha=e.alpha;
+    ctx.fillStyle=C.shaft;ctx.beginPath();ctx.arc(0,0,3,0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.fillStyle=robe;ctx.beginPath();enLimb(6,-60,26,-62,5,4);ctx.fill();}
+  else{ctx.save();ctx.translate(ux,uy);ctx.rotate(ua);umbrellaP(open,!!e.torn,C,e.anim);ctx.restore();
+    ctx.fillStyle=robe;ctx.beginPath();enLimb(4,-64,ux,uy,5,4);ctx.fill();ctx.fillStyle=skin;ctx.beginPath();ctx.arc(ux,uy,2.6,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+  // world space: the strike ring follows the monkey, then holds (solid) with a dashed line from the tip; streaks behind the dive
+  if((st==='rise'||st==='dive')&&!fz){const lock=st==='dive'||t>=PARA.lock,k=st==='dive'?1:clamp(t/PARA.rise,0,1),r=48-14*k;ctx.save();
+    ctx.fillStyle=`rgba(190,226,250,${lock?.16:.07})`;ctx.strokeStyle=lock?`rgba(255,120,90,${.55+.4*Math.sin(clock*30)})`:'rgba(190,226,250,.55)';ctx.lineWidth=lock?2.4:1.6;
+    ctx.beginPath();ctx.ellipse(e.tx,GROUND+3,r,8,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    if(lock&&st==='rise'){ctx.setLineDash([6,8]);ctx.lineDashOffset=-clock*80;ctx.strokeStyle='rgba(255,140,110,.6)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(e.x,e.y-40);ctx.lineTo(e.tx,GROUND-4);ctx.stroke();ctx.setLineDash([]);}
+    ctx.restore();if(st==='rise'&&t>PARA.rise-.3)glint(e.x+e.face*4,e.y-14,t,'#ffe6c0');}
+  if(st==='dive'){ctx.save();ctx.strokeStyle='rgba(235,245,250,.5)';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<4;i++){const o=(i-1.5)*9;ctx.moveTo(e.x+o,e.y-60);ctx.lineTo(e.x+o-(e.tx-e.sx)*.25,e.y-60-(GROUND-e.sy)*.25);}ctx.stroke();ctx.restore();}
+  if(st==='stagger'||(st==='landed'&&t>.15))dizzy(e.x,e.y-(st==='stagger'?66:112),e.t,.8);
+  hpBar(e,e.y-(down?80:124));
+  if(fz)drawSeal(e.x,e.y-58,34);
+}
+// 熔甲蟲: a low beetle under a dome of cooled lava with glowing seams; curled into a ball to roll; flipped on its back when the shell breaks
+function beetleShell(R,k,shell,C,ph){   // the dome (half-ellipse R wide), k = heat 0..1 (curl / vent), seams glow brighter with it
+  const hot=`rgba(255,${Math.round(120+100*k)},${Math.round(40+120*k)},${.55+.45*k})`;
+  ctx.fillStyle=C.shell;ctx.beginPath();ctx.moveTo(-R,0);ctx.bezierCurveTo(-R,-R*.95,R*.9,-R*.95,R,-2);ctx.quadraticCurveTo(0,6,-R,0);ctx.fill();
+  ctx.fillStyle=C.shellD;ctx.beginPath();ctx.moveTo(-R,0);ctx.bezierCurveTo(-R,-R*.5,-R*.2,-R*.62,R*.1,-R*.6);ctx.bezierCurveTo(-R*.4,-R*.4,-R*.6,-R*.1,-R*.4,2);ctx.closePath();ctx.fill();
+  if(SET.fx&&k>.1){const g=ctx.createRadialGradient(0,-R*.35,2,0,-R*.35,R*1.2);g.addColorStop(0,`rgba(255,150,60,${.35*k})`);g.addColorStop(1,'rgba(255,120,40,0)');ctx.fillStyle=g;ctx.fillRect(-R*1.3,-R*1.5,R*2.6,R*1.8);}
+  // seams between the lava plates (the crack a lost plate leaves glows wider)
+  ctx.strokeStyle=hot;ctx.lineWidth=1.6+k*1.6;ctx.beginPath();
+  ctx.moveTo(-R*.05,-R*.74);ctx.quadraticCurveTo(-R*.1,-R*.35,-R*.2,0);ctx.moveTo(-R*.62,-R*.5);ctx.quadraticCurveTo(-R*.35,-R*.42,-R*.12,-R*.46);ctx.moveTo(R*.5,-R*.58);ctx.quadraticCurveTo(R*.3,-R*.3,R*.4,-2);
+  if(enDet){ctx.moveTo(-R*.8,-R*.22);ctx.lineTo(-R*.55,-R*.18);ctx.moveTo(R*.12,-R*.62);ctx.lineTo(R*.3,-R*.48);}ctx.stroke();
+  if(shell<2){ctx.strokeStyle=`rgba(255,${Math.round(190+60*k)},120,.95)`;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(R*.2,-R*.78);ctx.lineTo(R*.05,-R*.5);ctx.lineTo(R*.28,-R*.36);ctx.lineTo(R*.12,-R*.1);ctx.stroke();
+    ctx.fillStyle='rgba(255,170,80,.9)';ctx.beginPath();ctx.moveTo(-R*.5,-R*.6);ctx.lineTo(-R*.3,-R*.72);ctx.lineTo(-R*.22,-R*.52);ctx.closePath();ctx.fill();}
+  ctx.strokeStyle=C.shellL;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-R*.6,-R*.62);ctx.quadraticCurveTo(-R*.1,-R*.86,R*.4,-R*.7);ctx.stroke();
+  // pumice pocks
+  if(enDet){ctx.fillStyle=C.shellD;ctx.beginPath();for(let i=0;i<6;i++){const a=Math.PI*(1.15+i*.13),x=Math.cos(a)*R*.72,y=Math.sin(a)*R*.7+R*.05;ctx.moveTo(x+1.6,y);ctx.arc(x,y,1.6,0,Math.PI*2);}ctx.fill();}
+}
+function drawBeetle(e){
+  enDet=ctx.getTransform().a>=1.9;
+  const fl=e.flash>0,fz=e.frozen>0,st=e.state,t=e.t,shell=e.shell===undefined?2:e.shell;
+  const C={shell:fl?'#efe6d6':fz?'#8a7440':'#2c201b',shellD:fl?'#d6cdbd':fz?'#5e4c24':'#160f0c',shellL:fl?'#fff':fz?'#e0c47a':'#5e4a3e',
+    body:fl?'#fff':fz?'#c4a862':'#7a2e1c',bodyD:fl?'#ddd':fz?'#86703a':'#4a1a10',bodyL:fl?'#fff':fz?'#f0dc9a':'#c4583a',leg:fl?'#ddd':fz?'#6a5a30':'#140c0a'};
+  const heat=st==='curl'?clamp(t/BEETLE.curl,0,1):st==='vent'?clamp(t/BEETLE.vent,0,1):st==='venting'?1-clamp(t/.4,0,1):st==='roll'?.7:0;
+  const eye=st==='curl'||st==='vent'||st==='roll'?'#ffd36b':'#ff7a3a';
+  ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.face,1);ctx.globalAlpha=e.alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  if(st==='roll'||(st==='curl'&&t>BEETLE.curl*.55)){   // curled into a ball
+    const R=29;
+    ctx.translate(0,-R);ctx.rotate(st==='roll'?e.t*22:-(t-BEETLE.curl*.55)*2);
+    ctx.fillStyle=C.shellD;ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=C.shell;ctx.beginPath();ctx.arc(-2,-2,R-3,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=`rgba(255,${Math.round(140+80*heat)},60,${.6+.4*heat})`;ctx.lineWidth=2+heat*1.5;ctx.beginPath();
+    for(let i=0;i<5;i++){const a=i*1.256;ctx.moveTo(Math.cos(a)*6,Math.sin(a)*6);ctx.quadraticCurveTo(Math.cos(a+.3)*R*.6,Math.sin(a+.3)*R*.6,Math.cos(a+.15)*(R-3),Math.sin(a+.15)*(R-3));}ctx.stroke();
+    if(shell<2){ctx.strokeStyle='rgba(255,230,150,.95)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-R*.5,-R*.5);ctx.lineTo(-R*.1,-R*.2);ctx.lineTo(-R*.3,R*.2);ctx.stroke();}
+    if(!shell){ctx.fillStyle=C.body;ctx.beginPath();ctx.arc(4,4,R*.55,0,Math.PI*2);ctx.fill();}
+    ctx.strokeStyle=C.shellL;ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(-2,-2,R-6,-2.6,-1.2);ctx.stroke();
+    ctx.restore();
+    if(st==='roll'&&SET.fx){ctx.save();ctx.globalAlpha=.4;ctx.strokeStyle='#ff9a4a';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<3;i++){const y=e.y-12-i*16;ctx.moveTo(e.x-e.face*30,y);ctx.lineTo(e.x-e.face*(60+i*14),y);}ctx.stroke();ctx.restore();}
+    hpBar(e,e.y-72);if(fz)drawSeal(e.x,e.y-30,30);
+    return;}
+  const flip=st==='stagger',mv=Math.abs(e.vx)>8&&st==='crawl',ph=e.anim*12;
+  let lift=0,tilt=0;
+  if(st==='curl'){const k=ease(clamp(t/(BEETLE.curl*.55),0,1));lift=-4*k;tilt=-.25*k;}
+  else if(st==='vent'){tilt=Math.sin(clock*40)*.03*heat;lift=-2*heat;}
+  else if(st==='venting'){lift=-3;}
+  else if(st==='skid'){tilt=Math.sin(e.anim*9)*.08*(1-clamp(t/.8,0,1));}
+  else if(st==='hurt'){tilt=-.12;}
+  if(flip){ctx.translate(0,-54);ctx.scale(1,-1);ctx.rotate(Math.sin(e.anim*6)*.08);}   // on its back: legs in the air
+  ctx.translate(0,lift);ctx.rotate(tilt);
+  // far legs, then the body, then near legs: three jointed legs a side
+  const leg=(x,p,far)=>{const s=Math.sin(p),c=Math.cos(p),fa=flip?Math.sin(clock*18+x*.3):0;const kx=x+6+s*3,ky=-26,fx=x+12+s*(mv?8:2)+fa*5,fy=flip?-Math.abs(fa)*8:-Math.max(0,c)*(mv?5:0);
+    ctx.strokeStyle=far?enShade(C.leg,.15):C.leg;ctx.lineWidth=far?2.6:3.2;ctx.beginPath();ctx.moveTo(x,-16);ctx.lineTo(kx,ky);ctx.lineTo(fx,fy);ctx.lineTo(fx+4,fy+1);ctx.stroke();};
+  for(let i=0;i<3;i++)leg(-18+i*16,ph+i*2.1+Math.PI,true);
+  // soft underbody (shows fully once the shell is gone)
+  ctx.fillStyle=C.bodyD;ctx.beginPath();ctx.ellipse(0,-14,38,12,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle=C.bodyL;ctx.lineWidth=1;ctx.beginPath();for(let i=-2;i<=2;i++){ctx.moveTo(i*11,-22);ctx.quadraticCurveTo(i*11+3,-14,i*11,-5);}ctx.stroke();
+  // head: a squat plated head, two curved mandibles, ember eyes, short antennae
+  ctx.save();ctx.translate(34,-18);
+  ctx.fillStyle=C.leg;ctx.beginPath();
+  for(const s of [-1,1]){const o=st==='vent'?.2:st==='curl'?-.2:Math.sin(clock*3)*.08;ctx.moveTo(8,s*2);ctx.quadraticCurveTo(22,s*(4+10*o)-4,20,s*(10+6*o)-2);ctx.quadraticCurveTo(15,s*4,6,s*5);}ctx.fill();
+  ctx.fillStyle=C.shell;ctx.beginPath();ctx.ellipse(0,0,12,10,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle=C.shellL;ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(0,0,9,-2.6,-1.2);ctx.stroke();
+  ctx.strokeStyle=C.leg;ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(4,-8);ctx.quadraticCurveTo(12,-20,22,-20+Math.sin(clock*4)*2);ctx.moveTo(0,-9);ctx.quadraticCurveTo(4,-22,14,-25+Math.sin(clock*4+1)*2);ctx.stroke();
+  if(!flip){enEyeGlow(6,-2,4.5,eye);ctx.fillStyle=eye;ctx.beginPath();ctx.ellipse(6,-2,2.2,1.6,0,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+  // the lava shell (two plates) or, once broken, the bare glowing back with a few clinging shards
+  ctx.save();ctx.translate(-2,-20);
+  if(shell>0)beetleShell(38,heat,shell,C,e.anim);
+  else{ctx.fillStyle=C.body;ctx.beginPath();ctx.moveTo(-36,0);ctx.bezierCurveTo(-36,-28,32,-30,36,-2);ctx.quadraticCurveTo(0,4,-36,0);ctx.fill();
+    ctx.strokeStyle=C.bodyD;ctx.lineWidth=1.4;ctx.beginPath();for(let i=-2;i<=2;i++){ctx.moveTo(i*12,-24+Math.abs(i)*3);ctx.quadraticCurveTo(i*12+4,-12,i*12+2,0);}ctx.stroke();
+    ctx.strokeStyle=C.bodyL;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-24,-18);ctx.quadraticCurveTo(0,-28,22,-20);ctx.stroke();
+    ctx.fillStyle=C.shell;ctx.beginPath();ctx.moveTo(-34,-2);ctx.lineTo(-30,-14);ctx.lineTo(-22,-6);ctx.closePath();ctx.moveTo(26,-16);ctx.lineTo(34,-6);ctx.lineTo(24,-4);ctx.closePath();ctx.fill();}
+  ctx.restore();
+  for(let i=0;i<3;i++)leg(-14+i*16,ph+i*2.1,false);
+  ctx.restore();
+  // world-space: vent tell (a ring on the ground and heat rising), the jets of fire when it vents
+  if(st==='vent'&&t>.2&&!fz){const k=heat;ctx.save();ctx.globalAlpha=k*.45;ctx.strokeStyle='#ff6a2a';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(e.x,GROUND+3,BEETLE.ventR,10,0,0,Math.PI*2);ctx.stroke();ctx.restore();glint(e.x,e.y-58,t,'#ffd36b');}
+  if(st==='venting'&&t<.3){const u=t/.3;ctx.save();ctx.globalAlpha=1-u;for(const a of [-1.9,-1.4,-1.0]){const x0=e.x+Math.cos(a)*24*e.face,y0=e.y-26+Math.sin(a)*10;
+      ctx.fillStyle='#ff8a3a';ctx.beginPath();ctx.moveTo(x0-6,y0);ctx.quadraticCurveTo(x0+Math.cos(a)*30*e.face,y0-30-u*30,x0+Math.cos(a)*14*e.face,y0-58-u*20);ctx.quadraticCurveTo(x0+6,y0-20,x0+6,y0);ctx.fill();}
+    ctx.restore();}
+  if(st==='curl'&&t>.25&&!fz)glint(e.x,e.y-40,t);
+  if(flip)dizzy(e.x,e.y-70,e.t,.9);
+  hpBar(e,e.y-(flip?78:72));
+  if(fz)drawSeal(e.x,e.y-30,32);
+}
+const DRAWERS={wolf:drawWolf,shield:drawShield,archer:drawArcher,bat:drawBat,brute:drawBrute,imp:drawImp,golem:drawGolem,boss:drawBoss,crane:drawCrane,shade:drawShade,pango:drawPango,bell:drawBell,ash:drawAsh,cinder:drawCinder,pine:drawPineGhoul,parasol:drawParasol,beetle:drawBeetle};
 function drawFeather(x,y,a,ice){ctx.save();ctx.translate(x,y);ctx.rotate(a);
   ctx.strokeStyle=ice?'rgba(170,220,255,.35)':'rgba(230,232,236,.3)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-18,-2);ctx.lineTo(-44,-3);ctx.moveTo(-18,2);ctx.lineTo(-36,3);ctx.stroke();
   ctx.fillStyle=ice?'#bfe6ff':'#dfe3e4';ctx.beginPath();ctx.moveTo(16,0);ctx.quadraticCurveTo(2,-7,-18,-2);ctx.lineTo(-18,2);ctx.quadraticCurveTo(2,6,16,0);ctx.fill();
@@ -5054,6 +5491,7 @@ function flameColumn(x,k,hi){
 function drawProj(){
   for(const p of proj){
     switch(p.kind){
+      case 'roots':drawRoots(p);break;
       case 'wave':if(p.ink){ctx.save();ctx.translate(p.x,GROUND);const d=Math.sign(p.vx)||1,fl=Math.sin(clock*24+p.x*.05)*3;
         ctx.fillStyle='rgba(12,11,15,.35)';ctx.beginPath();ctx.ellipse(-d*20,2,40,6,0,0,Math.PI*2);ctx.fill();
         ctx.fillStyle='rgba(12,11,15,.92)';ctx.beginPath();ctx.moveTo(-34*d,3);ctx.quadraticCurveTo(-14*d,-30,4*d,-54+fl);ctx.quadraticCurveTo(14*d,-58+fl,24*d,-44);
@@ -5127,7 +5565,7 @@ function drawProj(){
 // ---- 二周目 drawing: elite flame aura + 「精」 seal (ngMark, called before and after each enemy drawer), mirror-ward sheen,
 // and the NG projectiles (drawNg): rift, firepatch, nova, arc, mirror, magma ----
 const NG_FLAME={1:['128,20,14','214,64,34','255,204,112'],2:['118,18,24','206,58,46','246,214,150'],3:['16,6,4','196,52,18','255,206,112'],4:['24,12,14','190,44,34','240,220,200']};
-const SEAL_Y={wolf:74,shield:140,archer:132,brute:160,imp:66,pango:98,bell:130,ash:132};   // the health bar's height: the seal sits just left of it
+const SEAL_Y={wolf:74,shield:140,archer:132,brute:160,imp:66,pango:98,bell:130,ash:132,pine:178,parasol:124,beetle:72};   // the health bar's height: the seal sits just left of it
 function ngFlames(cx,cy,rx,ry,n,len,a,C,lean){   // brush-flame aura: wisps rising off the upper half of an ellipse, ink-red, vermilion, gold core
   const m=n*2;
   for(let L=0;L<3;L++){const k=[1,.62,.3][L];ctx.fillStyle='rgb('+C[L]+')';
@@ -6165,10 +6603,10 @@ const BLESS=[
   {id:'harvest',name:'斬妖回氣',glyph:'斬',desc:'擊倒妖怪時回復 2 氣血',max:2}];
 const blessById=id=>BLESS.find(b=>b.id===id);
 // each chapter's 小妖 [type, weight]; waves 1–2 keep to the plain ones, later waves borrow a quarter from the other chapters
-const RING_POOL={1:[['wolf',4],['shield',2],['archer',2],['pango',2]],2:[['wolf',3],['bat',3],['brute',2],['bell',1],['archer',1]],3:[['imp',3],['ash',3],['shield',2],['brute',1],['archer',1]]};
+const RING_POOL={1:[['wolf',4],['shield',2],['archer',2],['pango',2],['pine',1]],2:[['wolf',3],['bat',3],['brute',2],['bell',1],['archer',1],['parasol',2]],3:[['imp',3],['ash',3],['shield',2],['brute',1],['archer',1],['beetle',2]]};
 const RING_EASY={wolf:1,bat:1,imp:1};
-const RING_MAKE={wolf,shield:shieldWolf,archer,bat,brute,imp,pango,bell:bellMonk,ash:ashWraith};
-const RING_WAKE={wolf:'chase',shield:'guard',archer:'move',bat:'hover',brute:'walk',imp:'chase',pango:'tunnel',bell:'keep',ash:'drift'};   // they arrive already roused
+const RING_MAKE={wolf,shield:shieldWolf,archer,bat,brute,imp,pango,bell:bellMonk,ash:ashWraith,pine:pineGhoul,parasol,beetle:lavaBeetle};
+const RING_WAKE={wolf:'chase',shield:'guard',archer:'move',bat:'hover',brute:'walk',imp:'chase',pango:'tunnel',bell:'keep',ash:'drift',pine:'creep',parasol:'drift',beetle:'crawl'};   // they arrive already roused (松鬼 creeps from the edge to e.home, then roots)
 let RING=null,ringPick=null,ringRes=null;
 function ringLoad(){
   let d=null;try{d=JSON.parse(store.get(RING_KEY)||'null');}catch(e){}
@@ -6212,7 +6650,7 @@ function ringBossDown(e){const R=RING;R.kills++;R.bossKills++;R.score+=Math.roun
   enemies=enemies.filter(o=>o!==e);boss=null;bossStarted=false;}
 // the wave's spawn queue: [{t: type, elite}] or [{boss: chapter}, …adds]
 function ringPlan(n){
-  const c=ringCh(n),kind=ringKind(n),Q=[],cap={bell:n>=12?2:1,archer:n>=12?3:2,pango:3},cnt={};
+  const c=ringCh(n),kind=ringKind(n),Q=[],cap={bell:n>=12?2:1,archer:n>=12?3:2,pango:3,pine:n>=12?2:1,parasol:3,beetle:3},cnt={};
   const pick=pool=>{let tot=0;for(const [,w] of pool)tot+=w;let r=Math.random()*tot;for(const [t,w] of pool)if((r-=w)<0)return t;return pool[0][0];};
   const add=(t,elite)=>{cnt[t]=(cnt[t]||0)+1;if(cap[t]&&cnt[t]>cap[t])t=c===3?'imp':'wolf';Q.push({t,elite:!!elite});};
   if(kind==='boss'){Q.push({boss:c});if(n>=15)for(let i=0;i<(n>=35?3:2);i++)add(pick(RING_POOL[c]),n>=25);return Q;}
@@ -7638,11 +8076,11 @@ function wrapText(text,x,y,maxW,lh){
   if(line){ctx.fillText(line,x,y);y+=lh;}
   return y;
 }
-const LORE_H={player:155,wolf:62,shield:200,archer:135,bat:46,brute:205,imp:70,boss:225,crane:205,golem:268,shade:195,pango:96,bell:118,ash:118};
+const LORE_H={player:155,wolf:62,shield:200,archer:135,bat:46,brute:205,imp:70,boss:225,crane:205,golem:268,shade:195,pango:96,bell:118,ash:118,pine:182,parasol:150,beetle:62};
 const LORE_OX={player:12,boss:-58,golem:-34,shade:12};
 function fakeEnemy(type){
-  const st={shield:'guard',archer:'move',bat:'hover',brute:'walk',imp:'chase',pango:'stalk',bell:'keep',ash:'drift'}[type]||'idle';
-  return{type,x:0,y:type==='bat'?GROUND-70:GROUND,face:1,state:st,t:0,anim:clock,alpha:1,flash:0,guardFlash:0,frozen:0,hp:1,maxHp:1,dead:false,
+  const st={shield:'guard',archer:'move',bat:'hover',brute:'walk',imp:'chase',pango:'stalk',bell:'keep',ash:'drift',pine:'root',parasol:'drift',beetle:'crawl'}[type]||'idle';
+  return{type,x:0,y:type==='bat'?GROUND-70:type==='parasol'?GROUND-22:GROUND,shell:2,torn:0,face:1,state:st,t:0,anim:clock,alpha:1,flash:0,guardFlash:0,frozen:0,hp:1,maxHp:1,dead:false,
     vx:0,phase:1,wind:.5,spd:1,hasBlade:true,combo:0,rolling:false,dashStarted:false,landed:false,thrown:false,poise:100,downed:false};
 }
 function loreDraw(id,cx,by,th){
@@ -7657,7 +8095,7 @@ function loreDraw(id,cx,by,th){
 function drawLore(){
   drawLoreTabs();if(loreTab===1){drawAch();return;}if(loreTab===2){drawStats();return;}if(loreTab===3){drawRelicBook();return;}
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已錄 '+loreCount()+' / '+LORE.length+'　擊敗妖怪即可收錄',W/2,98);
-  const rh=Math.min(37,Math.floor(372/LORE.length)),fs=rh<30?15:16; // the list fits the 372px panel height (14 pages -> 26px rows)
+  const rh=Math.min(37,Math.floor(372/LORE.length)),fs=rh<24?14:rh<30?15:16; // the list fits the 372px panel height (17 pages -> 21px rows)
   LORE.forEach((l,i)=>{const y=114+i*rh,sel=i===loreSel,has=loreHas(l.id);
     if(sel){ctx.fillStyle='rgba(217,164,65,.16)';ctx.fillRect(40,y,232,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(40,y,3,rh-4);}
     ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#e9dfc8'):'rgba(201,191,168,.4)';ctx.font=(sel?'900':'500')+' '+fs+'px '+FONT;ctx.fillText(has?l.name:'？？？',58,y+rh/2+3+fs*.13);
@@ -8275,7 +8713,7 @@ function render(){
   if(arena&&(bossStarted||run.ring)){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
   drawImpactBack();
   ctx.fillStyle='rgba(0,0,0,.35)';
-  for(const e of enemies){if(e.dead&&e.alpha<=0)continue;const k=1-Math.min(.7,(GROUND-e.y)/400),r=isBoss(e)?50:e.type==='wolf'?36:e.type==='bat'?16:e.type==='brute'?40:e.type==='pango'?(e.under?0:32):e.type==='cinder'?12:26;
+  for(const e of enemies){if(e.dead&&e.alpha<=0)continue;const k=1-Math.min(.7,(GROUND-e.y)/400),r=isBoss(e)?50:e.type==='wolf'?36:e.type==='bat'?16:e.type==='brute'?40:e.type==='pango'?(e.under?0:32):e.type==='cinder'?12:e.type==='pine'?44:e.type==='beetle'?38:26;
     ctx.beginPath();ctx.ellipse(e.x,GROUND+2,r*k,6*k,0,0,Math.PI*2);ctx.fill();}
   ctx.beginPath();ctx.ellipse(P.x,GROUND+2,20*(1-Math.min(.6,(GROUND-P.y)/300)),5,0,0,Math.PI*2);ctx.fill();
   const inkL=inkLayerBegin();   // impact frame: the fighters turn to ink silhouettes for its first frames

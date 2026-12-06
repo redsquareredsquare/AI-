@@ -47,9 +47,9 @@ const URL='file://'+path.resolve(__dirname,'..','index.html');
 function installBot(opts){
  const g=__game,GR=g.GROUND,WORLD=3700,GEN=new Set((opts&&opts.generic)||[]),MISS=(opts&&opts.miss)||0;
  const ATK_HS=[.09,.10,.13,.14],ATK_HE=[.19,.21,.25,.40],ATK_DUR=[.34,.36,.42,.66],ATK_ST=[8,8,10,14];
- const HALF={boss:38,crane:42,shield:26,archer:22,brute:34,bat:24,imp:20,golem:55,wolf:38};
- const REACH={boss:270,crane:360,golem:300,brute:240,shield:220,wolf:240,imp:140,bat:220,archer:0};
- const KNOWN={wolf:1,shield:1,archer:1,bat:1,brute:1,imp:1,boss:1,crane:1,golem:1};
+ const HALF={boss:38,crane:42,shield:26,archer:22,brute:34,bat:24,imp:20,golem:55,wolf:38,pine:28,parasol:26,beetle:40};
+ const REACH={boss:270,crane:360,golem:300,brute:240,shield:220,wolf:240,imp:140,bat:220,archer:0,pine:200,parasol:420,beetle:300};
+ const KNOWN={wolf:1,shield:1,archer:1,bat:1,brute:1,imp:1,boss:1,crane:1,golem:1,pine:1,parasol:1,beetle:1};
  const BOSSY={boss:1,crane:1,golem:1};
  const RX_REC=/recover|stagger|hurt|landed|broken|stun|tired|dizzy|roar|intro|rest|down|frozen/i;
  const RX_WIND=/wind|raise|charge|aim|prep|tell|ready|crouch|sigil|cast|gather|draw|focus|rise/i;
@@ -88,6 +88,11 @@ function installBot(opts){
  // ---- threats: boxes {bx,by,w,h} active for t0..t1 seconds from now, moving at vx,vy from t0
  // (NaN-safe: unknown enemies may lack fields)
  function T(list,src,bx,by,w,h,t0,t1,o){if(!(t1>=0&&t1>=t0)||!isFinite(bx+by+w+h))return;const th={src,bx,by,w,h,t0:Math.max(0,t0),t1,vx:0,vy:0,melee:false,once:false};if(o)Object.assign(th,o);list.push(th);}
+ // 松鬼's 根鞭 (proj 'roots'): a band running out along the lane at 820 px/s, each stretch up 0.22 s; k=1 is the 精 return band
+ // (far end back to the trunk). t0 = seconds from now until that band starts. Mirrors rootsBand() in index.html.
+ function rootsT(list,src,x0,dir,R,t0,k){const S=820,U=.22,n=6,sl=R/n;
+  for(let i=0;i<n;i++){const a=i*sl,c=(i+1)*sl,ts=t0+(k?(R-c)/S:a/S),te=t0+(k?(R-a)/S:c/S)+U;if(te<0)continue;
+   const xa=x0+dir*a,xb=x0+dir*c;T(list,src,Math.min(xa,xb)-2,GR-46,sl+4,46,ts,te,{once:true});}}
  function enemyThreats(b,e,list){
   const P=g.P,s=e.spd||1,t=e.t,tw=sgn(P.x-e.x)||e.face||1,src=e.type+':'+e.state,M={melee:true,once:true};
   switch(GEN.has(e.type)?'?':e.type){
@@ -155,6 +160,24 @@ function installBot(opts){
      T(list,src+'>burst',tx-130,GR-80,260,80,Td,Td+.12,{once:true});
      if(e.phase===2)[-1,1].forEach(d=>T(list,'crane>feather',tx+d*40-10,GR-32,20,12,Td,Td+1.4,{vx:d*520}));}
     break;}
+   case 'pine': // 松鬼: roots lash along the lane from range, branch sweep up close (face fixed at the wind-up)
+    if(e.state==='lashWind'){const t0=.75-t,x0=e.x+e.face*26;rootsT(list,src+'>roots',x0,e.face,430,t0,0);if(e.elite)rootsT(list,src+'>roots',x0,e.face,430,t0+430/820+.22+.35,1);}
+    else if(e.state==='sweepWind'||(e.state==='sweep'&&t<.16)){const w=e.state==='sweep'?0:.55;T(list,src,e.face>0?e.x-10:e.x-150,e.y-150,160,118,w-t,w+.16-t,M);}
+    break;
+   case 'parasol':{ // 紙傘妖: rises, the strike ring tracks the monkey for 0.5 s, then a 0.24 s dive tip first
+    if(e.state==='rise'||e.state==='dive'){const rs=e.state==='rise',D=.24,Td=rs?(.85-t)+D:D-t,tx=rs&&t<.5?P.x:(e.tx!==undefined?e.tx:e.x);
+     const sx=rs?e.x:(e.sx!==undefined?e.sx:e.x),sy=rs?GR-200:(e.sy!==undefined?e.sy:e.y),pad=rs&&t<.5?20:0;
+     for(let k=0;k<1;k+=.1){const a=Td-D+k*D;if(a+.1*D<0)continue;const kk=(k+.05)*(.45+.55*(k+.05));T(list,src+'>body',sx+(tx-sx)*kk-28-pad,sy+(GR-sy)*kk-80,56+2*pad,84,a,a+.1*D,M);}
+     T(list,src+'>tip',tx-28-pad,GR-80,56+2*pad,84,Td,Td+.08,M);}
+    else if(e.state==='landed'&&t<.06)T(list,src,e.x-28,GR-80,56,84,0,.06-t,M);
+    break;}
+   case 'beetle':{ // 熔甲蟲: curls (0.7 s, aims until 0.45 s) and rolls low at 560 px/s; vents a fire burst when crowded
+    if(e.state==='curl'){const f=t<.45?tw:e.face,t0=.7-t;
+     T(list,src+'>roll',e.x-32,GR-56,64,56,t0,t0+.6,{melee:true,once:true,vx:f*560});
+     T(list,src+'>roll',e.x+f*336-32,GR-56,64,56,t0+.6,t0+.85,{melee:true,once:true,vx:f*400});}
+    else if(e.state==='roll'&&t<.85)T(list,src,e.x-32,GR-56,64,56,0,.85-t,{melee:true,once:true,vx:e.vx||e.face*560});
+    else if(e.state==='vent')T(list,src+'>burst',e.x-92,GR-80,184,80,.65-t,.65-t+.14,{once:true});
+    break;}
    default:{ // unknown enemy type: learned hit timings, then guesses from its state name and speed
     const hw=halfW(e),L=b.learn[e.type+':'+e.state];
     if(L){const t0=L.t-t;if(t0>-.3){const [x,w]=front(e,tw,-hw,L.d+30);T(list,src+'?',x,GR-230,w,230,Math.max(0,t0),Math.max(0,t0)+.3,M);}}
@@ -182,6 +205,7 @@ function installBot(opts){
     case 'arc':{const k=p.ret?1:0;if(p['h'+k])break;let vx;if(!p.ret)vx=(p.vx||0)*.6;else{const bx=g.boss?g.boss.x:p.x;vx=sgn(bx-p.x)*Math.min(860,180+(p.t-(p.tr||0))*900);}
      T(list,'arc',p.x-30,GR-60,60,60,0,.6,{vx,once:true});if(!p.ret&&g.boss)T(list,'arc',p.x-30,GR-60,60,60,.5,1.4,{vx:sgn(g.boss.x-p.x)*500,once:true});break;}
     case 'rift':if(!p.hit&&p.warn!==undefined)T(list,'rift',p.x-p.hw,GR-70,2*p.hw,70,p.warn-p.t,p.warn-p.t+.16,{once:true});break;
+    case 'roots':{const R=p.reach||430,S=820;for(let k=0;k<(p.back?2:1);k++)if(!p['h'+k])rootsT(list,'roots',p.x0,p.dir,R,(k?R/S+.22+.35:0)-p.t,k);break;}
     case 'firepatch':if(p.life>.3)T(list,'firepatch',p.x-p.r-12,GR-26,2*p.r+24,26,Math.max(0,.4-p.t),p.life-.3);break;
     case 'nova':if(!p.hit)T(list,'nova',p.x-p.r,GR-150,2*p.r,150,p.warn-p.t,p.warn-p.t+.14,{once:true});break;
     case 'mirror':if(p.st!=='hover'){const land=p.st==='wind'?(.6-p.st_t)+.3:.3-p.st_t;T(list,'mirror',p.tx-100,GR-110,200,110,land-.12,land+.12,{once:true});}break;
@@ -235,6 +259,12 @@ function installBot(opts){
    case 'imp':r=st==='wind'?.6-t:st==='hurt'?(e.stun-t)+.6:.6;break;
    case 'bat':r=st==='hover'?Math.max(0,e.cd)/A+.6:st==='swoopWind'?.6-t:st==='swoop'?0:st==='hurt'?(e.stun-t)+.6:1;break;
    case 'archer':r=9;break;
+   case 'pine':r=st==='root'?Math.min(Math.max(0,e.acd||0),Math.max(0,e.cd))/A+.55:st==='sweepWind'?.55-t:st==='sweep'?(t<.16?0:(.34-t)+.8/A+.55):
+     st==='lashWind'?.75-t:st==='lash'?(.45-t)+.8/A+.55:st==='recover'?(.8/A-t)+.55:st==='hurt'?(e.stun-t)+.5/A+.55:1;break;
+   case 'parasol':r=st==='drift'?Math.max(0,e.cd)/A+1.09:st==='rise'?(.85-t)+.24:st==='dive'?0:st==='landed'?(1.05-t)+.45+1.8/A+1.09:st==='lift'?(.45-t)+1.8/A+1.09:
+     st==='spin'?(1.4-t)+Math.min(Math.max(0,e.cd),.6)/A+1.09:st==='hurt'?(e.stun-t)+.5/A+1.09:st==='stagger'?(1.6-t)+.45+1.09:1;break;
+   case 'beetle':r=st==='crawl'?Math.max(0,e.cd)/A+.65:st==='curl'?.7-t:st==='roll'?0:st==='skid'?(.95/A-t)+1.2/A+.65:st==='vent'?.65-t:st==='venting'?(.5-t)+1.3/A+.65:
+     st==='hurt'?(e.stun-t)+.4/A+.65:st==='stagger'?(1.3-t)+.5/A+.65:1;break;
    default:{const L=b.learn[e.type+':'+st];r=L?Math.max(0,L.t-t):RX_REC.test(st)?.7:RX_ATK.test(st)?0:RX_WIND.test(st)?Math.max(0,.45-t):.45;}
   }
   r=Math.max(0,r)+fz;return isFinite(r)?r:.45;
@@ -417,18 +447,22 @@ function observe(b){
   if(ad>reach+15||low&&!(P.state==='attack'))return out;
   if(air){ // bats (and unknown fliers): jump and swing; a crane up in the sky is left alone until it dives
    if(tgt.type==='crane'){out.move=ad<200?-dir:0;return out;}
+   if(tgt.type==='parasol'){out.move=0;return out;} // rising to dive: the threat model moves the bot off the strike ring
    if(P.ground&&actionable&&ad<150&&safe>.5){out.act='jump';out.jumpCheck=true;}
    else if(!P.ground&&P.state==='jump'&&ad<150){out.act='attack';}
    return out;}
   const facingGuard=tgt.type==='shield'&&tgt.frozen<=0&&['guard','wind','idle'].includes(tgt.state)&&sgn(P.x-tgt.x)===tgt.face;
+  const spun=tgt.type==='parasol'&&tgt.frozen<=0&&tgt.state==='spin'&&!tgt.torn; // light blows glance off the spinning canopy (傘擋)
+  const armoured=(tgt.type==='beetle'&&tgt.shell>0&&tgt.state!=='stagger')||(tgt.type==='pine'&&tgt.frozen<=0); // light blows: ×0.2 / no flinch
   if(P.state==='attack'){const c=P.combo|0;
    if(c<3&&!P.queued&&P.t>ATK_HS[c]*.5){const left=ATK_DUR[c]-P.t,nx=c+1;
-    if(!facingGuard&&P.st-ATK_ST[nx]>=R&&safe>=left+(nx===3?.5:.27))out.act='attack';}
+    if(!facingGuard&&!spun&&P.st-ATK_ST[nx]>=R&&safe>=left+(nx===3?.5:.27))out.act='attack';}
    return out;}
   if(!actionable||!P.ground)return out;
   const canHeavy=P.st>=14+(bossy?8:0);
   const rainy=E.some(e=>/meteor|storm|sky/.test(e.state)||(e.state==='howl'&&!e.howled))||g.proj.some(p=>p.kind==='rain'||p.kind==='pillar');
-  if(facingGuard){if(canHeavy&&safe>=.85&&!rainy){out.act='heavy';out.charge=.2;out.need=.85;}return out;}
+  if(facingGuard||spun){if(canHeavy&&safe>=.85&&!rainy){out.act='heavy';out.charge=.2;out.need=.85;}return out;}
+  if(armoured&&canHeavy&&safe>=.85&&!rainy){out.act='heavy';out.charge=.2;out.need=.85;return out;}
   if(P.focus>=1&&canHeavy&&safe>=.95&&!rainy){out.act='heavy';out.charge=clamp(safe-.75,.15,.45);out.need=out.charge+.65;return out;}
   if(P.st-ATK_ST[0]>=R&&safe>=(bossy?.3:.26)){out.act='attack';out.need=.3;}
   return out;
