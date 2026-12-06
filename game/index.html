@@ -902,9 +902,10 @@ function achBoss(e){
   if(run.rush){if((run.stats.taken||0)===(run.bossTaken0||0))achUnlock('nohit');if(run.gauntlet&&run.ch>=3)achUnlock('gauntlet');if(e.type==='shade')achUnlock('shade');return;}
   if(!bossSip)achUnlock('nosip');
   if(worldCh<3)achUnlock('ch'+worldCh);else{achUnlock('journey');if(run.diff===2)achUnlock('hard');}}
-const LORE_TABS=['百妖錄','成就','戰績','法寶'];
+const LORE_TABS=['百妖錄','成就','戰績','法寶','山河圖'];
 function achInput(k){
   if(k==='left'||k==='right'){loreTab=(loreTab+(k==='left'?LORE_TABS.length-1:1))%LORE_TABS.length;return true;}
+  if(loreTab===4)return mapInput(k);   // 山河圖: up / down pick a place
   if(loreTab>=2)return k==='up'||k==='jump'||k==='down';   // 戰績 and 法寶 have nothing to select
   if(loreTab!==1)return false;
   if(k==='up'||k==='jump')achSel=(achSel+ACH.length-1)%ACH.length;
@@ -912,7 +913,7 @@ function achInput(k){
   else return false;
   return true;}
 function drawLoreTabs(){
-  const n=LORE_TABS.length,tw=136,gap=16,x0=W/2-(n*tw+(n-1)*gap)/2;
+  const n=LORE_TABS.length,tw=120,gap=12,x0=W/2-(n*tw+(n-1)*gap)/2;
   LORE_TABS.forEach((s,i)=>{const x=x0+i*(tw+gap),y=28,on=loreTab===i;
     if(on){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(x,y,tw,50);ctx.fillStyle='#d9a441';ctx.fillRect(x+16,y+47,tw-32,3);}
     ctx.textAlign='center';ctx.fillStyle=on?'#efe6d2':'rgba(201,191,168,.45)';ctx.font='900 '+(on?30:26)+'px '+FONT;ctx.fillText(s,x+tw/2,y+36);
@@ -1141,6 +1142,7 @@ function press(k){
   if(mode==='story'){storyInput(k);return;}
   if(mode==='title'){menuInput(k);return;}
   if(paused&&setOpen){settingsInput(k);return;}
+  if(paused&&mapPause){mapPauseInput(k);return;}   // 山河圖 from the pause screen
   if(shopOpen){shopInput(k);return;}
   if(dojoUI&&!paused&&mode==='play'){dojoInput(k);return;}
   if(run&&run.rush&&(mode==='win'||mode==='dead')&&(k==='pause'||k==='dodge'||k==='heal')){if(mode==='win'?winT>1.2:deadT>1.2)backToRush();return;}
@@ -1164,12 +1166,13 @@ function heldTick(){   // a latched 蓄力 ends once the charge (or pole / thrus
   else{if(!(P.ground&&['idle','run'].includes(P.state)))heavyLatch.t=clock;   // a tap during recovery waits until the player can act
     if(clock-heavyLatch.t>.5||clock-heavyLatch.t0>3){heavyLatch=null;held.heavy=false;}}
 }
-function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;pauseSel=0;if(paused){chargeStop();heavyLatch=null;impact=null;for(const k in held)held[k]=false;clearBuf();}}
+function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;mapPause=false;pauseSel=0;if(paused){chargeStop();heavyLatch=null;impact=null;for(const k in held)held[k]=false;clearBuf();}}
 const cyc=n=>(['','一','二','三','四','五','六','七','八','九','十'][n]||String(n))+'周目';   // 2 → 二周目
 const okK=()=>dev()==='touch'?'輕觸':dev()==='pad'?klp('attack'):'Enter',backK=()=>dev()==='pad'?klp('dodge'):'Esc';
 function pauseQuit(){dojoUI=null;if(run&&run.ring){ringFinish();backToRing();return;}if(run&&run.rush&&!run.dojo){backToRush();return;}gauntletNext=0;shopSoon=0;paused=false;mode='title';titleSub='main';saveCache=loadSave();}
 const PAUSE_ACTS=[()=>{paused=false;},()=>openPauseSettings(),pauseQuit];
-function pauseInput(k){   // 繼續 / 設定 / 回到標題
+function pauseInput(k){   // 繼續 / 設定 / 回到標題 (the interact key opens the 山河圖 during a journey)
+  if(k==='interact'&&mapPauseOk()){openMapPause();return;}
   if(k==='up'||k==='jump'){pauseSel=(pauseSel+2)%3;sfx.menu(k);}
   else if(k==='down'){pauseSel=(pauseSel+1)%3;sfx.menu(k);}
   else if(k==='start'||k==='attack'){sfx.menu(k);PAUSE_ACTS[pauseSel]();}
@@ -1207,7 +1210,7 @@ cv.addEventListener('pointerdown',ev=>{
   audioInit();if(touchUI&&ev.pointerType==='touch')lastDev='touch';const r=cv.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*W,y=(ev.clientY-r.top)/r.height*H;
   for(let i=hitRects.length-1;i>=0;i--){const h=hitRects[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){h.act();return;}}
   if(mode==='story'){storyInput('start');return;}
-  if(mode==='title'||shopOpen||setOpen||(ringPick&&!paused))return;
+  if(mode==='title'||shopOpen||setOpen||mapPause||(ringPick&&!paused))return;
   if(paused){paused=false;return;}
   if(mode!=='play')startOrRetry();
 });
@@ -1616,7 +1619,7 @@ function startBoss(){
 }
 function startOrRetry(){
   if(mode==='dead'&&deadT>1.2){if(run.ring)restartRing();else if(run.rush)restartChallenge();else startPlay(checkpoint);}
-  else if(mode==='clear'&&winT>2){startPlay('start');shopSoon=1.3;}
+  else if(mode==='clear'&&winT>2){const go=()=>{startPlay('start');shopSoon=1.3;};if(mapTripOk())startMapTrip(clearedCh,go);else go();}   // 山河圖 interlude between chapters (never for the bot)
   else if(mode==='win'&&winT>1.2&&run.rush)restartChallenge();
   else if(mode==='win'&&winT>2){mode='title';titleSub='main';titleSel=0;saveCache=loadSave();clock=0;}
   else return;
@@ -2685,7 +2688,7 @@ function update(rdt){
   ambient.forEach(a=>{if(mind){a.y-=a.v*.7*rdt;a.x+=(Math.sin(clock*.6+a.ph)*9-4)*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}if(a.x<-10)a.x=W+8;return;}if(emb){a.y-=a.v*2.2*rdt;a.x+=Math.sin(clock*1.3+a.ph)*14*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}return;}a.y+=a.v*(storm?5:1)*rdt;a.x+=(Math.sin(clock+a.ph)*8-(storm?90:0))*rdt;a.rot+=rdt;if(a.y>H){a.y=-5;a.x=rnd(0,W+100);}if(a.x<-10)a.x=W+5;});
   if(toastMsg){toastMsg.life-=rdt;if(toastMsg.life<=0)toastMsg=null;}if(!toastMsg&&achQ.length&&!(relicCard&&mode==='play'))toast(achQ.shift());   // an achievement waits for the 法寶 card to close
   statTick(rdt);
-  if(mode==='story'){if(story){if(story.ending)endingTick(rdt);else story.t+=rdt;}return;}
+  if(mode==='story'){if(story){if(story.ending)endingTick(rdt);else if(story.map)mapTripTick(rdt);else story.t+=rdt;}return;}
   if(ringPick&&!paused)ringPick.t+=rdt;   // 百妖擂台 加持: the choice holds the fight (its key guard runs on real time)
   if(mode==='title'||paused||shopOpen||dojoUI||ringPick)return;
   if(SET.speed<100&&mode==='play'){rdt*=SET.speed/100;if(run&&run.stats&&!run.dojo)run.stats.slow=Math.min(run.stats.slow||100,SET.speed);}   // 遊戲速度: the fight runs slower; the run is marked (no records / grades)
@@ -5668,6 +5671,7 @@ function drawOverlay(){
     ctx.fillStyle='#d9a441';ctx.font='500 15px '+FONT;ctx.fillText('技藝與靈蘊已保留，可從標題「繼續旅程」進入'+ngName(run.ng+1)+(run.ng?'（敵人更強，精英更多）':'（精英妖怪現身，三王各添新招）'),W/2,H/2+66);
     if(winT>2){ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;ctx.fillText(okK()+' 回到標題',W/2,H/2+104);}ctx.globalAlpha=1;}
   if(paused&&setOpen)drawSettings();
+  else if(paused&&mapPause)drawMapPause();
   else if(paused){ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
     ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,92);speedTag(W/2+96,80,'center');
     ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText((run.dojo?'修行場 · 寒寺庭院':run.ring?'百妖擂台 · 第 '+Math.max(1,RING.wave)+' 陣 · '+CH[worldCh].place:run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰')+' · '+CH[worldCh].boss:CH[worldCh].name+' '+CH[worldCh].place)+' · '+DIFF[run.diff].name+(run.rush&&run.rushNg?' · 二周目':'')+' · 用時 '+fmtTime(run.elapsed),W/2,120);
@@ -5684,7 +5688,8 @@ function drawOverlay(){
     const go=T?'輕觸畫面繼續':dev()==='pad'?'繼續（Start）　十字鍵選擇　'+klp('attack')+' 確定':'繼續（Esc）　'+navKey('up','ArrowUp')+' / '+navKey('down','ArrowDown')+' 選擇　Enter 確定';
     [[go,448],['設定',484],[run.dojo?'離開修行場，回到標題':run.ring?'結束本場，返回擂台選單':run.rush?'返回挑戰選單':'回到標題（進度停在上次存檔）',520]].forEach(([s,y],i)=>{const on=!T&&pauseSel===i;
       const r=panelText(s,y,on?'#ffe6a0':i===2?'#c9bfa8':'#e9dfc8',15,()=>{pauseSel=i;PAUSE_ACTS[i]();});
-      if(on){ctx.strokeStyle='#d9a441';ctx.lineWidth=1.5;ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);}});}
+      if(on){ctx.strokeStyle='#d9a441';ctx.lineWidth=1.5;ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);}});
+    drawMapPauseBtn();}
 }
 
 // ---------- spirits 精魄 ----------
@@ -7232,18 +7237,393 @@ function drawInkBleed(t){
       ctx.fill();}}
 }
 
+// ---------- 山河圖 (the journey map) ----------
+// One hand-painted ink map of the journey: 崩山 → 黑松嶺 → 竹海寒寺 → 焚天谷, and 心猿境 above the clouds once 心猿 is
+// unlocked (shadeOpen). Paper, mountains, river, pines, bamboo, temple and the valley are painted once into a device-
+// resolution cache (mapCache, in VIS); the route, lamps, seals, labels, drifting mist and the valley glow are drawn every frame.
+//  · 章節過場 (startMapTrip): after a chapter's boss, between the clear screen and the next chapter, a story screen (mode
+//    'story' with story.map, like the ending): the cleared place's lamp rises and lights, a red seal stamps on it, the
+//    vermilion path draws on to the next place, whose name and 卷首詩 appear. Confirm / tap jumps to the next beat (at the
+//    last one it ends), holding confirm ~0.9 s, the back key or 略過 skips, the pause key or ‖ pauses (so does hiding the
+//    tab). Only from the story's clear screen (Boss 挑戰, 百妖擂台, 修行場 and the tutorial never get one) and never for the
+//    balance bot (window.__bot). It only reads the game state: the save was written when the boss fell.
+//  · 進度圖 (drawMapBook): the 百妖錄 screen's fifth tab, and from the pause menu during a journey (interact key or the
+//    山河圖 button). Per place: the boss this cycle and ever, its lamp, 法寶 n/2, 百妖錄 pages; the current position and 周目.
+const MAP_W=960,MAP_H=540,MT_S=1.1,MB={x:36,y:112,s:.625};   // MT_S: the interlude's cache scale (it zooms 1.04 → 1.1); MB: the book's map box
+// places in map space. lx/ly: top of the vertical label; sky / rest: the lamp returned to the sky / fallen at the place
+const MAPP=[
+  {x:78,y:438,lx:40,ly:378},
+  {c:1,x:212,y:352,lx:148,ly:236,sky:[214,186],rest:[238,343],rgb:'214,182,96',type:'boss'},
+  {c:2,x:490,y:248,lx:432,ly:120,sky:[492,118],rest:[514,240],rgb:'84,160,222',type:'crane'},
+  {c:3,x:772,y:376,lx:838,ly:262,sky:[768,222],rest:[792,368],rgb:'236,104,38',type:'golem'},
+  {c:4,x:846,y:116,lx:776,ly:40,type:'shade'}];
+const MAP_LAMP=['','月燈','霜燈','火燈'],MAP_NUM=['','一','二','三','隱'];
+const MAP_SEG=[null,
+  [[78,438],[116,420],[162,404],[212,352]],
+  [[212,352],[262,336],[318,332],[360,304],[414,282],[490,248]],
+  [[490,248],[548,262],[604,312],[664,352],[722,372],[772,376]],
+  [[772,376],[784,322],[798,256],[822,196],[846,158]]];
+const MAP_RIVER=[[298,84],[318,150],[344,226],[360,304],[388,360],[418,420],[446,478],[468,560]];
+const MT={lamp:.45,lit:.95,seal:1.3,path0:1.75,path1:3.5,name:3.3,verse:3.85,end:6,out:.5,hold:.9};
+function crSample(P,step){   // Catmull-Rom through P, sampled about every `step` units, with the running length l
+  const out=[{x:P[0][0],y:P[0][1],l:0}];let L=0,px=P[0][0],py=P[0][1];
+  for(let i=0;i<P.length-1;i++){const p0=P[Math.max(0,i-1)],p1=P[i],p2=P[i+1],p3=P[Math.min(P.length-1,i+2)],n=Math.max(2,Math.ceil(Math.hypot(p2[0]-p1[0],p2[1]-p1[1])/step));
+    for(let k=1;k<=n;k++){const t=k/n,t2=t*t,t3=t2*t,f=(a,b,c,d)=>.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t2+(3*b-a-3*c+d)*t3),x=f(p0[0],p1[0],p2[0],p3[0]),y=f(p0[1],p1[1],p2[1],p3[1]);
+      L+=Math.hypot(x-px,y-py);px=x;py=y;out.push({x,y,l:L});}}
+  out.L=L;return out;}
+const mapSegs=MAP_SEG.map(s=>s&&crSample(s,4)),mapRiver=crSample(MAP_RIVER,6);
+function segAt(pts,l){l=clamp(l,0,pts.L);let i=1;while(i<pts.length-1&&pts[i].l<l)i++;const a=pts[i-1],b=pts[i],k=b.l>a.l?(l-a.l)/(b.l-a.l):0;return{x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k};}
+// ---- what the map shows ----
+// the journey: live in a story run (pause), otherwise the save on the title screen; null = no journey yet
+function mapJourney(){if(run&&!run.rush&&!run.dojo&&!run.ring&&mode!=='title')return{live:true,r:run};const s=saveCache||loadSave();return s?{live:false,r:s}:null;}
+// times a boss has fallen anywhere (journey, Boss 挑戰, 百妖擂台); old saves from before 戰績 fall back on the achievements
+function mapBossEver(c){const t=MAPP[c].type,n=(stats.boss[t]||0)+(stats.bossRush[t]||0)+(stats.bossRing[t]||0);
+  const ach=c===4?achHas('shade'):c===3?achHas('journey'):achHas('ch'+c);return n?n:ach?1:0;}
+function mapState(){
+  const J=mapJourney(),r=J&&J.r,cur=r?clamp(r.ch|0,1,3):0;let prog=0;
+  if(J)prog=J.live?(bossStarted?1:P?clamp((P.x-150)/(BOSS_TRIGGER-150),0,1):0):r.cp==='shrine'?.92:0;
+  return{J,r,cur,prog,ng:r?r.ng|0:0,open:shadeOpen(),beat:c=>!!r&&c<4&&r.ch>c};}
+// D: what to draw. seg[c] 0..1 of the path into place c in vermilion (the rest dotted), lit[c] lamp 0..1,
+// seal[c] 'red' (beaten this cycle) / 'ghost' (beaten before) / null with sealK[c] (time since pressed), marker {c,l}
+function mapBookD(){const S=mapState(),D={seg:[],lit:[],seal:[],sealK:[],marker:null,open:S.open,S};
+  for(let c=1;c<=3;c++){const beat=S.beat(c),ever=mapBossEver(c);D.seal[c]=beat?'red':ever?'ghost':null;D.sealK[c]=9;
+    D.lit[c]=S.r?(beat?1:0):(ever?1:0);D.seg[c]=S.r&&S.r.ch>=c?1:0;}
+  if(S.open){D.seal[4]=mapBossEver(4)?'red':null;D.sealK[4]=9;D.seg[4]=achHas('shade')?1:0;}
+  if(S.r){const p=mapSegs[S.cur];D.marker={c:S.cur,l:p.L-(1-S.prog)*Math.min(70,p.L*.4)};}
+  return D;}
+function mapTripD(s){const f=s.from,t=s.mt,D={seg:[],lit:[],seal:[],sealK:[],marker:null,open:shadeOpen()},pk=ease(clamp((t-MT.path0)/(MT.path1-MT.path0),0,1));
+  for(let c=1;c<=3;c++){D.seg[c]=c<=f?1:c===f+1?pk:0;D.lit[c]=c<f?1:c===f?clamp((t-MT.lamp)/(MT.lit-MT.lamp+.5),0,1):0;
+    D.seal[c]=c<f||(c===f&&t>=MT.seal)?'red':mapBossEver(c)>(c===f?1:0)?'ghost':null;D.sealK[c]=c===f?t-MT.seal:9;}
+  if(D.open){D.seal[4]=mapBossEver(4)?'red':null;D.sealK[4]=9;D.seg[4]=achHas('shade')?1:0;}
+  const p=mapSegs[f+1];D.marker={c:f+1,l:pk*p.L};D.glow=f;D.glowT=t-MT.lamp;return D;}
+// ---- the static painting (map space 960×540, cached) ----
+const mapKeys=[];
+function mapCache(s){const res=cacheRes(),open=shadeOpen()?1:0,k='map'+s+'|'+open+'|'+res.toFixed(4);
+  if(VIS[k])return VIS[k];
+  // painted in two halves, each on its own canvas, so a warm-up (warmDraw) can spread the work over two frames
+  const mk=()=>{const c=mkCanvas(MAP_W*s*res,MAP_H*s*res),g=c.getContext('2d');g.scale(s*res,s*res);return[c,g];};
+  if(!VIS[k+'A']){const [a,ga]=mk();mapPaint(ga,open,1);VIS[k+'A']=a;}
+  const [c,g]=mk();g.drawImage(VIS[k+'A'],0,0,MAP_W,MAP_H);delete VIS[k+'A'];mapPaint(g,open,2);c.res=res;c.s=s;
+  mapKeys.push(k);while(mapKeys.length>3)delete VIS[mapKeys.shift()];
+  return VIS[k]=c;}
+function mapPeak(g,R,cx,base,w,h,seed,rgb,p,jag){   // one painted peak: wash fading into mist at the foot, 皴 strokes, a crest line of varying weight
+  const T=Math.PI/2,ys=x=>{const d=Math.min(1,Math.abs(x-cx)/w);return base-h*Math.pow(Math.cos(d*T),p)+(Math.sin(x*.09+seed)*3+Math.sin(x*.23+seed*2)*1.5+Math.sin(x*.041+seed*3)*4)*(1-d*.6)*(jag||1);};
+  const body=()=>{g.beginPath();g.moveTo(cx-w,base+34);for(let x=cx-w;x<=cx+w;x+=3)g.lineTo(x,ys(x));g.lineTo(cx+w,base+34);g.closePath();};
+  const gr=g.createLinearGradient(0,base-h,0,base+30);gr.addColorStop(0,`rgba(${rgb},.88)`);gr.addColorStop(.5,`rgba(${rgb},.5)`);gr.addColorStop(1,`rgba(${rgb},0)`);
+  body();g.fillStyle=gr;g.fill();
+  g.save();body();g.clip();g.lineCap='round';
+  for(const [ox,col,a] of [[-.35,'0,0,0',.14],[.32,'240,232,214',.18]]){const x0=cx+w*ox,y0=base-h*.5,r=Math.min(h*.7,w*.75),rg=g.createRadialGradient(x0,y0,0,x0,y0,r);rg.addColorStop(0,`rgba(${col},${a})`);rg.addColorStop(1,`rgba(${col},0)`);g.fillStyle=rg;g.fillRect(x0-r,y0-r,r*2,r*2);}   // shadowed left, lit right (radial, so no hard edge at the foot)
+  for(let i=0;i<w*h/26;i++){const x=cx-w+R()*w*2,top=ys(x),dep=Math.pow(R(),1.7)*(base-top+14),y=top+dep+1,sl=(ys(x+4)-ys(x-4))/8,len=3+R()*9,fade=1-dep/(base-top+16);
+    g.strokeStyle=R()<.7?`rgba(16,12,8,${(.08+R()*.2)*fade})`:`rgba(244,236,218,${(.06+R()*.08)*fade})`;g.lineWidth=.5+R()*1.3;g.beginPath();g.moveTo(x,y);g.lineTo(x+len,y+sl*len+(R()-.5)*1.5);g.stroke();}
+  g.restore();
+  for(let x=cx-w*.86;x<cx+w*.86;x+=9){const wd=.5+Math.abs(Math.sin(x*.05+seed))*1.9;g.strokeStyle=`rgba(18,14,10,${.25+wd*.14})`;g.lineWidth=wd;g.beginPath();g.moveTo(x,ys(x)+.4);g.lineTo(x+4.5,ys(x+4.5)+.4);g.lineTo(x+9,ys(x+9)+.4);g.stroke();}
+  return ys;}
+function mapRange(g,x0,x1,base,amp,seed,rgb,a,f){   // a pale far range (the ridge() profile, squeezed), fading downward
+  g.beginPath();g.moveTo(x0,base+40);for(let x=x0;x<=x1;x+=4)g.lineTo(x,ridge(x*f,seed,amp,base));g.lineTo(x1,base+40);g.closePath();
+  const gr=g.createLinearGradient(0,base-amp*1.7,0,base+36);gr.addColorStop(0,`rgba(${rgb},${a})`);gr.addColorStop(.6,`rgba(${rgb},${a*.45})`);gr.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=gr;g.fill();
+  g.strokeStyle=`rgba(${rgb},${a*.9})`;g.lineWidth=.8;g.beginPath();for(let x=x0;x<=x1;x+=4){const y=ridge(x*f,seed,amp,base);x===x0?g.moveTo(x,y):g.lineTo(x,y);}g.stroke();}
+function mapPine(g,R,x,y,s){g.strokeStyle='rgba(30,22,14,.85)';g.lineWidth=Math.max(.8,s*.12);g.lineCap='round';g.beginPath();g.moveTo(x,y+1);g.quadraticCurveTo(x+s*.18,y-s*.6,x-s*.04,y-s*1.25);g.stroke();
+  for(let k=0;k<4;k++){const yy=y-s*(.42+k*.26),ww=s*(.78-k*.15);g.fillStyle=`rgba(${k%2?'26,34,24':'18,24,16'},.86)`;g.beginPath();g.ellipse(x+(R()-.5)*s*.25,yy,ww,s*.13,(R()-.5)*.25,0,Math.PI*2);g.fill();}}
+function mapBamboo(g,R,x,y,h){const lean=(R()-.5)*.3,tx=x+lean*h;g.strokeStyle='rgba(38,64,46,.78)';g.lineWidth=1.1;g.lineCap='round';g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+lean*h*.4,y-h*.55,tx,y-h);g.stroke();
+  g.strokeStyle='rgba(20,34,24,.7)';g.lineWidth=.8;for(let k=1;k<5;k++){const u=k/5,nx=x+lean*h*u*u,ny=y-h*u;g.beginPath();g.moveTo(nx-1.4,ny);g.lineTo(nx+1.4,ny);g.stroke();}
+  g.fillStyle='rgba(30,58,40,.75)';for(let k=0;k<5;k++){const u=.6+R()*.4,lx=x+lean*h*u*u,ly=y-h*u,a=(R()<.5?-1:1)*(.5+R()*.7),L=5+R()*5;
+    g.beginPath();g.moveTo(lx,ly);g.quadraticCurveTo(lx+Math.cos(a)*L*.5-1,ly+Math.sin(a)*L*.5-1.6,lx+Math.cos(a)*L,ly+Math.sin(a)*L+2);g.quadraticCurveTo(lx+Math.cos(a)*L*.5+1,ly+Math.sin(a)*L*.5+1,lx,ly);g.fill();}}
+function mapRoof(g,x,y,w,h){g.beginPath();g.moveTo(x-w*.62,y-h*.2);g.quadraticCurveTo(x-w*.5,y,x-w*.4,y-h*.05);g.lineTo(x-w*.22,y-h);g.lineTo(x+w*.22,y-h);g.lineTo(x+w*.4,y-h*.05);g.quadraticCurveTo(x+w*.5,y,x+w*.62,y-h*.2);g.quadraticCurveTo(x+w*.4,y+h*.25,x,y+h*.18);g.quadraticCurveTo(x-w*.4,y+h*.25,x-w*.62,y-h*.2);g.fill();}
+function mapCloud(g,x,y,s,paper){   // a 祥雲: an outlined union of puffs with a curl in each, filled with paper
+  const C=[[0,0,1],[.8,-.28,.78],[1.5,.06,.62],[-.78,.08,.7],[.36,.3,.6]];
+  g.strokeStyle='rgba(54,46,38,.62)';g.lineWidth=2.4;for(const [dx,dy,r] of C){g.beginPath();g.arc(x+dx*s,y+dy*s,r*s*.5,0,Math.PI*2);g.stroke();}
+  g.fillStyle=paper;for(const [dx,dy,r] of C){g.beginPath();g.arc(x+dx*s,y+dy*s,r*s*.5,0,Math.PI*2);g.fill();}
+  g.strokeStyle='rgba(54,46,38,.5)';g.lineWidth=1;for(const [dx,dy,r] of C.slice(0,3)){const cx=x+dx*s,cy=y+dy*s,rr=r*s*.32;g.beginPath();for(let a=0;a<=Math.PI*2.6;a+=.2){const q=rr*(1-a/(Math.PI*3.4));g.lineTo(cx+Math.cos(a+2.4)*q,cy+Math.sin(a+2.4)*q);}g.stroke();}}
+function mapPaint(g,open,half){
+  const R=vrng(90+half),T=Math.PI*2,paper='rgb(236,227,205)';
+  const mist=(x,y,rx,ry,a)=>{const m=g.createRadialGradient(0,0,0,0,0,rx);m.addColorStop(0,`rgba(248,243,230,${a})`);m.addColorStop(1,'rgba(248,243,230,0)');g.save();g.translate(x,y);g.scale(1,ry/rx);g.fillStyle=m;g.fillRect(-rx,-rx,rx*2,rx*2);g.restore();};
+  if(half===1){
+  // paper: warm rice paper, a lighter middle, aged edges, a few tea stains, fibres
+  g.fillStyle='#e6dbc0';g.fillRect(0,0,MAP_W,MAP_H);
+  let gr=g.createRadialGradient(470,250,60,480,270,620);gr.addColorStop(0,'rgba(252,247,232,.62)');gr.addColorStop(.55,'rgba(242,232,208,.18)');gr.addColorStop(1,'rgba(128,92,52,.42)');g.fillStyle=gr;g.fillRect(0,0,MAP_W,MAP_H);
+  for(let i=0;i<7;i++){const x=R()*MAP_W,y=R()*MAP_H,r=40+R()*90,sg=g.createRadialGradient(x,y,0,x,y,r);sg.addColorStop(0,'rgba(150,110,62,.045)');sg.addColorStop(1,'rgba(140,100,54,0)');g.fillStyle=sg;g.fillRect(x-r,y-r,r*2,r*2);}
+  g.lineCap='round';for(let i=0;i<1700;i++){const x=R()*MAP_W,y=R()*MAP_H,l=2+R()*10,a=R()*T;g.strokeStyle=R()<.5?`rgba(255,251,238,${.1+R()*.14})`:`rgba(106,80,48,${.03+R()*.06})`;g.lineWidth=.4+R()*.8;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l*.45);g.stroke();}
+  // far ranges and two bands of mist
+  mapRange(g,-10,MAP_W+10,190,46,3.7,'86,84,80',.22,3.4);mapRange(g,-10,MAP_W+10,226,34,8.1,'70,68,64',.3,4.6);
+  for(let i=0;i<9;i++)mist(i*120+R()*40,236+R()*20,120+R()*60,26,.7);
+  // low foothills along the bottom edge
+  mapRange(g,-10,MAP_W+10,548,34,5.3,'92,88,80',.2,5.2);
+  // the river: born in the far hills, under the bridge, out at the bottom; a pale wash with ink banks and current lines
+  {const P=mapRiver,wd=u=>3+u*u*22,L=P.L,side=(s)=>P.map((p,i)=>{const q=P[Math.min(P.length-1,i+1)],o=P[Math.max(0,i-1)],dx=q.x-o.x,dy=q.y-o.y,n=Math.hypot(dx,dy)||1,w=wd(p.l/L)*s;return[p.x-dy/n*w,p.y+dx/n*w];});
+    const A=side(1),B=side(-1);g.beginPath();A.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));for(let i=B.length-1;i>=0;i--)g.lineTo(B[i][0],B[i][1]);g.closePath();
+    const rg=g.createLinearGradient(0,80,0,MAP_H);rg.addColorStop(0,'rgba(110,132,140,.12)');rg.addColorStop(1,'rgba(92,118,130,.42)');g.fillStyle=rg;g.fill();
+    for(const S of [A,B]){g.strokeStyle='rgba(36,34,30,.42)';g.lineWidth=1;g.beginPath();S.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();}
+    g.strokeStyle='rgba(250,246,234,.55)';g.lineWidth=.8;for(let i=0;i<44;i++){const l=R()*L,p=segAt(P,l),q=segAt(P,l+8+R()*10),o=(R()-.5)*wd(l/L)*1.1;g.beginPath();g.moveTo(p.x+o,p.y);g.lineTo(q.x+o,q.y);g.stroke();}}
+  // 崩山: the broken hill where the monkey woke, split down the middle, boulders at its foot
+  mapPeak(g,R,74,440,64,74,9.9,'58,52,44',1.4,1.2);
+  g.fillStyle=paper;g.beginPath();g.moveTo(70,368);g.lineTo(79,392);g.lineTo(71,410);g.lineTo(82,440);g.lineTo(90,440);g.lineTo(82,410);g.lineTo(88,390);g.lineTo(77,370);g.closePath();g.fill();
+  g.fillStyle='rgba(40,34,28,.75)';for(const [bx,by,br] of [[104,442,5],[116,446,3.5],[48,446,4]]){g.beginPath();g.ellipse(bx,by,br*1.4,br,0,0,T);g.fill();}
+  // 黑松嶺: dark ridges crowned with pines
+  const k1=mapPeak(g,R,262,322,104,112,2.2,'30,27,22',1.3),k2=mapPeak(g,R,156,332,92,84,1.3,'42,38,32',1.5),k3=mapPeak(g,R,338,344,66,56,3.1,'60,54,46',1.6);
+  for(let i=0;i<26;i++){const x=72+R()*300,ys=[k1,k2,k3].map(f=>f(x)).filter((y,j)=>Math.abs(x-[262,156,338][j])<[96,86,60][j]),y=ys.length?Math.min(...ys)+2+R()*4:0;if(y)mapPine(g,R,x,y,6+R()*7);}
+  return;}
+  // 竹海寒寺: green-ink hills, bamboo groves, the temple and its pagoda on the slope
+  mapPeak(g,R,568,252,94,82,5.1,'40,54,44',1.4);mapPeak(g,R,462,272,118,52,4.4,'54,70,58',1.8);
+  for(const [cx,cy,n] of [[418,262,7],[452,226,6],[592,234,6],[616,292,8],[540,302,6],[448,300,5]])for(let i=0;i<n;i++)mapBamboo(g,R,cx+(R()-.5)*34,cy+(R()-.5)*8,24+R()*26);
+  g.fillStyle='rgba(56,46,38,.7)';g.fillRect(509,204,26,10);g.fillStyle='rgba(26,20,16,.88)';mapRoof(g,522,204,46,11);g.fillStyle='rgba(120,40,30,.6)';g.fillRect(519,207,6,7);
+  for(let k=0;k<5;k++){const w=18-k*2.6,y=212-k*8.5;g.fillStyle='rgba(60,50,40,.68)';g.fillRect(560-w*.32,y-5,w*.64,5);g.fillStyle='rgba(24,18,14,.9)';mapRoof(g,560,y-4,w,4.6);}
+  g.strokeStyle='rgba(24,18,14,.9)';g.lineWidth=1.2;g.beginPath();g.moveTo(560,170);g.lineTo(560,158);g.stroke();
+  // the bridge where the path crosses the river
+  g.strokeStyle='rgba(30,24,18,.85)';g.lineWidth=2;g.beginPath();g.moveTo(346,309);g.quadraticCurveTo(360,296,375,300);g.stroke();g.lineWidth=1;g.beginPath();g.moveTo(348,304);g.quadraticCurveTo(360,291,374,295);g.stroke();
+  for(let i=0;i<4;i++){const x=350+i*7.5;g.beginPath();g.moveTo(x,303-Math.sin(i/3*Math.PI)*5);g.lineTo(x,307-Math.sin(i/3*Math.PI)*5);g.stroke();}
+  // 焚天谷: jagged dark peaks around a valley of cracked, glowing rock; a smoke plume
+  mapPeak(g,R,702,374,82,156,6.3,'46,26,20',.9,1.6);mapPeak(g,R,856,372,96,176,7.7,'38,22,18',.85,1.7);mapPeak(g,R,944,384,58,92,8.6,'60,40,32',1.2);
+  {const lg=g.createRadialGradient(776,374,4,776,374,70);lg.addColorStop(0,'rgba(232,100,36,.38)');lg.addColorStop(1,'rgba(232,100,36,0)');g.fillStyle=lg;g.fillRect(700,320,150,110);
+    g.strokeStyle='rgba(204,72,26,.8)';g.lineWidth=1.4;for(let i=0;i<7;i++){let x=740+R()*72,y=368+R()*16;g.beginPath();g.moveTo(x,y);for(let k=0;k<4;k++){x+=4+R()*8;y+=(R()-.5)*6;g.lineTo(x,y);}g.stroke();}}
+  for(let i=0;i<9;i++){const u=i/8,x=790+Math.sin(u*4)*10+u*26,y=330-u*120,r=8+u*20,sg=g.createRadialGradient(x,y,0,x,y,r);sg.addColorStop(0,`rgba(70,62,58,${.2*(1-u*.7)})`);sg.addColorStop(1,'rgba(70,62,58,0)');g.fillStyle=sg;g.fillRect(x-r,y-r,r*2,r*2);}
+  // the plain between the temple and the valley: tree clumps, and a 土地祠 by the road in each stage
+  for(const [tx,ty,n] of [[572,330,3],[606,346,2],[690,394,3],[256,396,3],[300,412,2],[132,452,2]])for(let i=0;i<n;i++){const x=tx+(R()-.5)*30,y=ty+(R()-.5)*8,r=4+R()*4;
+    g.strokeStyle='rgba(34,28,20,.8)';g.lineWidth=1;g.beginPath();g.moveTo(x,y+r*1.6);g.lineTo(x+(R()-.5)*2,y);g.stroke();g.fillStyle=`rgba(${R()<.5?'52,58,46':'72,74,60'},.42)`;
+    for(let k=0;k<5;k++){g.beginPath();g.arc(x+(R()-.5)*r*1.6,y-r*.4+(R()-.5)*r,r*(.5+R()*.4),0,T);g.fill();}}
+  for(const [hx,hy] of [[150,416],[300,346],[642,352]]){g.fillStyle='rgba(84,70,56,.7)';g.fillRect(hx-5,hy-6,10,6);g.fillStyle='rgba(34,26,20,.85)';mapRoof(g,hx,hy-6,16,6);g.fillStyle='rgba(150,44,30,.75)';g.fillRect(hx-1.5,hy-4.5,3,4.5);}
+  // birds over the far hills, a boat on the river
+  g.strokeStyle='rgba(30,24,18,.6)';g.lineWidth=1;for(const [bx,by,bs] of [[612,96,5],[628,104,4],[598,110,3.5],[640,92,3]]){g.beginPath();g.moveTo(bx-bs,by-bs*.4);g.quadraticCurveTo(bx-bs*.4,by-bs*.6,bx,by);g.quadraticCurveTo(bx+bs*.4,by-bs*.6,bx+bs,by-bs*.4);g.stroke();}
+  g.fillStyle='rgba(30,24,18,.8)';g.beginPath();g.moveTo(422,446);g.quadraticCurveTo(432,452,444,446);g.lineTo(440,449);g.quadraticCurveTo(432,453,425,449);g.closePath();g.fill();g.fillRect(431,438,1.4,8);
+  // 心境 above the clouds: an ensō over an ink pool once 心猿 has shown himself; until then only a bank of clouds
+  if(open){g.lineCap='round';for(let j=0;j<16;j++){const r=34+(R()-.5)*4,a0=-.9+R()*.1,a1=a0+5.3+R()*.3;g.strokeStyle=`rgba(16,12,10,${.1+R()*.22})`;g.lineWidth=1.5+R()*4;g.beginPath();g.arc(846,106,r,a0,a1);g.stroke();}
+    const pg=g.createRadialGradient(846,160,2,846,160,50);pg.addColorStop(0,'rgba(18,16,20,.55)');pg.addColorStop(1,'rgba(18,16,20,0)');g.save();g.translate(846,160);g.scale(1,.18);g.translate(-846,-160);g.fillStyle=pg;g.fillRect(790,110,112,100);g.restore();
+    g.strokeStyle='rgba(16,12,10,.14)';g.lineWidth=3;g.beginPath();g.ellipse(846,170,30,6,0,.4,Math.PI-.4);g.stroke();}
+  mist(846,150,120,36,.8);
+  const cl=open?[[786,142,22],[904,128,20],[880,176,16]]:[[800,96,26],[864,82,30],[904,122,24],[830,134,28],[878,160,20],[790,150,18]];
+  for(const [x,y,s] of cl)mapCloud(g,x,y,s,paper);
+  mapCloud(g,616,150,18,paper);mapCloud(g,120,150,20,paper);
+}
+// ---- the live layer ----
+function mapSlip(x,y,w,h){   // a mounted paper slip: paper, a double ink frame, a soft shadow
+  ctx.fillStyle='rgba(20,14,8,.18)';ctx.fillRect(x+3,y+4,w,h);ctx.fillStyle='rgba(243,236,219,.95)';ctx.fillRect(x,y,w,h);ctx.fillStyle=paperPattern();ctx.globalAlpha*=.6;ctx.fillRect(x,y,w,h);ctx.globalAlpha/=.6;
+  ctx.strokeStyle='rgba(60,44,30,.7)';ctx.lineWidth=1.2;ctx.strokeRect(x+.5,y+.5,w-1,h-1);ctx.lineWidth=.8;ctx.strokeRect(x+3.5,y+3.5,w-7,h-7);}
+function mapTitleSlip(x,y,k){   // 「山河圖」 with a seal; k scales it
+  mapSlip(x,y,38*k,104*k);ctx.textAlign='center';ctx.fillStyle='#231b14';ctx.font='900 '+Math.round(22*k)+'px '+FONT;['山','河','圖'].forEach((c,i)=>ctx.fillText(c,x+19*k,y+(29+i*27)*k));
+  relicSeal(x+19*k,y+(104+16)*k,22*k,'圖',9);}
+function mapLamp(x,y,sz,rgb,lit,t,tilt,bloom){   // a palace lantern: grey ink while fallen, glowing in its own colour once returned
+  if(lit>0){const a=lit*(.36+.06*Math.sin(t*2.2+x))+(bloom||0);ctx.save();ctx.globalCompositeOperation='multiply';glow(x,y,sz*4,sz*4,rgb,a*.5);ctx.restore();glow(x,y,sz*2.6,sz*2.6,'255,250,232',a*.8);glow(x,y,sz*1.9,sz*1.9,rgb,a);}
+  ctx.save();ctx.translate(x,y);ctx.rotate(tilt);
+  ctx.strokeStyle='rgba(28,22,16,.85)';ctx.lineWidth=Math.max(1,sz*.08);ctx.beginPath();ctx.moveTo(0,-sz*.78);ctx.lineTo(0,-sz*1.2);ctx.stroke();
+  ctx.fillStyle='#2a2119';ctx.fillRect(-sz*.4,-sz*.82,sz*.8,sz*.16);ctx.fillRect(-sz*.32,sz*.62,sz*.64,sz*.14);
+  if(lit>0){const g=ctx.createRadialGradient(0,-sz*.05,0,0,0,sz*.7);g.addColorStop(0,`rgba(255,252,236,${.4+.6*lit})`);g.addColorStop(.55,`rgba(${rgb},${.5+.5*lit})`);g.addColorStop(1,`rgba(${rgb},${.35+.4*lit})`);ctx.fillStyle=g;}
+  else ctx.fillStyle='rgba(146,132,112,.62)';
+  ctx.beginPath();ctx.ellipse(0,-sz*.08,sz*.5,sz*.68,0,0,Math.PI*2);ctx.fill();if(lit<=0){const e=ctx.createRadialGradient(0,0,0,0,0,sz*.42);e.addColorStop(0,'rgba(150,48,26,.55)');e.addColorStop(1,'rgba(150,48,26,0)');ctx.fillStyle=e;ctx.fill();}ctx.strokeStyle='rgba(30,24,18,.85)';ctx.lineWidth=Math.max(1,sz*.07);ctx.stroke();
+  ctx.lineWidth=Math.max(.7,sz*.045);ctx.beginPath();ctx.ellipse(0,-sz*.08,sz*.2,sz*.68,0,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle=lit>0?`rgba(${rgb},.9)`:'rgba(60,48,36,.7)';ctx.beginPath();ctx.moveTo(0,sz*.76);ctx.lineTo(0,sz*1.15);ctx.moveTo(-sz*.1,sz*.8);ctx.lineTo(-sz*.14,sz*1.08);ctx.moveTo(sz*.1,sz*.8);ctx.lineTo(sz*.14,sz*1.08);ctx.stroke();
+  ctx.restore();}
+function mapSeal(x,y,sz,glyph,style,k){   // red: beaten this cycle (pressed down when k is small); ghost: beaten on an earlier journey
+  if(style==='ghost'){ctx.save();ctx.translate(x,y);ctx.rotate(-.1);ctx.strokeStyle='rgba(163,38,28,.38)';ctx.lineWidth=Math.max(1,sz*.06);ctx.setLineDash([sz*.16,sz*.09]);ctx.strokeRect(-sz/2,-sz/2,sz,sz);ctx.setLineDash([]);
+    ctx.fillStyle='rgba(163,38,28,.32)';ctx.font='900 '+Math.round(sz*.56)+'px '+FONT;ctx.textAlign='center';ctx.fillText(glyph,0,sz*.2);ctx.restore();return;}
+  if(k<0)return;if(k<.5&&k>=0){ctx.save();ctx.strokeStyle=`rgba(168,40,28,${.5*(1-k*2)})`;ctx.lineWidth=2;const r=sz*(.7+k*1.6);ctx.strokeRect(x-r,y-r,r*2,r*2);ctx.restore();}
+  relicSeal(x,y,sz,glyph,k);}
+function mapVText(str,x,y,fs,col,halo,wt){ctx.textAlign='center';ctx.font=(wt||900)+' '+fs+'px '+FONT;ctx.lineJoin='round';const cs=[...str];
+  cs.forEach((c,i)=>{const yy=y+i*fs*1.08+fs*.86;if(halo){ctx.strokeStyle=halo;ctx.lineWidth=fs*.3;ctx.strokeText(c,x,yy);}ctx.fillStyle=col;ctx.fillText(c,x,yy);});return y+cs.length*fs*1.08;}
+// the vermilion path (dry-brush, slightly varying width) up to length l, then ink dots for the road ahead
+function mapRoute(V,pts,l,w,dots,faint){const s=V.s,X=p=>V.ox+p.x*s,Y=p=>V.oy+p.y*s;ctx.lineCap='round';ctx.lineJoin='round';
+  if(l<pts.L&&dots){ctx.fillStyle=faint?'rgba(50,42,34,.32)':'rgba(46,38,30,.55)';const step=Math.max(6,9*s);for(let d=Math.max(l,0)+step*.5;d<pts.L;d+=step){const p=segAt(pts,d);ctx.beginPath();ctx.arc(X(p),Y(p),Math.max(1,1.6*s),0,Math.PI*2);ctx.fill();}}
+  if(l<=0)return;
+  ctx.strokeStyle='rgba(176,52,34,.3)';ctx.lineWidth=w*2.1;ctx.beginPath();let first=true;for(const p of pts){if(p.l>l)break;first?ctx.moveTo(X(p),Y(p)):ctx.lineTo(X(p),Y(p));first=false;}const e=segAt(pts,l);ctx.lineTo(X(e),Y(e));ctx.stroke();
+  for(let i=1;i<pts.length&&pts[i-1].l<l;i+=3){const a=pts[i-1],b=pts[Math.min(pts.length-1,i+2)],bl=Math.min(b.l,l),bb=b.l>l?e:b;
+    ctx.strokeStyle='rgba(156,32,22,.92)';ctx.lineWidth=w*(.72+.34*Math.abs(Math.sin(a.l*.045+1.3)));ctx.beginPath();ctx.moveTo(X(a),Y(a));for(let j=i;j<pts.length&&pts[j].l<=bl;j++)ctx.lineTo(X(pts[j]),Y(pts[j]));ctx.lineTo(X(bb),Y(bb));ctx.stroke();}}
+// draw the map: V = {ox, oy, s} map → screen, box = the clip rect on screen, D from mapBookD / mapTripD, o = {cache scale, label size, seal size, lamp size, sel}
+function drawMap(V,box,D,t,o){
+  const s=V.s,X=x=>V.ox+x*s,Y=y=>V.oy+y*s,c0=mapCache(o.cs),fx=SET.fx;
+  ctx.save();ctx.beginPath();ctx.rect(box.x,box.y,box.w,box.h);ctx.clip();
+  if(Math.abs(o.cs-s)<1e-4)blit(c0,c0.res,0,0,MAP_W*s,MAP_H*s,V.ox,V.oy);else ctx.drawImage(c0,0,0,c0.width,c0.height,V.ox,V.oy,MAP_W*s,MAP_H*s);
+  // drifting mist, the valley's breathing glow, smoke and glints on the water
+  const spr=puffSprite('250,246,236');for(let i=0;i<(fx?6:3);i++){const w=(190+i*37%90)*s,h=w*.2,x=pmod(i*251+t*(5+i%3*2.5),MAP_W+300)-150,y=110+(i*97%300);ctx.globalAlpha=.3;ctx.drawImage(spr,X(x)-w/2,Y(y)-h/2,w,h);}
+  ctx.globalAlpha=1;
+  glow(X(776),Y(372),78*s,44*s,'236,96,32',.2+.07*Math.sin(t*1.7)+(D.lit[3]?.06:0));
+  if(fx){const sm=puffSprite('66,58,54');for(let i=0;i<4;i++){const k=pmod(t*.08+i*.25,1),w=(26+k*60)*s;ctx.globalAlpha=.35*Math.sin(k*Math.PI);ctx.drawImage(sm,X(792+k*30+Math.sin(k*5+i)*8)-w/2,Y(336-k*130)-w/2,w,w);}
+    ctx.fillStyle='rgba(255,252,240,.8)';for(let i=0;i<6;i++){const k=pmod(t*.05+i/6,1),p=segAt(mapRiver,mapRiver.L*(.35+k*.6));ctx.globalAlpha=Math.sin(k*Math.PI)*.7;ctx.fillRect(X(p.x)-3*s,Y(p.y),6*s,Math.max(1,1.2*s));}
+    ctx.globalAlpha=1;}
+  // the road: 崩山 → 黑松嶺 → 竹海寒寺 → 焚天谷 (and up to 心境)
+  const rw=Math.max(2,3.4*s);
+  for(let c=1;c<=4;c++){if(c===4&&!D.open)continue;const p=mapSegs[c];mapRoute(V,p,(D.seg[c]||0)*p.L,rw,true,c===4);}
+  // lamps: lying at their place until the boss falls, then hanging in the sky over it
+  for(let c=1;c<=3;c++){const M=MAPP[c],L=D.lit[c]||0,e=ease(L),bob=L?Math.sin(t*1.5+c*2)*2.5*s*e:0,lx=M.rest[0]+(M.sky[0]-M.rest[0])*e,ly=M.rest[1]+(M.sky[1]-M.rest[1])*e;
+    let bloom=0;if(D.glow===c&&D.glowT>0){const u=D.glowT-(MT.lit-MT.lamp);bloom=u>0?Math.exp(-u*2.2)*(SET.flash?.18:.5):0;}
+    if(L>0&&L<1){ctx.strokeStyle=`rgba(${M.rgb},${.4*(1-L)})`;ctx.lineWidth=Math.max(1,2*s);ctx.beginPath();ctx.moveTo(X(M.rest[0]),Y(M.rest[1]));ctx.lineTo(X(lx),Y(ly)+bob);ctx.stroke();}
+    mapLamp(X(lx),Y(ly)+bob,o.lamp*(.82+.18*e),M.rgb,L,t,(1-e)*.38,bloom);}
+  // labels and seals
+  for(let c=0;c<=4;c++){const M=MAPP[c];if(c===4&&!D.open)continue;
+    const sel=o.sel===c,lx=X(M.lx),ly=Y(M.ly),fs=c===0?Math.round(o.fs*.72):o.fs,name=c===0?'崩山':c===4?'心猿境':CH[c].place;
+    if(c===0){mapVText(name,lx,ly,fs,'rgba(52,42,32,.75)','rgba(240,232,212,.8)',500);continue;}
+    const ns=Math.round(fs*.62);ctx.fillStyle=sel?'#a3261c':'rgba(163,38,28,.82)';ctx.fillRect(lx-ns*.6,ly-ns*1.3,ns*1.2,ns*1.2);ctx.fillStyle='#f3e4d0';ctx.font='900 '+ns+'px '+FONT;ctx.textAlign='center';ctx.fillText(MAP_NUM[c],lx,ly-ns*.33);
+    const end=mapVText(name,lx,ly,fs,sel?'#7a1a12':'#211912',sel?'rgba(255,246,222,.95)':'rgba(240,232,212,.86)');
+    if(D.seal[c])mapSeal(lx,end+o.seal*.62,o.seal,CINE_SEAL[c],D.seal[c],D.sealK[c]);}
+  // where the monkey is
+  if(D.marker){const p=segAt(mapSegs[D.marker.c],D.marker.l),x=X(p.x),y=Y(p.y),r=o.mk,k=pmod(t*.7,1);
+    ctx.strokeStyle=`rgba(163,38,28,${.6*(1-k)})`;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,r*(1.2+k*1.4),0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='rgba(20,14,10,.3)';ctx.beginPath();ctx.ellipse(x+1.5,y+r*.9,r*.9,r*.3,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#a3261c';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(255,240,220,.85)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x,y,r-2.2,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='#f6ead4';ctx.font='900 '+Math.round(r*1.15)+'px '+FONT;ctx.textAlign='center';ctx.fillText('猿',x,y+r*.4);}
+  // the chosen place (進度圖): a turning dashed vermilion ring
+  if(o.sel){const M=MAPP[o.sel],x=X(M.x),y=Y(M.y-(o.sel===4?0:18)),r=o.fs*2.1;ctx.save();ctx.translate(x,y);ctx.rotate(t*.4);ctx.strokeStyle='rgba(163,38,28,.85)';ctx.lineWidth=2;ctx.setLineDash([7,5]);ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.restore();}
+  ctx.restore();
+}
+// ---- 章節過場 ----
+function mapTripOk(){return!window.__bot&&!!run&&!run.rush&&!run.ring&&!run.dojo&&clearedCh<3;}
+function startMapTrip(from,next){startStory('山河',[],next,'calm');Object.assign(story,{map:true,from,to:from+1,mt:0,et:0,out:-1,hold:null,holdT:0,hint:4.5,ev:{}});}
+function mapTripEnd(){paused=false;for(const k in held)held[k]=false;storyFinish();}
+function mapSfx(k){if(!canPlay('mp'+k,1,.3))return;const t=ac.currentTime;
+  if(k==='lamp'){bellAt(t,mRoot*2,.045,sfxBus,3.2);for(let i=0;i<4;i++)zheng(mRoot*PR[i+2]*2,t+.12+i*.11,.05,1.8,0,sfxBus);}
+  else if(k==='seal'){woodAt(t,150,.22,sfxBus);nz(t,.12,.16,'lowpass',700,200,.8);osc('sine',96,48,t,.25,.12,0,.003);}
+  else if(k==='brush'){whoosh(t,1.6,300,1100,500,.7,.08);nz(t+.1,1.4,.02,'bandpass',2600,1800,1.2,0,.3);}
+  else if(k==='name'){zheng(mRoot*2,t,.07,2.2,0,sfxBus);zheng(mRoot*3,t+.14,.06,2.4,0,sfxBus);}}
+function mapTripCue(s){const e=s.ev,t=s.mt;
+  if(!e.lamp&&t>=MT.lamp){e.lamp=1;mapSfx('lamp');}
+  if(!e.seal&&t>=MT.seal){e.seal=1;mapSfx('seal');}
+  if(!e.path&&t>=MT.path0){e.path=1;mapSfx('brush');}
+  if(!e.name&&t>=MT.name+.2){e.name=1;mapSfx('name');}}
+function mapTripTick(dt){const s=story;s.et+=dt;if(paused)return;
+  if(s.hold){if(held[s.hold]){s.holdT+=dt;if(s.holdT>=MT.hold){mapTripEnd();return;}}else{s.hold=null;s.holdT=0;}}
+  s.hint=Math.max(0,s.hint-dt);
+  if(s.out>=0){s.out+=dt/MT.out;if(s.out>=1)mapTripEnd();return;}
+  s.mt+=dt;mapTripCue(s);if(s.mt>=MT.end)s.out=0;}
+function mapTripInput(k){const s=story,ok=k==='start'||k==='attack'||k==='jump'||k==='interact'||k==='up';
+  if(paused){if(k==='dodge'||k==='heal')mapTripEnd();else if(ok||k==='pause')paused=false;return;}
+  s.hint=Math.max(s.hint,2.5);
+  if(k==='pause'){paused=true;return;}
+  if(k==='dodge'||k==='heal'){mapTripEnd();return;}
+  if(!ok)return;
+  held[k]=true;s.hold=k;s.holdT=0;   // release() clears it; a touch or click is released by the pointerup listener below
+  if(s.out>=0){mapTripEnd();return;}
+  const nb=[MT.path0,MT.name,MT.end].find(b=>b>s.mt+.05);
+  if(nb===undefined||nb>=MT.end)s.out=0;else{s.mt=nb;mapTripCue(s);}}
+addEventListener('pointerup',()=>{if(story&&story.map)held.start=false;});
+addEventListener('pointercancel',()=>{if(story&&story.map)held.start=false;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='story'&&story&&story.map)paused=true;});
+{const mq=matchMedia('(orientation: portrait)'),f=e=>{if(e.matches&&touchUI&&mode==='story'&&story&&story.map)paused=true;};if(mq.addEventListener)mq.addEventListener('change',f);}
+function mapTripView(s){const A=MAPP[s.from],B=MAPP[s.to],cam=ease(clamp((s.mt-.9)/(MT.name-.4),0,1)),z=1.04+.06*ease(clamp(s.mt/MT.end,0,1)),
+  fx=A.x+(B.x-A.x)*cam,fy=A.y+(B.y-A.y)*cam-30;return{s:z,ox:clamp(W/2-fx*z,W-MAP_W*z,0),oy:clamp(H/2-fy*z,H-MAP_H*z,0)};}
+function drawMapTrip(){const s=story,t=s.mt,V=mapTripView(s),D=mapTripD(s);
+  ctx.fillStyle='#0b0a09';ctx.fillRect(0,0,W,H);
+  drawMap(V,{x:0,y:0,w:W,h:H},D,s.et,{cs:MT_S,fs:22,seal:34,lamp:17,mk:11});
+  // what the cleared place gave back: 「月燈歸天」 beside its seal
+  const A=MAPP[s.from],ka=clamp((t-MT.seal-.25)/.4,0,1)*clamp((MT.name+.6-t)/.5,0,1);
+  if(ka>0){const x=V.ox+A.x*V.s,y=V.oy+A.y*V.s+44;ctx.globalAlpha=ka;ctx.textAlign='center';ctx.font='900 18px '+FONT;ctx.lineJoin='round';ctx.strokeStyle='rgba(240,232,212,.9)';ctx.lineWidth=5;
+    const tx=CH[s.from].clear+' · '+MAP_LAMP[s.from]+'歸天';ctx.strokeText(tx,x,y);ctx.fillStyle='#2a1c14';ctx.fillText(tx,x,y);ctx.globalAlpha=1;}
+  mapTripCaption(s,V);
+  vignette(H*.42,H*1.02,.42);
+  if(SET.fx)grainFx(.035);
+  endInk(t/.85,true,31);if(s.out>=0)endInk(s.out,false,17);
+  mapTripChrome(s);}
+// the next place: a vertical caption, read right to left: 第N回 | place name | the two halves of its 卷首詩, a seal at the end
+function mapTripCaption(s,V){const t=s.mt-MT.name;if(t<=0)return;
+  const B=MAPP[s.to],C=CH[s.to],right=V.ox+B.x*V.s<W*.56,xr=right?W-58:214,y0=136,a=clamp(t/.4,0,1),vs=C.verse.replace(/。$/,'').split('，');
+  const sh=Math.max(C.place.length*44.8,Math.max(...vs.map(v=>v.length))*25.8)+64;ctx.save();ctx.globalAlpha=a;ctx.beginPath();ctx.rect(0,0,W,y0-24+sh*ease(t/.55));ctx.clip();mapSlip(xr-156,y0-24,180,sh);ctx.restore();
+  ctx.textAlign='center';ctx.lineJoin='round';
+  ctx.globalAlpha=a;ctx.fillStyle='#a3261c';ctx.font='900 15px '+FONT;[...C.name].forEach((c,i)=>ctx.fillText(c,xr,y0+8+i*17));ctx.globalAlpha=1;
+  const col=(str,x,size,t0,dt)=>{let y=y0;[...str].forEach((c,i)=>{const k=clamp((s.mt-t0-i*dt)/.35,0,1);if(k>0){ctx.globalAlpha=k;ctx.font='900 '+size+'px '+FONT;ctx.strokeStyle='rgba(244,238,222,.75)';ctx.lineWidth=size*.22;
+    ctx.strokeText(c,x,y+size-(1-k)*6);ctx.fillStyle='#1d1610';ctx.fillText(c,x,y+size-(1-k)*6);}y+=size*1.12;});ctx.globalAlpha=1;return y;};
+  col(C.place,xr-40,40,MT.name,.12);
+  let ye=y0;vs.forEach((v,i)=>{ye=col(v,xr-96-i*36,23,MT.verse+i*.62,.085);});
+  const ks=s.mt-(MT.verse+vs.length*.62+.1);if(ks>0)relicSeal(xr-96-(vs.length-1)*36,ye+16,22,'猿',ks);}
+function mapTripChrome(s){const ink='rgba(40,30,22,.85)';
+  ctx.font='900 14px '+FONT;ctx.textAlign='right';ctx.lineJoin='round';
+  for(const [tx,x] of [['略過 ›',W-22],['‖ 暫停',W-96]]){ctx.strokeStyle='rgba(240,232,212,.8)';ctx.lineWidth=4;ctx.strokeText(tx,x,25);ctx.fillStyle=ink;ctx.fillText(tx,x,25);}
+  hitRects.push({x:W-88,y:0,w:86,h:50,act:mapTripEnd},{x:W-170,y:0,w:80,h:50,act:()=>{paused=true;}});
+  ctx.textAlign='center';ctx.font='500 13px '+FONT;
+  if(s.hint>0&&!paused){ctx.globalAlpha=Math.min(1,s.hint);const tx=touchUI?'輕觸 下一步　長按 略過':navHint({ok:'下一步'})+'　長按 略過　'+kl('dodge')+' 略過　'+(dev()==='pad'?'Start':'Esc')+' 暫停';
+    ctx.strokeStyle='rgba(240,232,212,.85)';ctx.lineWidth=4;ctx.strokeText(tx,W/2,H-12);ctx.fillStyle=ink;ctx.fillText(tx,W/2,H-12);ctx.globalAlpha=1;}
+  if(s.hold&&s.holdT>.15&&!paused){const k=clamp((s.holdT-.15)/(MT.hold-.15),0,1),x=W-30,y=H-17;
+    ctx.strokeStyle='rgba(60,48,36,.3)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle='#a3261c';ctx.beginPath();ctx.arc(x,y,8,-Math.PI/2,-Math.PI/2+k*Math.PI*2);ctx.stroke();ctx.textAlign='right';ctx.fillStyle=ink;ctx.fillText('略過',x-16,H-12);}
+  if(paused){ctx.fillStyle='rgba(6,6,8,.74)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
+    ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,H/2-44);
+    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText('山河圖 · '+CH[s.from].place+' → '+CH[s.to].place,W/2,H/2-12);
+    panelText('繼續',H/2+40,'#ffe6a0',16,()=>{paused=false;});panelText('略過，進入'+CH[s.to].name,H/2+88,'#c9bfa8',15,mapTripEnd);
+    ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;ctx.fillText(touchUI?'輕觸「繼續」':'確認鍵或暫停鍵 繼續　'+kl('dodge')+' 略過',W/2,H/2+128);}}
+// ---- 進度圖: the 百妖錄 tab and the pause screen ----
+let mapSel=0,mapPause=false;
+const mapPlaces=()=>shadeOpen()?[1,2,3,4]:[1,2,3];
+function mapStep(d){const L=mapPlaces(),i=Math.max(0,L.indexOf(mapSel));mapSel=L[(i+d+L.length)%L.length];}
+function mapInput(k){if(k==='up'||k==='jump')mapStep(-1);else if(k==='down')mapStep(1);else return false;return true;}
+const mapPauseOk=()=>mode==='play'&&!!run&&!run.rush&&!run.dojo&&!run.ring;
+function openMapPause(){if(!mapPauseOk())return;mapPause=true;mapSel=0;sfx.menu('start');}
+function mapPauseInput(k){if(k==='up'||k==='jump'||k==='left'){mapStep(-1);sfx.menu(k);}else if(k==='down'||k==='right'){mapStep(1);sfx.menu(k);}
+  else if(k==='dodge'||k==='pause'||k==='heal'||k==='interact'){mapPause=false;sfx.menu('dodge');}}
+function mapSummary(S){const r=S.r;
+  if(!r)return'尚未啟程　開始旅程後，走過的路會以朱筆畫上';
+  const n=stats.clears.reduce((a,b)=>a+b,0),c=CH[S.cur];
+  return cyc(S.ng+1)+' · '+DIFF[r.diff].name+' · '+c.name+' '+c.place+(S.J.live?(bossStarted?' · 妖王戰中':' · 途中'):r.cp==='shrine'?' · 妖王門前':' · 起點')+(n?'　已走完旅程 '+n+' 次':'');}
+function mapLegend(x,y){ctx.font='500 12px '+FONT;ctx.textAlign='left';const items=[['red','本周目伏誅'],['ghost','曾經伏誅'],['line','走過的路'],['dot','前路'],['mk','所在'],['lamp','明燈歸天']];
+  for(const [k,tx] of items){const cx=x+8,cy=y-4;
+    if(k==='red')relicSeal(cx,cy,14,'伏',9);else if(k==='ghost')mapSeal(cx,cy,14,'伏','ghost');
+    else if(k==='line'){ctx.strokeStyle='rgba(156,32,22,.92)';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-8,cy+2);ctx.quadraticCurveTo(cx,cy-4,cx+8,cy);ctx.stroke();}
+    else if(k==='dot'){ctx.fillStyle='rgba(201,191,168,.7)';for(let i=-1;i<=1;i++){ctx.beginPath();ctx.arc(cx+i*6,cy,1.5,0,Math.PI*2);ctx.fill();}}
+    else if(k==='mk'){ctx.fillStyle='#a3261c';ctx.beginPath();ctx.arc(cx,cy,6,0,Math.PI*2);ctx.fill();}
+    else{glow(cx,cy,10,10,'236,180,90',.5);ctx.fillStyle='#e8b45a';ctx.beginPath();ctx.ellipse(cx,cy,3.5,5,0,0,Math.PI*2);ctx.fill();}
+    ctx.fillStyle='rgba(201,191,168,.75)';ctx.fillText(tx,x+20,y);x+=26+ctx.measureText(tx).width+14;}}
+function mapDetail(x,y,w,h,c,S){
+  ctx.fillStyle='rgba(20,17,14,.92)';ctx.fillRect(x,y,w,h);ctx.strokeStyle='rgba(217,164,65,.4)';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+  const C=CH[c],ever=mapBossEver(c),beat=S.beat(c),tx=x+14,tw=w-28;
+  relicSeal(x+28,y+30,30,MAP_NUM[c],9);
+  ctx.textAlign='left';ctx.fillStyle='#efe6d2';fitText(c===4?'心猿境':C.place,x+52,y+34,w-64,24,900);
+  ctx.fillStyle='#d9a441';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText(c===4?'隱回 · 不在旅程之中':C.name,x+52,y+52);
+  ctx.fillStyle='#e9dfc8';ctx.font='500 '+hs(14)+'px '+FONT;let yy=wrapText(C.verse,tx,y+80,tw,hs(19));
+  brushLine(x+12,yy-6,x+w-12,1,'rgba(217,164,65,.35)');yy+=hs(12);
+  const lh=hs(20),row=(k,v,col)=>{ctx.fillStyle='#d9a441';ctx.font='900 '+hs(13)+'px '+FONT;ctx.fillText(k,tx,yy);const kw=Math.max(hs(13)*3.4,ctx.measureText(k).width+10);
+    ctx.fillStyle=col||'#e9dfc8';ctx.font='500 '+hs(13)+'px '+FONT;yy=wrapText(v,tx+kw,yy,tw-kw,hs(17))+lh-hs(17);};
+  row('妖王',C.boss);
+  if(c<4)row('本周目',!S.r?'尚未啟程':beat?'已伏誅':S.cur===c?(S.J.live?'正在此地':'正停在此地'):'尚未到此',beat?'#ff9a7a':S.cur===c?'#ffe6a0':'rgba(201,191,168,.6)');
+  else row('本周目','Boss 挑戰中應戰','rgba(201,191,168,.75)');
+  row('歷來',ever?'伏誅 '+ever+' 次':'未曾伏誅',ever?'#e9dfc8':'rgba(201,191,168,.6)');
+  if(c<4){const lit=S.r?beat:ever>0;row('明燈',MAP_LAMP[c]+(lit?' · 已歸天':' · 仍在'+C.place),lit?'#ffd36b':'rgba(201,191,168,.6)');
+    const R=RELICS.filter(q=>q.ch===c),n=R.filter(q=>relicHas(q.id)).length;
+    ctx.fillStyle='#d9a441';ctx.font='900 '+hs(13)+'px '+FONT;ctx.fillText('法寶',tx,yy);ctx.fillStyle='#e9dfc8';ctx.font='500 '+hs(13)+'px '+FONT;const kw=hs(13)*3.4;ctx.fillText(n+' / '+R.length,tx+kw,yy);
+    let gx=tx+kw+ctx.measureText(n+' / '+R.length).width+16;
+    for(const q of R){const has=relicHas(q.id);if(has)relicSeal(gx+9,yy-hs(5),hs(18),q.glyph,9);else{ctx.strokeStyle='rgba(201,191,168,.3)';ctx.setLineDash([3,3]);ctx.strokeRect(gx,yy-hs(14),hs(18),hs(18));ctx.setLineDash([]);ctx.fillStyle='rgba(201,191,168,.35)';ctx.textAlign='center';ctx.fillText('？',gx+hs(9),yy);ctx.textAlign='left';}
+      gx+=hs(18)+8;}
+    yy+=lh;}
+  else row('墨池',achHas('shade')?'影已歸位':'影子還不肯停下',achHas('shade')?'#e9dfc8':'rgba(201,191,168,.75)');
+  const Lp=LORE.filter(l=>l.where===c),ln=Lp.filter(l=>loreHas(l.id)).length;
+  const said=ever?'「'+C.last+'」':'';   // the boss's last words once it has fallen
+  row('百妖錄',ln+' / '+Lp.length,ln>=Lp.length?'#ffe6a0':'#e9dfc8');yy-=lh-hs(17);
+  ctx.font='500 '+hs(13)+'px '+FONT;let nx=tx+hs(13)*3.4;   // the chapter's pages, one name per token (？？？ until met), wrapped by hand
+  Lp.forEach((l,i)=>{const has=loreHas(l.id),tk=(has?l.name:'？？？')+(i<Lp.length-1?'、':''),tw2=ctx.measureText(tk).width;if(nx+tw2>tx+tw&&nx>tx+hs(13)*3.4){nx=tx+hs(13)*3.4;yy+=hs(17);}
+    ctx.fillStyle=has?'#e9dfc8':'rgba(201,191,168,.45)';ctx.fillText(tk,nx,yy);nx+=tw2;});
+  if(said&&yy+hs(40)<y+h){yy+=hs(14);brushLine(x+12,yy,x+w-12,1,'rgba(217,164,65,.25)');ctx.fillStyle='rgba(201,191,168,.72)';ctx.font='500 '+hs(13)+'px '+FONT;wrapText(C.boss+'遺言　'+said,tx,yy+hs(22),tw,hs(18));}
+}
+function drawMapBook(pauseView){
+  const S=mapState(),D=mapBookD(),L=mapPlaces();if(!L.includes(mapSel))mapSel=S.cur||1;
+  const V={ox:MB.x,oy:MB.y,s:MB.s},bw=MAP_W*MB.s,bh=MAP_H*MB.s;
+  ctx.textAlign='center';ctx.fillStyle='#c9bfa8';fitText(mapSummary(S),W/2,98,W-80,13,500);
+  ctx.fillStyle='#120e0a';ctx.fillRect(MB.x-6,MB.y-6,bw+12,bh+12);ctx.strokeStyle='rgba(217,164,65,.55)';ctx.lineWidth=1;ctx.strokeRect(MB.x-3.5,MB.y-3.5,bw+7,bh+7);
+  drawMap(V,{x:MB.x,y:MB.y,w:bw,h:bh},D,clock,{cs:MB.s,fs:15,seal:21,lamp:11,mk:8,sel:mapSel});
+  mapTitleSlip(MB.x+12,MB.y+12,.72);
+  for(const c of L){const M=MAPP[c];hitRects.push({x:MB.x+M.x*MB.s-40,y:MB.y+(M.y-30)*MB.s-34,w:80,h:84,act:()=>{mapSel=c;}});}
+  mapLegend(MB.x,MB.y+bh+26);
+  mapDetail(MB.x+bw+12,MB.y-6,W-(MB.x+bw+12)-24,bh+12,mapSel,S);
+  ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;
+  ctx.fillText(touchUI?(pauseView?'輕觸地點查看　‹ 返回':'輕觸地點查看 · 上方分頁切換'):navHint(pauseView?{ud:'選擇地點',back:'返回'}:{ud:'選擇地點',lr:'切換分頁',back:'返回'}),W/2,516);
+  if(!pauseView){ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});}
+}
+function drawMapPause(){
+  ctx.fillStyle='rgba(6,6,8,.92)';ctx.fillRect(0,0,W,H);
+  ctx.textAlign='center';ctx.fillStyle='#efe6d2';ctx.font='900 32px '+FONT;ctx.fillText('山河圖',W/2,64);
+  drawMapBook(true);
+  ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{mapPause=false;}});}
+function drawMapPauseBtn(){   // on the pause screen of a journey: top right, opens the map (interact key, or a tap)
+  if(!mapPauseOk())return;const x=W-176,y=20,w=156,h=40,T=dev()==='touch',k=T?'':'（'+kl('interact')+'）';
+  inkPanel(x,y,w,h);relicSeal(x+20,y+20,20,'圖',9);ctx.textAlign='left';ctx.fillStyle='#e9dfc8';fitText('山河圖'+k,x+38,y+26,w-46,15,900);
+  hitRects.push({x,y,w,h,act:openMapPause});}
+
 // ---------- story & bestiary ----------
 function startStory(title,lines,next,music){story={title,lines,next,t:0,all:false,dur:1e9,music:music||'calm'};mode='story';paused=false;step=0;clearBuf();for(const k in held)held[k]=false;}
 function storyFinish(){const n=story&&story.next;story=null;if(n)n();}
 function storyInput(k){
   if(!story)return;
   if(story.ending){endingInput(k);return;}
+  if(story.map){mapTripInput(k);return;}
   if(k==='pause'||k==='dodge'){storyFinish();return;}
   if(k==='start'||k==='attack'||k==='jump'||k==='interact'||k==='up'){if(!story.all&&story.t<story.dur)story.all=true;else storyFinish();}
 }
 const SKY_STORY=[[0,'#0c0a09'],[1,'#19140f']];
 function drawStory(){
   if(story.ending){drawEnding();return;}
+  if(story.map){drawMapTrip();return;}
   skyFill(SKY_STORY,0,H);
   ctx.fillStyle='rgba(233,223,200,.045)';ctx.beginPath();ctx.arc(168,150,96,0,Math.PI*2);ctx.fill();
   drawLayers(clock*8,[{f:1,seed:3.3,amp:120,base:505,col:'#1f1a15',a:.9}],'rgba(0,0,0,0)');
@@ -7745,7 +8125,7 @@ function loreDraw(id,cx,by,th){
   ctx.restore();
 }
 function drawLore(){
-  drawLoreTabs();if(loreTab===1){drawAch();return;}if(loreTab===2){drawStats();return;}if(loreTab===3){drawRelicBook();return;}
+  drawLoreTabs();if(loreTab===1){drawAch();return;}if(loreTab===2){drawStats();return;}if(loreTab===3){drawRelicBook();return;}if(loreTab===4){drawMapBook(false);return;}
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已錄 '+loreCount()+' / '+LORE.length+'　擊敗妖怪即可收錄',W/2,98);
   const rh=Math.min(37,Math.floor(372/LORE.length)),fs=rh<30?15:16; // the list fits the 372px panel height (14 pages -> 26px rows)
   LORE.forEach((l,i)=>{const y=114+i*rh,sel=i===loreSel,has=loreHas(l.id);
@@ -8336,13 +8716,15 @@ function warmPlan(){
   if(mode==='title'){
     if(titleSub==='rush'){if(rushSel<4)warmChapter(rushSel+1);}
     else if(titleSub==='ring')warmChapter(1);
+    else if(titleSub==='lore')warm('mapb',()=>mapCache(MB.s));
     else if(titleSub==='main'){const it=mainItems()[titleSel];warmChapter(it&&it.act===startDojo?2:saveCache?saveCache.ch:1);}
     return;}
   if(mode==='story'){if(story&&story.ending){endCaches=true;warmEnding();}else warmChapter(run?run.ch:1);return;}
   if(!run)return;
   if(run.ring&&RING)warmChapter(ringCh(RING.wave+1));   // 百妖擂台: the next backdrop (it turns every 5 waves)
   if(bossStarted&&boss&&!boss.dead&&boss.phase===1&&!(cine&&cine.t<.5))warm('p2'+worldCh,()=>{drawBackdrop(camX,true);drawGround(camX);});   // phase 2 repaints the sky
-  if(mode==='clear'&&worldCh<3)warmChapter(worldCh+1);
+  if(mode==='clear'&&worldCh<3){warmChapter(worldCh+1);if(mapTripOk())warm('mapt',()=>mapCache(MT_S));}   // the 山河圖 interlude comes first
+  if(paused&&mapPauseOk())warm('mapb',()=>mapCache(MB.s));
   if(worldCh===3&&!run.rush&&!run.ring&&boss&&boss.state==='dying')warmEnding();   // the ending starts the moment the golem falls (the music is hushed meanwhile)
 }
 function render(){
@@ -8461,6 +8843,8 @@ Object.defineProperties(window.__game,{keys:{get:()=>KB},padKeys:{get:()=>PADB},
   bind:{get:()=>({tab:bindTab,r:bindR,c:bindC,s:bindS,msg:bindMsg&&bindMsg.text})},pauseSel:{get:()=>pauseSel},shakeLv:{get:()=>shakeLv},SET:{value:SET},hintMsg:{get:()=>hintMsg&&txt(hintMsg.text)},
   lastDev:{get:()=>lastDev,set:v=>{lastDev=v;}},buf:{get:()=>buf},hitstop:{get:()=>hitstop,set:v=>{hitstop=v;}},buzzLog:{get:()=>buzzLog},setTab:{get:()=>setTab},setRows:{value:()=>setRows().map(r=>r.name)},kl:{value:kl},klk:{value:klk},klp:{value:klp},drawSettings:{value:drawSettings},hint:{value:hint},flashFx:{get:()=>flashFx,set:v=>{flashFx=v;}},shake:{get:()=>shake,set:v=>{shake=v;}}});
 Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>loreTab}});
+// 山河圖 hooks: the interlude is story.map; mapSel (the chosen place), mapPause (the map open over the pause screen), mapState(), openMapPause()
+Object.defineProperties(window.__game,{mapSel:{get:()=>mapSel},mapPause:{get:()=>mapPause},mapState:{value:()=>mapState()},mapBookD:{value:()=>mapBookD()},openMapPause:{value:openMapPause},MT:{value:MT}});
 // Boss 挑戰 records and grades: rushRes (the last clear), rushRec (the stored entries and the menu's 周目 switch), rushGrade(c,d,v,t,taken,perfect), ngLv()
 Object.defineProperties(window.__game,{rushRes:{get:()=>rushRes},rushRec:{get:()=>RREC},rushGrade:{value:rushGrade},ngLv:{value:()=>ngLv()},rushNgOpen:{value:()=>rushNgOpen()},diffSel:{get:()=>diffSel}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
