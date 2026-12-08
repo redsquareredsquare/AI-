@@ -963,7 +963,7 @@ function drawAch(){
   ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;
   ctx.fillText(touchUI?'輕觸上方分頁切換':navHint({lr:'切換分頁',ud:'選擇',back:'返回'}),W/2,516);
   ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});}
-if(achSet.has('lore')&&loreCount()<LORE.length){achSet.delete('lore');achSave();}   // old saves: earned before the book grew to its current size
+// 百妖齊錄 earned on an older, shorter book is kept: the new pages are still there to collect
 achLore();
 // Boss 挑戰 grades: 上上 once; every boss (心猿 too) beaten without a hit, in any difficulty or form (a no-hit 三王連戰 counts for its three)
 function rushNHBosses(){const nh=c=>[0,1,2].some(d=>rushNH(c,d,0)||rushNH(c,d,1));return[1,2,3,4].filter(c=>nh(c)||(c<4&&nh('g'))).length;}
