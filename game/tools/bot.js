@@ -1,5 +1,5 @@
 // Headless balance/soak test.
-// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [rushng=1] [arena=1] [waves=30] [story=1] [miss=0.15] [ng=1] [shop=0,8,2,…] [states=1] [generic=…]
+// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [rushng=1] [arena=1] [waves=30] [trial=YYYY-MM-DD] [story=1] [miss=0.15] [ng=1] [shop=0,8,2,…] [states=1] [generic=…]
 // Requires playwright. Plays full runs with a scripted player and prints win rate, deaths and what hurt the bot.
 // rush=… plays the listed Boss 挑戰 fights (picked through the title menu, like a player would) instead of the story;
 // add story=1 to run both. Boss numbers that the rush menu does not offer are reported and skipped. rushng=1 flips the menu's
@@ -8,6 +8,8 @@
 // arena=1 plays 百妖擂台 (entered through the title menu) instead of the story, one run per sample until the bot falls or clears
 // waves=N waves (default 30; a capped run is ended through the pause menu's 結束本場, which also settles its record). It picks 加持
 // by BLESS_PRI and prints the waves reached per difficulty; add story=1 to run the story as well.
+// trial=YYYY-MM-DD[,YYYY-MM-DD…] plays 今日試煉 as it falls on those dates (the date is forced through __game.trialDate, then the
+// entry is picked in the Boss 挑戰 menu like a player would); always 修行, so the difficulty list is ignored. Add story=1 to run both.
 //
 // The scripted player only presses/releases inputs; it reads game state to decide. Each frame it:
 //  1. lists every threat it can foresee (enemy wind-ups and active hitboxes, projectiles, delayed ground bursts),
@@ -32,7 +34,8 @@ const pos=argv.filter(a=>!a.includes('=')),kv=Object.fromEntries(argv.filter(a=>
 const N=parseInt(pos[0]||'10',10),DIFFS=(pos[1]||'0,1,2').split(',').map(Number),SKILL=parseFloat(pos[2]||'1');
 const RUSH=kv.rush?kv.rush.split(',').map(s=>s.trim()).filter(Boolean):null;
 const ARENA=kv.arena==='1',WAVES=Math.max(1,parseInt(kv.waves||'30',10)||30); // arena=1: 百妖擂台, waves=N caps a run
-const STORY=RUSH||ARENA?kv.story==='1':kv.story!=='0';
+const TRIAL=kv.trial?kv.trial.split(',').map(s=>s.trim()).filter(s=>/^\d{4}-\d\d-\d\d$/.test(s)):null; // trial=YYYY-MM-DD: 今日試煉 on that date
+const STORY=RUSH||ARENA||TRIAL?kv.story==='1':kv.story!=='0';
 const GENERIC=kv.generic?kv.generic.split(','):[]; // e.g. generic=boss,wave: play that enemy / projectile kind with the unknown-type fallback (tests it)
 const MISS=Math.max(0,Math.min(1,parseFloat(kv.miss||'0')||0));
 const NG=Math.max(0,parseInt(kv.ng||'0',10)||0); // ng=1: measure 二周目 story runs (after playing the journey once with the same bot)
@@ -426,7 +429,7 @@ function observe(b){
   if(out.spiritOk&&actionable&&P.ground){out.act='spirit';out.move=0;return out;}
   if(soul<100&&own.length>1&&pref!==sp&&actionable&&P.ground&&b.cycleCd<=0&&safe>.4){out.act='cycle';}
   // 定身術: knock the crane out of the sky; freeze bosses (or a brute about to slam) when there is room to exploit it
-  if(P.spellCd<=0&&actionable&&!out.act){
+  if(P.spellCd<=0&&actionable&&!out.act&&!(g.run&&g.run.trial&&g.run.trial.nospell)){ // 今日試煉 詞條 無定身術: no spell
    if(tgt.type==='crane'&&tgt.y<GR-100&&ad<500)out.act='spell';
    else if(bossy&&tgt.frozen<=0&&ad<240&&!/intro|stagger|landed|roar|dying/.test(tgt.state)&&(P.st>=45||lowHp))out.act='spell';
    else if(tgt.type==='brute'&&tgt.state==='raise'&&ad<240)out.act='spell';
@@ -539,6 +542,21 @@ function rushEnter({c,d,ng}){
  if(ng&&c!==4&&!r.rushNg)return{ok:false,why:'challenge started without its 二周目 form'};
  if(r.ng)return{ok:false,why:'run.ng='+r.ng+' in Boss 挑戰'};
  return{ok:true,boss:g.boss?g.boss.type:'?',ng:!!r.rushNg};
+}
+// 今日試煉: force the date, open the Boss 挑戰 menu and step right past 三王連戰 to the trial entry
+function trialEnter({date}){
+ const g=__game,tap=k=>{g.press(k);g.release(k);};
+ if(g.mode!=='title')return{ok:false,why:'not on title ('+g.mode+')'};
+ g.trialDate=date;
+ for(let i=0;i<8&&g.titleSub!=='rush';i++){if(g.titleSub!=='main')tap('dodge');tap('down');tap('start');}
+ if(g.titleSub!=='rush')return{ok:false,why:'rush menu not found'};
+ for(let i=0;i<6&&g.rushSel!==5;i++)tap('right');
+ if(g.rushSel!==5)return{ok:false,why:'no 今日試煉 entry in the rush menu'};
+ tap('start');
+ const r=g.run;
+ if(g.mode!=='play'||!r||!r.rush||!r.trial)return{ok:false,why:'trial did not start'};
+ if(r.trial.date!==date)return{ok:false,why:'trial date '+r.trial.date+' instead of '+date};
+ return{ok:true,boss:g.boss?g.boss.type:'?',mods:r.trial.mods.join('+'),diff:r.diff};
 }
 function rushRuns({N,SKILL,gauntlet}){
  const g=__game,out=[],dt=1/60,LIMIT=60*60*(gauntlet?15:5);
@@ -665,6 +683,22 @@ async function freshPage(b,errs){
     console.log(`rush ${c0} (${ent.boss}${ent.ng?' 二周目':''}) diff ${d}: win ${wins.length}/${ok.length}  winTime ${avgW('t')}s  hitsTaken ${avgOf(ok,'taken')}  hpLeft ${avgW('hp')}%  bossHpOnLoss ${lost.length?avgOf(lost,'bossHp')+'%':'-'}${c==='g'?'  stage '+avgOf(ok,'stage'):''}  ${spiritSummary(ok)}  fails:`,[...new Set(ok.filter(r=>r.fail).map(r=>r.fail))].join(','));
     if(wins.length)console.log(`  評等 ${[3,2,1,0].map(i=>GN[i]+' '+gc[i]).join(' · ')}  points ${avgW('pts')} (速 ${avgW('gsp')} 穩 ${avgW('ghp')} 巧 ${avgW('gpp')})  識破 ${avgW('perfect')}`);
    }
+  }
+ }
+ if(TRIAL){
+  for(const date of TRIAL){
+   const pg=await freshPage(b,errs);
+   const ent=await pg.evaluate(trialEnter,{date});
+   if(!ent.ok){console.log(`trial ${date}: skipped — ${ent.why}`);await pg.close();continue;}
+   const res=await pg.evaluate(rushRuns,{N,SKILL,gauntlet:false});
+   const rec=await pg.evaluate(dd=>{const r=__game.trialRec[dd];return r?{t:r.t,g:r.g,w:r.w,a:r.a}:null;},date);
+   await pg.close();
+   res.filter(r=>r.err).forEach(r=>console.log('  ',r.err));
+   const ok=res.filter(r=>!r.err);ok.forEach(r=>r.errs.forEach(e=>botErrs.add(e)));
+   const wins=ok.filter(r=>r.won),avgW=k=>wins.length?avgOf(wins,k):'-',lost=ok.filter(r=>!r.won);
+   console.log(hitsLine(ok));
+   console.log(`trial ${date} (${ent.boss} · ${ent.mods}) diff ${ent.diff}: win ${wins.length}/${ok.length}  winTime ${avgW('t')}s  hitsTaken ${avgOf(ok,'taken')}  hpLeft ${avgW('hp')}%  bossHpOnLoss ${lost.length?avgOf(lost,'bossHp')+'%':'-'}  ${spiritSummary(ok)}  fails:`,[...new Set(ok.filter(r=>r.fail).map(r=>r.fail))].join(','));
+   console.log(`  record ${rec?'best '+(rec.t?rec.t.toFixed(1)+'s':'-')+' grade '+rec.g+' wins '+rec.w+' / '+rec.a:'none'}`);
   }
  }
  if(ARENA){
