@@ -872,7 +872,7 @@ function rushGrade(c,d,v,t,taken,perfect){
   return{g,sp,hp,pp,tot,par,goal};}
 function rushTry(){const r=run,k=rushRk(r.gauntlet?'g':r.ch,r.diff,r.rushNg),e=RREC.r[k]||(RREC.r[k]={t:0,g:-1,nh:0,h:-1,w:0,a:0});e.a++;rushSave();}
 // a Boss 挑戰 clear: grade it, keep the bests, and remember what changed for the result screen (rushRes)
-function rushFinish(){
+function rushFinish(){if(run.trial){trialFinish();return;}
   const c=rushKey(),d=run.diff,v=run.rushNg?1:0,k=rushRk(c,d,v),st=run.stats,t=run.elapsed,taken=st.taken|0,perfect=st.perfect|0;
   const e=RREC.r[k]||(RREC.r[k]={t:0,g:-1,nh:0,h:-1,w:0,a:0}),old={t:e.t,g:e.g,nh:e.nh},G=rushGrade(c,d,v,t,taken,perfect);
   const slow=st.slow<100?st.slow:0;   // 遊戲速度 below 100% at any point of this fight: a win, but not a record
@@ -882,6 +882,77 @@ function rushFinish(){
   if(rushRes.newT)e.t=t;if(G.g>e.g)e.g=G.g;if(!taken)e.nh=1;if(e.h<0||taken<e.h)e.h=taken;rushSave();
   if(!v){if(rushRes.newT)store.set('gunpo-rush-'+c+'-'+d,String(t));if(!taken)store.set('gunpo-rushnh-'+c+'-'+d,'1');}
   achGrade();}
+// ---------- 今日試煉 (daily trial, an entry of the Boss 挑戰 menu) ----------
+// The local date (YYYY-MM-DD) seeds a small PRNG that picks one boss (心猿 only once it is open) and two 詞條 from TRIAL_MODS.
+// Always 修行. A trial run is run.rush + run.trial (the resolved hooks below); every hook reads run.trial and does nothing without it.
+// It writes neither the Boss 挑戰 records (gunpo-rush) nor their achievements / win counts: its own store is
+// localStorage 'gunpo-daily' = {v:1, d:{'YYYY-MM-DD': {t: best time (s), g: best grade (-1 none), h: fewest hits (-1), w: wins, a: attempts,
+// b: the boss, m: [詞條 ids]}}}; a day is cleared once it has a time (a slowed win counts as a win but not a clear).
+const TRIAL_KEY='gunpo-daily',TRIAL_V=1,TRIAL_DIFF=1,TRIAL_LIMIT=90;
+const TRIAL_MODS=[
+  {id:'nogourd',name:'無葫蘆',desc:'葫蘆封存，不能回血',set:T=>{T.nogourd=1;}},
+  {id:'haste',name:'妖王加速',desc:'妖王動作 ×1.15',set:T=>{T.haste=1.15;}},
+  {id:'glass',name:'玻璃身',desc:'受傷 ×1.5，傷害 ×1.3',set:T=>{T.dmgIn=1.5;T.dmgOut=1.3;}},
+  {id:'nospell',name:'無定身術',desc:'定身術封印',set:T=>{T.nospell=1;}},
+  {id:'soul',name:'精魄減半',desc:'魄的積蓄減半',set:T=>{T.soul=.5;}},
+  {id:'fog',name:'霧鎖',desc:'濃霧鎖身，視野縮小',set:T=>{T.fog=1;}},
+  {id:'ng',name:'二周目',desc:'妖王以二周目形態出戰',set:T=>{T.ng=1;}},
+  {id:'timer',name:'計時',desc:'限時 '+TRIAL_LIMIT+' 秒',set:T=>{T.limit=TRIAL_LIMIT;}}];
+let trialForce=null;   // test hook: a forced 'YYYY-MM-DD' instead of today's local date
+const trialP2=n=>String(n).padStart(2,'0'),trialYmd=d=>d.getFullYear()+'-'+trialP2(d.getMonth()+1)+'-'+trialP2(d.getDate());
+const trialDate=()=>trialForce||trialYmd(new Date());
+const trialOkDate=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s);
+// the day's trial: FNV-1a of the date seeds mulberry32; the boss first, then two 詞條 (心猿 has no 二周目 form, so it never gets 二周目;
+// 二周目 joins the pool once the forms are open, like 心猿 joins the bosses once it is unsealed)
+function trialDef(date){
+  date=trialOkDate(date)?date:trialDate();
+  let h=2166136261;for(const ch of 'gunpo-daily|'+date){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}
+  let s=h>>>0;const r=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+  const bosses=shadeOpen()?[1,2,3,4]:[1,2,3],boss=bosses[Math.floor(r()*bosses.length)];
+  const pool=TRIAL_MODS.filter(m=>m.id!=='ng'||(boss!==4&&rushNgOpen())),mods=[];   // 二周目 only once the forms are open
+  while(mods.length<2){const i=Math.floor(r()*pool.length);mods.push(pool.splice(i,1)[0].id);}
+  mods.sort((a,b)=>TRIAL_MODS.findIndex(m=>m.id===a)-TRIAL_MODS.findIndex(m=>m.id===b));
+  const T={date,boss,mods};for(const id of mods)TRIAL_MODS.find(m=>m.id===id).set(T);
+  if(T.limit&&T.ng)T.limit=120;   // the 二周目 forms last about 1.5× as long
+  return T;}
+const trialMod=id=>TRIAL_MODS.find(m=>m.id===id);
+const trialDesc=(T,id)=>id==='timer'?'限時 '+T.limit+' 秒':trialMod(id).desc;
+function trialLoad(){
+  let d=null;try{d=JSON.parse(store.get(TRIAL_KEY)||'null');}catch(e){}
+  const src=d&&typeof d==='object'&&!Array.isArray(d)&&d.v===TRIAL_V&&d.d&&typeof d.d==='object'&&!Array.isArray(d.d)?d.d:{},D={};
+  const num=v=>typeof v==='number'&&isFinite(v)&&v>0&&v<36000?v:0,int=v=>Number.isInteger(v)&&v>=0&&v<1e7?v:0;
+  for(const k of Object.keys(src).filter(trialOkDate).sort().slice(-400)){const s=src[k];if(!s||typeof s!=='object'||Array.isArray(s))continue;
+    const e={t:num(s.t),g:Number.isInteger(s.g)&&s.g>=0&&s.g<=3?s.g:-1,h:Number.isInteger(s.h)&&s.h>=0&&s.h<1e5?s.h:-1,w:int(s.w),a:int(s.a),
+      b:[1,2,3,4].includes(s.b)?s.b:0,m:Array.isArray(s.m)?s.m.filter(id=>trialMod(id)).slice(0,2):[]};
+    if(!e.t){e.g=-1;e.h=-1;}e.a=Math.max(e.a,e.w);if(e.t||e.a)D[k]=e;}
+  return D;}
+const DREC=trialLoad();
+function trialSave(){store.set(TRIAL_KEY,JSON.stringify({v:TRIAL_V,d:DREC}));}
+const trialRec=date=>DREC[date]||null;
+const trialEntry=T=>DREC[T.date]||(DREC[T.date]={t:0,g:-1,h:-1,w:0,a:0,b:T.boss,m:T.mods.slice()});
+const trialDays=()=>Object.keys(DREC).filter(k=>DREC[k].t>0).length;
+// consecutive cleared days up to today (or up to yesterday while today is still open)
+function trialStreak(){const p=trialDate().split('-').map(Number),d=new Date(p[0],p[1]-1,p[2]);if(!(DREC[trialYmd(d)]||{}).t)d.setDate(d.getDate()-1);
+  let n=0;while((DREC[trialYmd(d)]||{}).t>0&&n<1000){n++;d.setDate(d.getDate()-1);}return n;}
+function startTrial(){
+  const T=trialDef();
+  run={diff:TRIAL_DIFF,ch:T.boss,ng:0,rushNg:T.ng?1:0,up:Object.assign({},T.ng?RUSH_UP_NG:RUSH_UP),ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'rush',rush:true,gauntlet:false,trial:T};
+  trialTry();rushRes=null;hintsSeen={shrine:1,air:1,clone:1,focus:1};gauntletNext=0;startPlay('rush');}
+function trialTry(){trialEntry(run.trial).a++;trialSave();}
+// a trial clear: the same 評等 as Boss 挑戰, kept in the day's entry; rushRes carries .trial for the result screen
+function trialFinish(){
+  const T=run.trial,c=T.boss,d=run.diff,v=run.rushNg?1:0,st=run.stats,t=run.elapsed,taken=st.taken|0,perfect=st.perfect|0;
+  const e=trialEntry(T),old={t:e.t,g:e.g},G=rushGrade(c,d,v,t,taken,perfect),slow=st.slow<100?st.slow:0;
+  rushRes={c,d,v,t,taken,perfect,counters:st.counters|0,hits:st.hits|0,G,prevT:old.t,prevG:old.g,first:!old.t&&!slow,newT:!slow&&(!old.t||t<old.t),newG:!slow&&G.g>old.g,nh:!taken,firstNH:false,slow,trial:{date:T.date,mods:T.mods.slice()}};
+  e.w++;e.a=Math.max(e.a,e.w);
+  if(!slow){if(rushRes.newT)e.t=t;if(G.g>e.g)e.g=G.g;if(e.h<0||taken<e.h)e.h=taken;}
+  trialSave();rushRes.trial.days=trialDays();rushRes.trial.streak=trialStreak();
+  if(rushRes.trial.days>=3)achUnlock('daily');}
+// time up (計時): the fight ends like a fall, without a death cause in 戰績
+function trialTimeUp(){if(P.state==='dead')return;P.hp=0;setP('dead');P.vx=0;mode='dead';deadT=0;run.stats.deaths++;run.timeUp=1;step=0;sfx.die();endClones();inkSplat(P.x,6,'60,10,8');}
+// 霧鎖: a dark ring around the player, drawn over the scene and under the HUD
+function trialFog(){const x=clamp(P.x-camX,0,W),y=P.y-70,g=ctx.createRadialGradient(x,y,110,x,y,360);
+  g.addColorStop(0,'rgba(14,14,18,0)');g.addColorStop(.45,'rgba(14,14,18,.55)');g.addColorStop(1,'rgba(10,10,13,.93)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
 const getBest=d=>parseFloat(store.get('gunpo-best-'+d))||null;
 saveCache=loadSave();
 let story=null,subtitle=null,shopTalk='',loreSel=0;
@@ -911,7 +982,8 @@ const ACH=[
   {id:'relics',name:'囊括山河',cond:'尋得全部 6 件法寶',goal:6,prog:()=>relicCount()},   // 法寶: see the relic section
   {id:'grade',name:'上上籤',cond:'Boss 挑戰中取得「上上」評等'},
   {id:'nohitall',name:'心如止水',cond:'Boss 挑戰中無傷擊敗四位妖王',goal:4,prog:()=>rushNHBosses()},
-  {id:'ring',name:'十陣不倒',cond:'百妖擂台中撐過第 10 陣',goal:10,prog:()=>ringBestAll()}];   // 百妖擂台: see the arena section
+  {id:'ring',name:'十陣不倒',cond:'百妖擂台中撐過第 10 陣',goal:10,prog:()=>ringBestAll()},   // 百妖擂台: see the arena section
+  {id:'daily',name:'日日精進',cond:'通過 3 個不同日子的今日試煉',goal:3,prog:()=>trialDays()}];   // 今日試煉: see the trial section
 const achData=(()=>{try{const d=JSON.parse(store.get('gunpo-ach')||'null');if(d&&Array.isArray(d.u))return{u:d.u,c:d.c|0,s:d.s|0};}catch(e){}return{u:[],c:0,s:0};})();
 const achSet=new Set(achData.u),achQ=[];
 let loreTab=0,achSel=0,bossSip=false;
@@ -924,7 +996,7 @@ const shadeOpen=()=>achSet.has('journey')||achSet.has('gauntlet');
 function achCounter(){if(run&&run.dojo)return;achData.c++;if(achData.c>=10)achUnlock('counter');else achSave();}
 function achLore(){if(loreCount()>=LORE.length)achUnlock('lore');}
 function achBoss(e){
-  if(run.rush){if((run.stats.taken||0)===(run.bossTaken0||0)&&!(run.stats.slow<100))achUnlock('nohit');if(run.gauntlet&&run.ch>=3)achUnlock('gauntlet');if(e.type==='shade')achUnlock('shade');return;}
+  if(run.rush){if(run.trial)return;/* 今日試煉: only its own 日日精進 (trialFinish) */if((run.stats.taken||0)===(run.bossTaken0||0)&&!(run.stats.slow<100))achUnlock('nohit');if(run.gauntlet&&run.ch>=3)achUnlock('gauntlet');if(e.type==='shade')achUnlock('shade');return;}
   if(!bossSip)achUnlock('nosip');
   if(worldCh<3)achUnlock('ch'+worldCh);else{achUnlock('journey');if(run.diff===2)achUnlock('hard');}}
 const LORE_TABS=['百妖錄','成就','戰績','法寶','山河圖'];
@@ -947,7 +1019,7 @@ function drawLoreTabs(){
 function drawAch(){
   const n=ACH.filter(a=>achHas(a.id)).length;
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已達成 '+n+' / '+ACH.length+'　旅程、Boss 挑戰與百妖擂台皆可達成',W/2,98);
-  const rows=Math.ceil(ACH.length/3),big=rows<=4,tight=rows>5,dense=rows>6,gx=40,gy=tight?108:112,cw=284,ch=big?86:dense?52:tight?59:70,gap=14,gv=big?9:dense?4:tight?5:6,ty=big?0:dense?-13:tight?-10:-6,cr=big?24:dense?17:tight?19:21;   // 7 rows (20+ achievements) stay above the footer
+  const rows=Math.ceil(ACH.length/3),big=rows<=4,tight=rows>5,dense=rows>6,xd=rows>7,gx=40,gy=xd?106:tight?108:112,cw=284,ch=big?86:xd?46:dense?52:tight?59:70,gap=14,gv=big?9:xd?3:dense?4:tight?5:6,ty=big?0:xd?-15:dense?-13:tight?-10:-6,cr=big?24:xd?15:dense?17:tight?19:21;   // 7–8 rows (20+ achievements) stay above the footer
   ACH.forEach((a,i)=>{const x=gx+(i%3)*(cw+gap),y=gy+Math.floor(i/3)*(ch+gv),has=achHas(a.id),sel=i===achSel;
     ctx.fillStyle=has?'rgba(46,34,18,.94)':'rgba(20,17,14,.88)';ctx.fillRect(x,y,cw,ch);
     ctx.strokeStyle=sel?'#d9a441':has?'rgba(217,164,65,.55)':'rgba(217,164,65,.18)';ctx.lineWidth=sel?2:1;ctx.strokeRect(x+.5,y+.5,cw-1,ch-1);
@@ -1013,7 +1085,7 @@ function statSync(){
 function statKill(type){if(!statOn()||!ESS[type]||isBoss({type}))return;statBump(stats.kills,type);statDirty=1;}
 function statBoss(e){if(!statOn())return;
   statBump(run.rush?stats.bossRush:stats.boss,e.type);
-  if(run.rush){if(!(run.gauntlet&&run.ch<3))stats.rushWin[run.diff]++;}
+  if(run.rush){if(!(run.gauntlet&&run.ch<3)&&!run.trial)stats.rushWin[run.diff]++;}
   else if(worldCh>=3){stats.clears[run.diff]++;if(run.ng)stats.ng[run.diff]++;}
   statsSave();}
 // what dealt the last blow: anything in a boss arena is the boss; melee passes the attacker's x, projectiles where they came from
@@ -1048,13 +1120,16 @@ function drawStats(){
   [['開始旅程',S.runs],['走完旅程',S.clears],['二周目以上走完',S.ng]].forEach(([n,a],r)=>{const yy=y+92+r*24;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText(n,L+18,yy);ctx.font='900 16px '+FONT;a.forEach((v,i)=>cell(v,cols[i],yy));});
   {const yy=y+92+72;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('最佳通關',L+18,yy);ctx.font='900 14px '+FONT;[0,1,2].forEach(i=>{const b=getBest(i);cell(b?fmtTime(b):0,cols[i],yy,'#ffe6a0');});}
   // Boss 挑戰: best time per boss and difficulty, ● = beaten without a hit
-  y=292;const wins=sum(S.rushWin);statPanel(L,y,CW,204,'戰','Boss 挑戰 · 擂台','出戰 '+sum(S.rushTry)+' · 勝 '+wins+' · 擂台 '+sum(S.ringTry)+' 場');head(y+62);
+  y=292;const wins=sum(S.rushWin);statPanel(L,y,CW,204,'戰','Boss 挑戰 · 擂台','出戰 '+sum(S.rushTry)+' · 勝 '+wins+' · 擂台 '+sum(S.ringTry)+' 場');head(y+59);
   const open4=shadeOpen();
-  [[1,CH[1].boss],[2,CH[2].boss],[3,CH[3].boss],[4,open4?CH[4].boss:'？？？'],['g','三王連戰']].forEach(([c,n],r)=>{const yy=y+82+r*20;
+  [[1,CH[1].boss],[2,CH[2].boss],[3,CH[3].boss],[4,open4?CH[4].boss:'？？？'],['g','三王連戰']].forEach(([c,n],r)=>{const yy=y+77+r*17;
     ctx.textAlign='left';ctx.fillStyle=c===4&&!open4?dim:'#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText(n,L+18,yy);ctx.font='900 14px '+FONT;
     [0,1,2].forEach(i=>{const b=c===4&&!open4?0:rushBest(c,i);cell(b?fmtTime(b):0,cols[i],yy,'#ffe6a0');if(b&&rushNH(c,i)){ctx.fillStyle='#c0362c';ctx.beginPath();ctx.arc(cols[i]+40,yy-5,3.4,0,Math.PI*2);ctx.fill();}});});
-  {const yy=y+82+5*20;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('百妖擂台',L+18,yy);ctx.font='900 14px '+FONT;   // most waves cleared per difficulty
+  {const yy=y+77+5*17;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('百妖擂台',L+18,yy);ctx.font='900 14px '+FONT;   // most waves cleared per difficulty
     [0,1,2].forEach(i=>{const r=ringRec(i);cell(r&&r.w?r.w+' 陣':0,cols[i],yy,'#e9b9a0');});}
+  {const yy=y+77+6*17,n=trialDays(),k=trialStreak(),td=trialRec(trialDate());ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('今日試煉',L+18,yy);   // days cleared, streak, today
+    ctx.font='900 14px '+FONT;ctx.fillStyle=n?'#e9b9a0':dim;ctx.fillText(n?'通過 '+n+' 天 · 連續 '+k+' 天':'尚未通過',cols[0]-36,yy);
+    ctx.textAlign='center';ctx.fillStyle=td&&td.t?'#ffe6a0':dim;ctx.fillText(td&&td.t?'今日 '+fmtTime(td.t):'今日 —',cols[2],yy);}
   ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.65)';ctx.font='500 12px '+FONT;ctx.fillText('格內為最佳時間（擂台為撐過的陣數）　　無傷擊敗',L+CW-16,y+197);
   ctx.fillStyle='#c0362c';ctx.beginPath();ctx.arc(L+CW-16-ctx.measureText('無傷擊敗').width-8,y+193,3.4,0,Math.PI*2);ctx.fill();
   // 戰技
@@ -1283,11 +1358,11 @@ function menuInput(k){sfx.menu(k);
     else if(k==='down')loreSel=(loreSel+1)%LORE.length;
     else if(k==='dodge'||k==='pause'||k==='heal')titleSub='main';}
   else if(titleSub==='rush'){
-    if(k==='left')rushSel=(rushSel+4)%5;
-    else if(k==='right')rushSel=(rushSel+1)%5;
+    if(k==='left')rushSel=rushSel===0?4:rushSel-1;   // the first card wraps to 三王連戰 (4); 今日試煉 (5) follows it to the right
+    else if(k==='right')rushSel=(rushSel+1)%6;
     else if(k==='up'||k==='jump')diffSel=(diffSel+2)%3;
     else if(k==='down')diffSel=(diffSel+1)%3;
-    else if(k==='start'||k==='attack')startChallenge(rushSel===4?'g':rushSel+1);
+    else if(k==='start'||k==='attack'){if(rushSel===5)startTrial();else startChallenge(rushSel===4?'g':rushSel+1);}
     else if(k==='heavy'||k==='interact')rushNgToggle();   // 一周目 / 二周目
     else if(k==='dodge'||k==='pause'||k==='heal')titleSub='main';}
   else if(titleSub==='ring'){   // 百妖擂台: pick a difficulty
@@ -1532,7 +1607,7 @@ function startChallenge(c){
   run={diff:diffSel,ch:g?1:c,ng:0,rushNg:ng,up:Object.assign({},ng?RUSH_UP_NG:RUSH_UP),ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'rush',rush:true,gauntlet:g};
   rushTry();rushRes=null;hintsSeen={shrine:1,air:1,clone:1,focus:1};gauntletNext=0;startPlay('rush');
 }
-function restartChallenge(){statRushTry(run.diff);if(run.gauntlet)run.ch=1;run.carry=null;run.stats={hits:0,perfect:0,deaths:0,counters:0,taken:0};rushTry();rushRes=null;gauntletNext=0;startPlay('rush');}
+function restartChallenge(){if(!run.trial)statRushTry(run.diff);if(run.gauntlet)run.ch=1;run.carry=null;run.timeUp=0;run.stats={hits:0,perfect:0,deaths:0,counters:0,taken:0};if(run.trial)trialTry();else rushTry();rushRes=null;gauntletNext=0;startPlay('rush');}
 function backToRush(){gauntletNext=0;paused=false;mode='title';titleSub='rush';saveCache=loadSave();clearBuf();}
 function newRun(d){
   store.set('gunpo-diff',String(d));
@@ -1581,6 +1656,7 @@ function applyStats(){
     perfect:.22+d.pw+.04*g('parry')+R.pw,counter:1+.3*g('parry'),quake:g('quake')>0,pole:g('pole')>0,thrust:g('thrust')>0,
     poleDrain:POLE_DRAIN*R.drain,soul:R.soul,chargeK:R.charge,chargeSt:R.chargeSt,counterSt:R.counterSt};
   if(run.ring)ringApply(ST);   // 百妖擂台 加持
+  if(run.trial){ST.dmg*=run.trial.dmgOut||1;ST.soul*=run.trial.soul||1;}   // 今日試煉 詞條 玻璃身 / 精魄減半
   if(P){P.maxHp=ST.maxHp;P.maxSt=ST.maxSt;P.maxGourd=ST.maxGourd;}
   pad.classList.toggle('pole',ST.pole);pad.classList.toggle('thrust',ST.thrust);
 }
@@ -1631,7 +1707,7 @@ function resetWorld(cp){
   proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;
   arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;
   applyStats();relicReset();impact=null;
-  if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
+  if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;if(run.trial&&run.trial.nogourd)P.gourd=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
   if(cp==='dojo'){dojoReset();return;}
   if(cp==='ring'){ringReset();return;}
   if(cp==='shrine'){P=newPlayer(SHRINE_X+30);enemies=[];shrineLit=true;}
@@ -1869,6 +1945,7 @@ function applyHits(hb,set,mult,ox,main){
   for(const p of proj){if((p.kind==='arrow'||p.kind==='feather')&&p.life>0&&overlap(hb,{x:p.x-16,y:p.y-6,w:32,h:12})){p.life=0;sparks(p.x,p.y,8);addText(p.x,p.y-20,'擊落','#efe6d2',16);sfx.clang();}}
 }
 function castSpell(){
+  if(run.trial&&run.trial.nospell){addText(P.x,P.y-120,'定身術已封','#9aa3a8',15);return;}   // 今日試煉 詞條 無定身術
   if(P.spellCd>0){addText(P.x,P.y-120,'定身術尚在冷卻','#9aa3a8',15);return;}
   let best=null,bd=520;for(const e of enemies){if(e.dead||e.state==='dying'||e.held||e.under)continue;const d=Math.abs(e.x-P.x);if(d<bd){bd=d;best=e;}}
   if(!best){addText(P.x,P.y-120,'無目標','#9aa3a8',16);return;}
@@ -2804,7 +2881,7 @@ function hurtPlayer(dmg,fromX){
       hint('counter',()=>'識破之後立刻按 '+kl('attack')+'，可施展「反擊」');}
     return false;
   }
-  dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*ngLv())*(run.ring?ringDmgK():1)));
+  dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*ngLv())*(run.ring?ringDmgK():1)*(run.trial&&run.trial.dmgIn||1)));
   P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;sfx.hurt();buzz('hurt');shake=Math.max(shake,7);hitstop=.07*stopK();
   if(SET.dmg)addText(P.x,P.y-110,'-'+dmg,'#e0614f',22);burst(P.x,P.y-50,14,'#b8322a',180,.5,300);
   if(run.dojo&&P.hp<=0){P.hp=P.maxHp;addText(P.x,P.y-170,'木人手下留情','#9fd18b',16);}   // the dojo never knocks you out
@@ -2889,7 +2966,7 @@ function update(rdt){
   if(hitstop>0){hitstop-=rdt;return;}
   for(const k in buf)buf[k]=Math.max(0,buf[k]-rdt);   // after the hitstop: a press made during the freeze still has its whole window when the fight moves again
   const dt=rdt*timeScale;
-  if(mode==='play')run.elapsed+=rdt;
+  if(mode==='play'){run.elapsed+=rdt;if(run.trial&&run.trial.limit&&run.elapsed>=run.trial.limit&&boss&&!boss.dead&&boss.state!=='dying'){trialTimeUp();return;}}   // 今日試煉 詞條 計時
   updatePlayer(dt);
   for(const e of enemies){
     e.flash=Math.max(0,e.flash-dt);e.guardFlash=Math.max(0,e.guardFlash-dt);if(e.hitK)e.hitK=Math.max(0,e.hitK-dt*4);
@@ -2902,7 +2979,7 @@ function update(rdt){
         if(e.y>=GROUND){e.drop=0;e.state='stagger';e.t=0;e.vx=0;shake=Math.max(shake,5);sfx.boom();ring(e.x,GROUND,80);addText(e.x,e.y-110,'墜！','#ffd36b',26);}}
       if(e.type==='shade'){if(e.y<GROUND)e.y=Math.min(GROUND,e.y+560*dt);if(e.state==='leap'||e.state==='dodge'){e.state='rest';e.t=0;e.vx=0;}e.snaps.length=0;e.echo=null;}
       if(Math.random()<.2)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(0,isBoss(e)?160:50),vx:0,vy:-30,life:.6,max:.6,col:'#ffd36b',r:1.5,g:0});continue;}
-    UPDATERS[e.type](e,dt);
+    UPDATERS[e.type](e,run.trial&&run.trial.haste&&isBoss(e)?dt*run.trial.haste:dt);   // 今日試煉 詞條 妖王加速
     if(run.ring)e.x=clamp(e.x,arena.l+10,arena.r-10);   // 百妖擂台: nobody leaves the ring
     const hb=enemyHit(e);
     if(!hb)e.whiff=false;
@@ -5823,11 +5900,17 @@ function essIcon(x,y,s){ctx.fillStyle='#ffd36b';ctx.beginPath();ctx.moveTo(x,y-s
 function speedTag(x,y,align){if(SET.speed>=100)return;const s='速度 '+SET.speed+'%';ctx.font='900 12px '+FONT;const w=ctx.measureText(s).width+14,x0=align==='center'?x-w/2:x;
   ctx.fillStyle='rgba(10,8,6,.7)';ctx.fillRect(x0,y-13,w,19);ctx.strokeStyle='rgba(255,211,107,.75)';ctx.lineWidth=1;ctx.strokeRect(x0+.5,y-12.5,w-1,18);
   ctx.fillStyle='#ffd36b';ctx.textAlign='center';ctx.fillText(s,x0+w/2,y+1);}
+// 今日試煉 in play: the day's 詞條 at the top, and the 計時 countdown under them
+function trialHUD(){const T=run.trial;ctx.save();ctx.textAlign='center';ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=5;
+  ctx.fillStyle='rgba(224,138,114,.85)';ctx.font='900 '+hs(12)+'px '+FONT;ctx.fillText('今日試煉 · '+T.mods.map(id=>trialMod(id).name).join(' · '),W/2,22);
+  if(T.limit){const left=Math.max(0,T.limit-run.elapsed),warn=left<15;ctx.fillStyle=warn?(SET.flash||Math.floor(clock*4)%2?'#ff7a5a':'#ffd36b'):'#efe6d2';ctx.font='900 '+hs(20)+'px '+FONT;
+    ctx.fillText('限時 '+Math.ceil(left)+' 秒',W/2,22+hs(20)+6);}
+  ctx.restore();}
 function drawHUD(){
   const x=28,y=30;if(!(paused&&mapPause))speedTag(x-6,y+64);
   {const b=brushSprite('hud',440,110,'0,0,0',3);ctx.globalAlpha=.6;blit(b,b.res,0,0,440,110,x-34,y-44);}ctx.globalAlpha=1;
   ctx.fillStyle='#e9dfc8';ctx.font='900 15px '+FONT;ctx.textAlign='left';ctx.fillText('石猿',x,y-6);
-  ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 11px '+FONT;ctx.fillText((run.dojo?'修行場':run.ring?'百妖擂台':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰'):CH[worldCh].name)+' · '+DIFF[run.diff].name+(ngLv()?' · '+cyc(ngLv()+1):''),x+42,y-7);
+  ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 11px '+FONT;ctx.fillText((run.dojo?'修行場':run.ring?'百妖擂台':run.trial?'今日試煉':run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰'):CH[worldCh].name)+' · '+DIFF[run.diff].name+(ngLv()?' · '+cyc(ngLv()+1):''),x+42,y-7);
   barLag(x,y,Math.min(360,240*P.maxHp/120),9,P.hp/P.maxHp,(P.hpLag??P.hp)/P.maxHp,'#d8d0bc','#3a1210');
   bar(x,y+15,Math.min(290,190*P.maxSt/100),5,P.st/P.maxSt,P.exhaust?(SET.flash||Math.floor(clock*6)%2?'#b8322a':'#7a2a20'):'#d9a441');
   for(let i=0;i<3;i++){const f=clamp(P.focus-i,0,1),cx=x+10+i*24,cy=y+38;
@@ -5838,7 +5921,8 @@ function drawHUD(){
   ctx.fillStyle='rgba(255,240,200,.3)';ctx.beginPath();ctx.arc(-2.5,2,2.4,0,Math.PI*2);ctx.arc(-1.5,-7,1.4,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#8a2a1e';ctx.fillRect(-3,-2.5,6,2);ctx.fillStyle='#3a2a1a';ctx.fillRect(-1.5,-12,3,2.5);ctx.restore();
   ctx.fillStyle='#e9dfc8';ctx.font='500 13px '+FONT;ctx.textAlign='left';ctx.fillText('× '+P.gourd,x+104,y+43);
-  skillIcon(x+158,y+38,'定',P.spellCd,ST.spellCd,false,klb('spell'));
+  skillIcon(x+158,y+38,'定',run.trial&&run.trial.nospell?ST.spellCd:P.spellCd,ST.spellCd,false,klb('spell'));   // 無定身術: shown as never ready
+  if(run.trial)trialHUD();
   skillIcon(x+190,y+38,'化',P.cloneCd,30,P.cloneT>0,klb('clone'));
   if(!run.ring){essIcon(x+222,y+38,6);ctx.fillStyle='#e9dfc8';ctx.font='500 13px '+FONT;ctx.textAlign='left';ctx.fillText(run.ess,x+232,y+43);}   // 百妖擂台 scores instead of 靈蘊
   if(boss&&!boss.dead&&bossStarted){const bw=touchUI?360:520,bx=(W-bw)/2,by=H-40;
@@ -5950,15 +6034,16 @@ function segLine(parts,y,wt,size){ctx.font=wt+' '+size+'px '+FONT;let ws=parts.m
   if(tw>W-60){size=Math.max(10,Math.floor(size*(W-60)/tw));ctx.font=wt+' '+size+'px '+FONT;ws=parts.map(q=>ctx.measureText(q[0]).width);tw=ws.reduce((a,b)=>a+b,0);}
   let x=W/2-tw/2;ctx.textAlign='left';parts.forEach((q,i)=>{ctx.fillStyle=q[1];ctx.fillText(q[0],x,y);x+=ws[i];});ctx.textAlign='center';}
 function rushNgToggle(v){
+  if(rushSel===5){sfx.deny();toast('今日試煉的難度與詞條每日固定');return;}
   if(!rushNgOpen()){sfx.deny();toast('走完一次旅程後，開放妖王的二周目形態');return;}
   if(rushSel===3){sfx.deny();toast('心猿只有一種形態');return;}
   const n=v===undefined?1-RREC.ng:v;if(n!==RREC.ng){RREC.ng=n;rushSave();}}
 function lockIcon(x,y,col){ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(x,y-3,3.6,Math.PI,0);ctx.stroke();ctx.fillRect(x-5,y-3,10,8);ctx.restore();}
 function drawRushMenu(){
-  const open4=shadeOpen(),ngOpen=rushNgOpen(),vSel=RREC.ng&&ngOpen?1:0,d=diffSel,sc=rushSel===4?'g':rushSel+1;
+  const open4=shadeOpen(),ngOpen=rushNgOpen(),vSel=RREC.ng&&ngOpen?1:0,d=diffSel,tSel=rushSel===5,sc=tSel?'t':rushSel===4?'g':rushSel+1,TD=trialDef();
   ctx.textAlign='center';ctx.fillStyle='#efe6d2';ctx.font='900 40px '+FONT;ctx.fillText('Boss 挑戰',W/2,84);
-  ctx.fillStyle=vSel?'#e08a72':'#c9bfa8';
-  fitText(vSel?'二周目形態：妖王氣血 ×2.1、傷害 +25%、出招更快並各添一手新招；石猿棍力與氣血更高':'直接單挑一位妖王。使用統一的中段技藝配置，不影響旅程存檔。',W/2,112,W-80,hs(14),500);
+  ctx.fillStyle=vSel&&!tSel?'#e08a72':'#c9bfa8';
+  fitText(tSel?'今日試煉：以今天的日期定下一位妖王與兩條詞條，固定修行難度，每日另計紀錄。':vSel?'二周目形態：妖王氣血 ×2.1、傷害 +25%、出招更快並各添一手新招；石猿棍力與氣血更高':'直接單挑一位妖王。使用統一的中段技藝配置，不影響旅程存檔。',W/2,112,W-80,hs(14),500);
   // four single-boss cards (the 4th, 心猿, stays sealed until the journey or the gauntlet is done), then 三王連戰
   const tint=['rgba(200,90,40,','rgba(90,150,200,','rgba(230,80,30,','rgba(150,146,156,'];
   [1,2,3,4].forEach((c,i)=>{const cw=182,chh=198,cx=W/2-382+i*194,cy=132,sel=i===rushSel,lift=sel?-6:0,locked=c===4&&!open4,mx=cx+cw/2,y=cy+lift,v=c===4?0:vSel;
@@ -5966,6 +6051,8 @@ function drawRushMenu(){
     ctx.fillStyle=g;ctx.fillRect(cx,y,cw,chh);
     if(v){ctx.fillStyle='rgba(168,38,30,'+(sel?.22:.12)+')';ctx.fillRect(cx,y,cw,4);}
     if(c===4&&!locked){ctx.save();ctx.globalAlpha=sel?.5:.3;ctx.fillStyle='#a8261e';ctx.fillRect(cx+cw-30,y+10,20,20);ctx.fillStyle='#f3e4d0';ctx.font='900 13px '+FONT;ctx.fillText('心',cx+cw-20,y+25);ctx.restore();}
+    if(tSel&&TD.boss===c){ctx.save();ctx.strokeStyle='#e07860';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.strokeRect(cx+3.5,y+3.5,cw-7,chh-7);ctx.setLineDash([]);   // 今日試煉's boss
+      ctx.fillStyle='#a8261e';ctx.fillRect(cx+10,y+10,20,20);ctx.fillStyle='#f3e4d0';ctx.font='900 13px '+FONT;ctx.fillText('試',cx+20,y+25);ctx.restore();}
     ctx.strokeStyle=sel?(locked?'rgba(201,191,168,.6)':'#d9a441'):'rgba(217,164,65,.28)';ctx.lineWidth=sel?2:1;ctx.strokeRect(cx+.5,y+.5,cw-1,chh-1);
     hitRects.push({x:cx,y:cy,w:cw,h:chh,act:()=>{if(rushSel===i)startChallenge(c);else rushSel=i;}});
     if(locked){ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 13px '+FONT;ctx.fillText('？？？ · 走完旅程後解鎖',mx,y+30);
@@ -5984,31 +6071,48 @@ function drawRushMenu(){
     if(r&&r.a){ctx.fillStyle='rgba(201,191,168,.62)';ctx.font='500 '+hs(11)+'px '+FONT;ctx.fillText('勝 '+r.w+' / 戰 '+r.a,cx+16,y+188);}
     if(won&&r.nh){ctx.font='900 '+hs(11)+'px '+FONT;const bw=ctx.measureText('無傷').width+12;ctx.fillStyle='#a8261e';ctx.fillRect(cx+cw-16-bw,y+176,bw,hs(11)+5);ctx.fillStyle='#f3e4d0';ctx.textAlign='center';ctx.fillText('無傷',cx+cw-16-bw/2,y+176+hs(11));}
     ctx.textAlign='center';});
-  {const x=W/2-382,w=764,y0=344,sel=rushSel===4,y=y0+(sel?-3:0),v=vSel,r=rushRec('g',d,v),won=!!(r&&r.t);
+  {const x=W/2-382,w=508,y0=344,sel=rushSel===4,y=y0+(sel?-3:0),v=vSel,r=rushRec('g',d,v),won=!!(r&&r.t);   // 三王連戰 shares its row with 今日試煉
     ctx.fillStyle=sel?'rgba(217,164,65,.2)':'rgba(8,8,10,.55)';ctx.fillRect(x,y,w,40);if(v){ctx.fillStyle='rgba(168,38,30,'+(sel?.22:.12)+')';ctx.fillRect(x,y,4,40);}
     ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.28)';ctx.lineWidth=sel?2:1;ctx.strokeRect(x+.5,y+.5,w-1,39);
     ctx.textAlign='left';ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 18px '+FONT;ctx.fillText('三王連戰',x+18,y+26);
-    ctx.fillStyle=v?'#e08a72':'#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText(v?'狼王 → 玄鶴 → 熔山　二周目形態　氣血延續，每場葫蘆 +1':'蒼牙狼王 → 玄鶴禪仙 → 熔山魔君　氣血延續，每場葫蘆 +1',x+112,y+25);
-    ctx.textAlign='right';ctx.fillStyle=won?'#d9a441':'rgba(201,191,168,.45)';ctx.font=(won?'900 ':'500 ')+hs(14)+'px '+FONT;
-    ctx.fillText(won?'最佳 '+fmtTime(r.t)+(r.nh?'　無傷':''):r&&r.a?'尚未完成':'尚無紀錄',x+w-(won&&r.g>=0?48:16),y+26);
+    const rec=won?'最佳 '+fmtTime(r.t)+(r.nh?'　無傷':''):r&&r.a?'尚未完成':'尚無紀錄',rf=(won?'900 ':'500 ')+hs(14)+'px '+FONT,re=x+w-(won&&r.g>=0?48:16);ctx.font=rf;const rw=ctx.measureText(rec).width;
+    ctx.fillStyle=v?'#e08a72':'#c9bfa8';fitText(v?'狼王 → 玄鶴 → 熔山　二周目　葫蘆 +1':'狼王 → 玄鶴 → 熔山　氣血延續，葫蘆 +1',x+108,y+25,re-rw-x-120,13,500);
+    ctx.textAlign='right';ctx.fillStyle=won?'#d9a441':'rgba(201,191,168,.45)';ctx.font=rf;ctx.fillText(rec,re,y+26);
     if(won&&r.g>=0)gradeSeal(x+w-25,y+20,28,r.g,1,-.08);ctx.textAlign='center';
     hitRects.push({x,y:y0,w,h:40,act:()=>{if(rushSel===4)startChallenge('g');else rushSel=4;}});}
-  // difficulty, then the 一周目 / 二周目 switch
-  const rowY=398,dx=218;
-  DIFF.forEach((df,i)=>{const w=96,x=dx+i*104,sel=i===d;
+  // 今日試煉: the day's boss and whether it is cleared (the 詞條 are spelled out below while it is selected)
+  {const x=W/2-382+520,w=244,y0=344,y=y0+(tSel?-3:0),r=trialRec(TD.date),won=!!(r&&r.t);
+    ctx.fillStyle=tSel?'rgba(168,38,30,.26)':'rgba(8,8,10,.55)';ctx.fillRect(x,y,w,40);ctx.fillStyle='rgba(168,38,30,'+(tSel?.5:.3)+')';ctx.fillRect(x,y,4,40);
+    ctx.strokeStyle=tSel?'#e07860':'rgba(217,164,65,.28)';ctx.lineWidth=tSel?2:1;ctx.strokeRect(x+.5,y+.5,w-1,39);
+    ctx.textAlign='left';ctx.fillStyle=tSel?'#ffd9c8':'#e9dfc8';ctx.font='900 18px '+FONT;ctx.fillText('今日試煉',x+16,y+26);
+    ctx.fillStyle=tSel?'#efe6d2':'#c9bfa8';fitText(CH[TD.boss].boss,x+98,y+25,won?90:76,13,500);
+    if(won)gradeSeal(x+w-25,y+20,28,r.g,1,-.08);
+    else{ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText(r&&r.a?'未通過':'待挑戰',x+w-12,y+26);}
+    ctx.textAlign='center';
+    hitRects.push({x,y:y0,w,h:40,act:()=>{if(rushSel===5)startTrial();else rushSel=5;}});}
+  // difficulty, then the 一周目 / 二周目 switch (dimmed for 今日試煉, which is always 修行 and sets its own form)
+  const rowY=398,dx=218;if(tSel)ctx.globalAlpha=.35;
+  DIFF.forEach((df,i)=>{const w=96,x=dx+i*104,sel=i===(tSel?TRIAL_DIFF:d);
     ctx.fillStyle=sel?'rgba(217,164,65,.2)':'rgba(8,8,10,.5)';ctx.fillRect(x,rowY,w,34);ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.3)';ctx.lineWidth=1;ctx.strokeRect(x+.5,rowY+.5,w-1,33);
     ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(df.name,x+w/2,rowY+23);
     hitRects.push({x,y:rowY,w,h:34,act:()=>{diffSel=i;}});});
   {const sx=558,sw=92,na=rushSel===3&&open4;
     ctx.fillStyle='rgba(217,164,65,.45)';ctx.font='500 22px '+FONT;ctx.fillText('｜',sx-18,rowY+25);
-    ['一周目','二周目'].forEach((s,i)=>{const x=sx+i*sw,on=vSel===i&&!(na&&i===1),lk=i===1&&!ngOpen,dim=lk||na;
+    ['一周目','二周目'].forEach((s,i)=>{const x=sx+i*sw,on=tSel?(TD.ng?1:0)===i:vSel===i&&!(na&&i===1),lk=i===1&&!ngOpen&&!tSel,dim=lk||na;
       ctx.fillStyle=on?(i?'rgba(168,38,30,.42)':'rgba(217,164,65,.2)'):'rgba(8,8,10,.5)';ctx.fillRect(x,rowY,sw,34);
       ctx.strokeStyle=on?(i?'#e07860':'#d9a441'):'rgba(217,164,65,.3)';ctx.lineWidth=on?1.5:1;ctx.strokeRect(x+.5,rowY+.5,sw-1,33);
       ctx.fillStyle=on?(i?'#ffd9c8':'#ffe6a0'):dim?'rgba(201,191,168,.38)':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(s,x+sw/2+(lk?7:0),rowY+23);
       if(lk)lockIcon(x+18,rowY+19,'rgba(201,191,168,.45)');
       hitRects.push({x,y:rowY,w:sw,h:34,act:()=>rushNgToggle(i)});});}
-  // the selection's record, and how the grade is reckoned
-  {const v=sc===4?0:vSel,r=rushRec(sc,d,v),hid=sc===4&&!open4,nm=sc==='g'?'三王連戰':hid?'？？？':CH[sc].boss,head=nm+' · '+DIFF[d].name+(v?' · 二周目':'');
+  ctx.globalAlpha=1;
+  // the selection's record, and how the grade is reckoned (今日試煉: the day, its record and streak, and its two 詞條)
+  if(tSel){const r=trialRec(TD.date),days=trialDays(),stk=trialStreak(),
+      run_=days?[['　已通過 '+days+' 天'+(stk?' · 連續 '+stk+' 天':''),'#e9b9a0']]:[],head=TD.date+' · '+CH[TD.boss].boss+' · '+DIFF[TRIAL_DIFF].name+'　';
+    if(r&&r.t)segLine([[head,'#c9bfa8'],['最佳 '+fmtTime(r.t),'#ffe6a0'],['　評等 ','#c9bfa8'],[r.g>=0?GRADE_N[r.g]:'—',r.g>=2?'#e07860':'#ffe6a0'],['　勝 '+r.w+' / 戰 '+r.a,'#c9bfa8'],...run_],458,'500',hs(14));
+    else segLine([[head,'#c9bfa8'],[r&&r.a?'今日尚未通過 · 已挑戰 '+r.a+' 次':'今日尚未挑戰','rgba(201,191,168,.6)'],...run_],458,'500',hs(14));
+    const parts=[['詞條　','#c9bfa8']];TD.mods.forEach((id,i)=>{if(i)parts.push(['　·　','rgba(201,191,168,.5)']);parts.push([trialMod(id).name,'#e08a72'],['：'+trialDesc(TD,id),'#c9bfa8']);});
+    segLine(parts,458+hs(13)+10,'900',hs(13));}
+  else{const v=sc===4?0:vSel,r=rushRec(sc,d,v),hid=sc===4&&!open4,nm=sc==='g'?'三王連戰':hid?'？？？':CH[sc].boss,head=nm+' · '+DIFF[d].name+(v?' · 二周目':'');
     if(hid)segLine([['走完旅程，或完成三王連戰後解鎖','rgba(201,191,168,.6)']],458,'500',hs(14));
     else if(r&&r.t)segLine([[head+'　','#c9bfa8'],['最佳 '+fmtTime(r.t),'#ffe6a0'],['　評等 ','#c9bfa8'],[r.g>=0?GRADE_N[r.g]:'—',r.g>=2?'#e07860':'#ffe6a0'],
       ['　最少受擊 '+(r.h>=0?r.h:'—')+'　勝 '+r.w+' / 戰 '+r.a,'#c9bfa8'],...(r.nh?[['　無傷','#e0614f']]:[])],458,'500',hs(14));
@@ -6016,15 +6120,18 @@ function drawRushMenu(){
     ctx.fillStyle='rgba(201,191,168,.55)';
     fitText(!ngOpen&&!hid?'二周目形態：走完一次旅程後開放　·　評等依用時、受擊、識破計分':sc===4&&vSel&&!hid?'心猿沒有二周目形態，以一周目出戰':'評等依用時、受擊、識破計分（滿分 100）：上上 85 · 上 65 · 中 40',W/2,458+hs(12)+10,W-60,hs(12),500);}
   ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 14px '+FONT;
-  ctx.fillText(dev()==='touch'?'輕觸選擇妖王，再輕觸一次開戰；輕觸「一周目／二周目」切換':navHint({lr:'選妖王',ud:'難度',ok:'開戰',back:'返回'})+'　'+kl('heavy')+' 切換周目',W/2,512);
+  ctx.fillText(tSel?(dev()==='touch'?'再輕觸一次「今日試煉」開戰　每天換一位妖王與兩條詞條':navHint({lr:'選擇',ok:'開戰',back:'返回'})+'　每天換一位妖王與兩條詞條')
+    :dev()==='touch'?'輕觸選擇妖王，再輕觸一次開戰；輕觸「一周目／二周目」切換':navHint({lr:'選妖王',ud:'難度',ok:'開戰',back:'返回'})+'　'+kl('heavy')+' 切換周目',W/2,512);
   ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
 }
 // the Boss 挑戰 result: time and the fight's numbers, the 評等 seal pressed in, and what the clear did to the records
 function drawRushWin(){
   const R=rushRes;if(!R)return;const a=Math.min(1,winT*.8);
   ctx.fillStyle=`rgba(0,0,0,${.64*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
-  ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;ctx.fillText('挑戰成功 · '+DIFF[R.d].name+(R.v?' · 二周目':''),W/2,66);
-  brushStroke(W/2-185,78,370*ease(winT/.7),66,'rgba(0,0,0,.6)',3.1);ctx.fillStyle='#d9a441';ctx.font='900 52px '+FONT;ctx.fillText(R.c==='g'?'三王伏誅':CH[R.c].clear,W/2,128);
+  brushStroke(W/2-185,78,370*ease(winT/.7),66,'rgba(0,0,0,.6)',3.1);   // the ink stroke first, so its ragged top edge stays under the line above the title
+  ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;if(R.trial){ctx.fillStyle='#e08a72';fitText('今日試煉 '+R.trial.date+' · '+DIFF[R.d].name+' · '+R.trial.mods.map(id=>trialMod(id).name).join(' · '),W/2,66,W-80,18,500);}
+  else ctx.fillText('挑戰成功 · '+DIFF[R.d].name+(R.v?' · 二周目':''),W/2,66);
+  ctx.fillStyle='#d9a441';ctx.font='900 52px '+FONT;ctx.fillText(R.c==='g'?'三王伏誅':CH[R.c].clear,W/2,128);
   const px=150,py=150,pw=660,ph=200,k=ease(clamp((winT-.3)/.45,0,1));ctx.globalAlpha=a*k;
   ctx.fillStyle='rgba(16,13,11,.88)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.38)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
   ctx.fillStyle='rgba(217,164,65,.22)';ctx.fillRect(px+460,py+18,1,ph-36);
@@ -6050,7 +6157,10 @@ function drawRushWin(){
   else if(p>=1&&R.prevG>=0&&!R.newG){ctx.fillStyle='rgba(201,191,168,.55)';ctx.font='500 '+hs(12)+'px '+FONT;ctx.fillText('最高評等 '+GRADE_N[R.prevG],sx,py+ph-16);}
   // the records
   ctx.globalAlpha=a*ease(clamp((winT-.7)/.4,0,1));const gap=R.prevT?Math.abs(R.t-R.prevT):0,dt=w=>gap<.05?w+'不到 0.1 秒':w+' '+gap.toFixed(1)+' 秒',fs=hs(18),nh=R.nh?[['　無傷擊敗！','#ff8a6a']]:[];
+  const td=R.trial&&!R.slow?[['　已通過 '+R.trial.days+' 天'+(R.trial.streak>1?' · 連續 '+R.trial.streak+' 天':''),'#e9b9a0']]:[];   // 今日試煉: days cleared, streak
   if(R.slow)segLine([['遊戲速度 '+R.slow+'%','#ffd36b'],['　評等僅供參考，不列入紀錄','#c9bfa8'],...nh],py+ph+36,'900',fs);
+  else if(R.trial&&R.first)segLine([['今日試煉通過！','#ffd36b'],...nh,...td],py+ph+36,'900',fs);
+  else if(R.trial)segLine([[R.newT?'今日新紀錄！':'今日最佳 '+fmtTime(R.prevT),R.newT?'#ffd36b':'#c9bfa8'],[R.newT?'　舊紀錄 '+fmtTime(R.prevT):'（'+dt('慢')+'）','#e9dfc8'],...nh,...td],py+ph+36,'900',fs);
   else if(R.first)segLine([['首次擊敗！','#ffd36b'],...nh],py+ph+36,'900',fs);
   else if(R.newT)segLine([['新紀錄！','#ffd36b'],['　舊紀錄 '+fmtTime(R.prevT)+'（'+dt('快')+'）','#e9dfc8'],...nh],py+ph+36,'900',fs);
   else segLine([['最佳紀錄 '+fmtTime(R.prevT)+'（'+dt('慢')+'）','#c9bfa8'],...nh],py+ph+36,'900',fs);
@@ -6092,8 +6202,8 @@ function drawOverlay(){
     ctx.textAlign='center';ctx.fillStyle='#c0362c';ctx.font='900 64px '+FONT;ctx.fillText('敗',W/2,H/2-20);
     ctx.fillStyle='#e9dfc8';ctx.font='500 18px '+FONT;ctx.fillText(run.rush?'墨未乾，棍還在。':'墨未乾，棍還在。靈蘊仍在身上。',W/2,H/2+22);
     const ry=run.rush?24:0;   // Boss 挑戰: how far the fight got, and the record to beat
-    if(run.rush){const bs=boss&&BOSS_CH[boss.type]?boss:null,b=rushBest(rushKey(),run.diff,run.rushNg);ctx.save();ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=6;ctx.fillStyle='rgba(222,212,190,.92)';ctx.font='500 '+hs(14)+'px '+FONT;
-      ctx.fillText((run.rushNg?'二周目 · ':'')+(run.gauntlet?'三王連戰 '+run.ch+'/3 · ':'')+(bs?CH[BOSS_CH[bs.type]].boss+' 餘血 '+Math.ceil(Math.max(0,bs.hp)/bs.maxHp*100)+'%':'')+'　用時 '+fmtTime(run.elapsed)+'　'+(b?'最佳 '+fmtTime(b):'尚未擊敗'),W/2,H/2+50);ctx.restore();}
+    if(run.rush){const bs=boss&&BOSS_CH[boss.type]?boss:null,b=run.trial?(trialRec(run.trial.date)||{}).t:rushBest(rushKey(),run.diff,run.rushNg);ctx.save();ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=6;ctx.fillStyle='rgba(222,212,190,.92)';ctx.font='500 '+hs(14)+'px '+FONT;
+      ctx.fillText((run.trial?(run.timeUp?'時間到 · ':'')+'今日試煉 · ':'')+(run.rushNg?'二周目 · ':'')+(run.gauntlet?'三王連戰 '+run.ch+'/3 · ':'')+(bs?CH[BOSS_CH[bs.type]].boss+' 餘血 '+Math.ceil(Math.max(0,bs.hp)/bs.maxHp*100)+'%':'')+'　用時 '+fmtTime(run.elapsed)+'　'+(b?'最佳 '+fmtTime(b):run.trial?'今日尚未通過':'尚未擊敗'),W/2,H/2+50);ctx.restore();}
     if(deadT>1.2){ctx.fillStyle='#d9a441';ctx.font='900 18px '+FONT;ctx.fillText((checkpoint==='rush'?'再戰':checkpoint==='shrine'?'自土地祠再戰':'重新出發')+'（'+okK()+'）',W/2,H/2+64+ry);
       if(run.rush)panelText(touchUI?'返回挑戰選單':backK()+' 返回挑戰選單',H/2+110+ry,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
   if(mode==='clear'){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
@@ -6116,7 +6226,7 @@ function drawOverlay(){
   else if(paused&&mapPause)drawMapPause();
   else if(paused){ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
     ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,92);speedTag(W/2+96,80,'center');
-    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText((run.dojo?'修行場 · 寒寺庭院':run.ring?'百妖擂台 · 第 '+Math.max(1,RING.wave)+' 陣 · '+CH[worldCh].place:run.rush?(run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰')+' · '+CH[worldCh].boss:CH[worldCh].name+' '+CH[worldCh].place)+' · '+DIFF[run.diff].name+(run.rush&&run.rushNg?' · 二周目':'')+' · 用時 '+fmtTime(run.elapsed),W/2,120);
+    ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText((run.dojo?'修行場 · 寒寺庭院':run.ring?'百妖擂台 · 第 '+Math.max(1,RING.wave)+' 陣 · '+CH[worldCh].place:run.rush?(run.trial?'今日試煉':run.gauntlet?'三王連戰 '+run.ch+'/3':'Boss 挑戰')+' · '+CH[worldCh].boss:CH[worldCh].name+' '+CH[worldCh].place)+' · '+DIFF[run.diff].name+(run.rush&&run.rushNg?' · 二周目':'')+' · 用時 '+fmtTime(run.elapsed),W/2,120);
     const lock='（土地祠修習後可用）',T=dev()==='touch',stance=T?[['立棍',ST.pole?'按住 重 往上滑，放開 重 砸下':lock,!ST.pole],['戳棍／旋棍',ST.thrust?'按住 重 往下滑，放開戳出；再按 棍 旋棍':lock,!ST.thrust]]
       :[['立棍',ST.pole?(SET.hold?'按一下 '+kl('heavy')+' 後':'按住 '+kl('heavy')+' 時')+'按 '+kl('up')+'，'+relL()+' 砸下':lock,!ST.pole],
         ['戳棍／旋棍',ST.thrust?'按住 '+kl('down')+' + '+(SET.hold?'按一下 ':'')+kl('heavy')+'，'+relL()+' 戳出；再按 '+kl('attack')+' 旋棍':lock,!ST.thrust]];
@@ -9220,6 +9330,7 @@ function render(){
   drawAmbient(p2);envWeather();
   ctx.restore();
   vignette(H*.35,H*.9,.55);
+  if(run.trial&&run.trial.fog)trialFog();   // 今日試煉 詞條 霧鎖
   postFx();
   if(timeScale<1){ctx.fillStyle='rgba(217,164,65,.08)';ctx.fillRect(0,0,W,H);}
   if(P.hp<P.maxHp*.3&&mode==='play'){ctx.fillStyle=`rgba(140,20,10,${SET.flash?.1:.12+Math.sin(clock*5)*.06})`;ctx.fillRect(0,0,W,H);}
@@ -9291,6 +9402,10 @@ Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>lo
 Object.defineProperties(window.__game,{mapSel:{get:()=>mapSel},mapPause:{get:()=>mapPause},mapState:{value:()=>mapState()},mapBookD:{value:()=>mapBookD()},openMapPause:{value:openMapPause},MT:{value:MT}});
 // Boss 挑戰 records and grades: rushRes (the last clear), rushRec (the stored entries and the menu's 周目 switch), rushGrade(c,d,v,t,taken,perfect), ngLv()
 Object.defineProperties(window.__game,{rushRes:{get:()=>rushRes},rushRec:{get:()=>RREC},rushGrade:{value:rushGrade},ngLv:{value:()=>ngLv()},rushNgOpen:{value:()=>rushNgOpen()},diffSel:{get:()=>diffSel}});
+// 今日試煉 hooks: trial (the running trial's resolved 詞條, else today's definition), trialDate (get / set a forced 'YYYY-MM-DD'; null = today),
+// trialDef(date), trialRec (gunpo-daily entries by date), trialDays() / trialStreak(), startTrial(), TRIAL_MODS
+Object.defineProperties(window.__game,{trial:{get:()=>run&&run.trial||trialDef()},trialDate:{get:()=>trialDate(),set:v=>{trialForce=trialOkDate(v)?v:null;}},trialDef:{value:d=>trialDef(d)},
+  trialRec:{get:()=>DREC},trialDays:{value:()=>trialDays()},trialStreak:{value:()=>trialStreak()},startTrial:{value:startTrial},TRIAL_MODS:{value:TRIAL_MODS}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
 // 百妖擂台 hooks: ring (the run's wave state), ringPick (the 加持 choice on screen), ringRes (the last settled run), ringRec (gunpo-arena), mainLabels (title menu rows)
 Object.defineProperties(window.__game,{ring:{get:()=>run&&run.ring||null},ringPick:{get:()=>ringPick},ringRes:{get:()=>ringRes},ringRec:{get:()=>RREC_RING},BLESS:{value:BLESS},
