@@ -558,7 +558,7 @@ const sfx={
     for(let i=0;i<5;i++)nz(t+i*.03+Math.random()*.02,.02,.14,'bandpass',1800+Math.random()*1500,0,3);},
   // their wind-ups (cue, panned to the enemy), each its own sound and each as long as the wind-up it announces:
   // 松鬼 根鞭 (pineLash, PINE.lashW): the trunk groans low under strain and root fibres pop faster and faster: something comes along the ground
-  pineLash(){if(!canPlay('pl',1,.3))return;const t=ac.currentTime,p=vr(.06),d=PINE.lashW,o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();
+  pineLash(){if(!canPlay('pn',1,.3))return;const t=ac.currentTime,p=vr(.06),d=PINE.lashW,o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();
     o.type='sawtooth';o.frequency.setValueAtTime(8*p,t);o.frequency.exponentialRampToValueAtTime(24*p,t+d);f.type='bandpass';f.Q.value=6;f.frequency.setValueAtTime(280*p,t);f.frequency.exponentialRampToValueAtTime(480*p,t+d);
     g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+d*.85);g.gain.linearRampToValueAtTime(0,t+d+.04);o.connect(f);f.connect(g);g.connect(sfxOut||sfxBus);o.start(t);o.stop(t+d+.08);
     nz(t,d,.34,'lowpass',85,210,1.6,0,d*.85);for(let i=0,c=.18;i<6;i++,c+=.11-i*.012)nz(t+c,.02,.07+i*.014,'bandpass',(1000+i*170)*p,0,4);},
@@ -888,7 +888,7 @@ function loadSave(){try{const s=JSON.parse(store.get('gunpo-save')||'null');
   const st=s.stats&&typeof s.stats==='object'&&!Array.isArray(s.stats)?s.stats:{},stats={};
   for(const k in st)if(typeof st[k]==='number'&&isFinite(st[k]))stats[k]=k==='slow'?clamp(st[k],1,100):Math.max(0,Math.min(Math.floor(st[k]),1e7));
   const o=Object.assign({},s,{ch,diff,up,stats,ng:Math.floor(fin(s.ng,99)),ess:Math.floor(fin(s.ess,1e7)),elapsed:fin(s.elapsed,36e4),cp:s.cp==='shrine'?'shrine':'start'});
-  for(const k of ['rush','rushNg','gauntlet','ring','dojo','carry','bossTaken0'])delete o[k];
+  for(const k of ['rush','rushNg','gauntlet','ring','dojo','carry','bossTaken0','trial','timeUp'])delete o[k];
   if(o.tut!==1)delete o.tut;return o;}catch(e){return null;}}
 function saveRun(cp){if(!run||run.rush||run.dojo||run.ring)return;run.cp=cp;store.set('gunpo-save',JSON.stringify(run));}
 // ---------- Boss 挑戰 records and grades ----------
@@ -970,9 +970,11 @@ function trialDef(date){
   date=trialOkDate(date)?date:trialDate();
   let h=2166136261;for(const ch of 'gunpo-daily|'+date){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}
   let s=h>>>0;const r=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
-  const bosses=shadeOpen()?[1,2,3,4]:[1,2,3],boss=bosses[Math.floor(r()*bosses.length)];
-  const pool=TRIAL_MODS.filter(m=>m.id!=='ng'||(boss!==4&&rushNgOpen())),mods=[];   // 二周目 only once the forms are open
-  while(mods.length<2){const i=Math.floor(r()*pool.length);mods.push(pool.splice(i,1)[0].id);}
+  let boss,mods=[];const R0=DREC[date];
+  if(R0&&R0.b&&R0.m.length===2&&!(R0.b===4&&R0.m.includes('ng'))){boss=R0.b;mods=R0.m.slice();}   // played already: the day keeps the pick it was played with, even if 心猿 / 二周目 opened since
+  else{const bosses=shadeOpen()?[1,2,3,4]:[1,2,3];boss=bosses[Math.floor(r()*bosses.length)];
+    const pool=TRIAL_MODS.filter(m=>m.id!=='ng'||(boss!==4&&rushNgOpen()));   // 二周目 only once the forms are open
+    while(mods.length<2){const i=Math.floor(r()*pool.length);mods.push(pool.splice(i,1)[0].id);}}
   mods.sort((a,b)=>TRIAL_MODS.findIndex(m=>m.id===a)-TRIAL_MODS.findIndex(m=>m.id===b));
   const T={date,boss,mods};for(const id of mods)TRIAL_MODS.find(m=>m.id===id).set(T);
   if(T.limit&&T.ng)T.limit=120;   // the 二周目 forms last about 1.5× as long
@@ -1003,7 +1005,7 @@ function startTrial(){
 function trialTry(){trialEntry(run.trial).a++;trialSave();}
 // a trial clear: the same 評等 as Boss 挑戰, kept in the day's entry; rushRes carries .trial for the result screen
 function trialFinish(){
-  const T=run.trial,c=T.boss,d=run.diff,v=run.rushNg?1:0,st=run.stats,t=run.elapsed,taken=st.taken|0,perfect=st.perfect|0;
+  const T=run.trial,c=T.boss,d=run.diff,v=run.rushNg?1:0,st=run.stats,t=T.limit?Math.min(run.elapsed,T.limit):run.elapsed,taken=st.taken|0,perfect=st.perfect|0;
   const e=trialEntry(T),old={t:e.t,g:e.g},G=rushGrade(c,d,v,t,taken,perfect),slow=st.slow<100?st.slow:0;
   rushRes={c,d,v,t,taken,perfect,counters:st.counters|0,hits:st.hits|0,G,prevT:old.t,prevG:old.g,first:!old.t&&!slow,newT:!slow&&(!old.t||t<old.t),newG:!slow&&G.g>old.g,nh:!taken,firstNH:false,slow,trial:{date:T.date,mods:T.mods.slice()}};
   e.w++;e.a=Math.max(e.a,e.w);
@@ -1011,9 +1013,9 @@ function trialFinish(){
   trialSave();rushRes.trial.days=trialDays();rushRes.trial.streak=trialStreak();
   if(rushRes.trial.days>=3)achUnlock('daily');}
 // time up (計時): the fight ends like a fall, without a death cause in 戰績
-function trialTimeUp(){if(P.state==='dead')return;P.hp=0;setP('dead');P.vx=0;mode='dead';deadT=0;run.stats.deaths++;run.timeUp=1;step=0;sfx.die();endClones();inkSplat(P.x,6,'60,10,8');}
+function trialTimeUp(){if(P.state==='dead')return;chargeStop();heavyLatch=null;P.hp=0;setP('dead');P.vx=0;mode='dead';deadT=0;run.stats.deaths++;run.timeUp=1;step=0;sfx.die();endClones();inkSplat(P.x,6,'60,10,8');}
 // 霧鎖: a dark ring around the player, drawn over the scene and under the HUD
-function trialFog(){const x=clamp(P.x-camX,0,W),y=P.y-70,g=ctx.createRadialGradient(x,y,110,x,y,360);
+function trialFog(){let x=P.x-camX,y=P.y-70;if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;x=fx+(x-fx)*zoom;y=fy+(y-fy)*zoom;}x=clamp(x,0,W);const g=ctx.createRadialGradient(x,y,110,x,y,360);
   g.addColorStop(0,'rgba(14,14,18,0)');g.addColorStop(.45,'rgba(14,14,18,.55)');g.addColorStop(1,'rgba(10,10,13,.93)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
 const getBest=d=>{const t=parseFloat(store.get('gunpo-best-'+d));return t>0&&t<36e4?t:null;};   // garbage, negative or absurd → no record
 saveCache=loadSave();
@@ -1190,7 +1192,7 @@ function drawStats(){
   {const yy=y+77+5*17;ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('百妖擂台',L+18,yy);ctx.font='900 14px '+FONT;   // most waves cleared per difficulty
     [0,1,2].forEach(i=>{const r=ringRec(i);cell(r&&r.w?r.w+' 陣':0,cols[i],yy,'#e9b9a0');});}
   {const yy=y+77+6*17,n=trialDays(),k=trialStreak(),td=trialRec(trialDate());ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 15px '+FONT;ctx.fillText('今日試煉',L+18,yy);   // days cleared, streak, today
-    ctx.font='900 14px '+FONT;ctx.fillStyle=n?'#e9b9a0':dim;ctx.fillText(n?'通過 '+n+' 天 · 連續 '+k+' 天':'尚未通過',cols[0]-36,yy);
+    ctx.font='900 14px '+FONT;ctx.fillStyle=n?'#e9b9a0':dim;ctx.fillText(n?'通過 '+n+' 天'+(k?' · 連續 '+k+' 天':''):'尚未通過',cols[0]-36,yy);
     ctx.textAlign='center';ctx.fillStyle=td&&td.t?'#ffe6a0':dim;ctx.fillText(td&&td.t?'今日 '+fmtTime(td.t):'今日 —',cols[2],yy);}
   ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.65)';ctx.font='500 12px '+FONT;ctx.fillText('格內為最佳時間（擂台為撐過的陣數）　　無傷擊敗',L+CW-16,y+197);
   ctx.fillStyle='#c0362c';ctx.beginPath();ctx.arc(L+CW-16-ctx.measureText('無傷擊敗').width-8,y+193,3.4,0,Math.PI*2);ctx.fill();
@@ -3032,7 +3034,7 @@ function update(rdt){
   if(hitstop>0){hitstop-=rdt;return;}
   for(const k in buf)buf[k]=Math.max(0,buf[k]-rdt);   // after the hitstop: a press made during the freeze still has its whole window when the fight moves again
   const dt=rdt*timeScale;
-  if(mode==='play'){run.elapsed+=rdt;if(run.trial&&run.trial.limit&&run.elapsed>=run.trial.limit&&boss&&!boss.dead&&boss.state!=='dying'){trialTimeUp();return;}}   // 今日試煉 詞條 計時
+  if(mode==='play'){if(!(run.trial&&boss&&(boss.dead||boss.state==='dying')))run.elapsed+=rdt;if(run.trial&&run.trial.limit&&run.elapsed>=run.trial.limit&&boss&&!boss.dead&&boss.state!=='dying'){trialTimeUp();return;}}   // 今日試煉 詞條 計時
   updatePlayer(dt);
   for(const e of enemies){
     e.flash=Math.max(0,e.flash-dt);e.guardFlash=Math.max(0,e.guardFlash-dt);if(e.hitK)e.hitK=Math.max(0,e.hitK-dt*4);
@@ -5985,7 +5987,7 @@ function speedTag(x,y,align){if(SET.speed>=100)return;const s='速度 '+SET.spee
 // 今日試煉 in play: the day's 詞條 at the top, and the 計時 countdown under them
 function trialHUD(){const T=run.trial;ctx.save();ctx.textAlign='center';ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=5;
   ctx.fillStyle='rgba(224,138,114,.85)';ctx.font='900 '+hs(12)+'px '+FONT;ctx.fillText('今日試煉 · '+T.mods.map(id=>trialMod(id).name).join(' · '),W/2,22);
-  if(T.limit){const left=Math.max(0,T.limit-run.elapsed),warn=left<15;ctx.fillStyle=warn?(SET.flash||Math.floor(clock*4)%2?'#ff7a5a':'#ffd36b'):'#efe6d2';ctx.font='900 '+hs(20)+'px '+FONT;
+  if(T.limit&&mode==='play'){const left=Math.max(0,T.limit-run.elapsed),warn=left<15;ctx.fillStyle=warn?(SET.flash||Math.floor(clock*4)%2?'#ff7a5a':'#ffd36b'):'#efe6d2';ctx.font='900 '+hs(20)+'px '+FONT;
     ctx.fillText('限時 '+Math.ceil(left)+' 秒',W/2,22+hs(20)+6);}
   ctx.restore();}
 function drawHUD(){
@@ -9356,7 +9358,7 @@ function warmPlan(){
   if(!SET.fx&&grainBig.c.length)grainBig={k:'',c:[]};   // memory: the pre-scaled grain goes once effects are off,
   if(endCaches&&mode!=='story'){endCaches=false;for(const k in VIS)if(k.startsWith('esb')||k.startsWith('vg'+H*.4+'|'))delete VIS[k];for(const k of warmSeen)if(k.startsWith('end'))warmSeen.delete(k);}   // and the ending's full-frame caches once it is over (a later ending warms up again)
   if(mode==='title'){
-    if(titleSub==='rush'){if(rushSel<4)warmChapter(rushSel+1);}
+    if(titleSub==='rush'){if(rushSel<4)warmChapter(rushSel+1);else if(rushSel===5)warmChapter(trialDef().boss);}
     else if(titleSub==='ring')warmChapter(1);
     else if(titleSub==='lore')warm('mapb',()=>mapCache(MB.s));
     else if(titleSub==='main'){const it=mainItems()[titleSel];warmChapter(it&&it.act===startDojo?2:saveCache?saveCache.ch:1);}
@@ -9419,7 +9421,8 @@ function render(){
   drawAmbient(p2);envWeather();
   ctx.restore();
   vignette(H*.35,H*.9,.55);
-  if(run.trial&&run.trial.fog)trialFog();   // 今日試煉 詞條 霧鎖
+  if(run.trial&&run.trial.fog){trialFog();   // 今日試煉 詞條 霧鎖
+    if(SET.hc){ctx.save();ctx.translate(sx,sy);if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;ctx.translate(fx,fy);ctx.scale(zoom,zoom);ctx.translate(-fx,-fy);}ctx.translate(-Math.round(camX),0);drawHC();ctx.restore();}}   // 預兆高對比 stays readable through the fog
   postFx();
   if(timeScale<1){ctx.fillStyle='rgba(217,164,65,.08)';ctx.fillRect(0,0,W,H);}
   if(P.hp<P.maxHp*.3&&mode==='play'){ctx.fillStyle=`rgba(140,20,10,${SET.flash?.1:.12+Math.sin(clock*5)*.06})`;ctx.fillRect(0,0,W,H);}
