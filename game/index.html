@@ -188,6 +188,9 @@ function resize(){
   try{const r='|'+cacheRes().toFixed(4);for(const k in VIS)if(k.includes('|')&&!k.endsWith(r))delete VIS[k];for(let i=layerKeys.length-1;i>=0;i--)if(!VIS[layerKeys[i]])layerKeys.splice(i,1);warmSeen.clear();warmJobs.length=0;}catch(e){} // caches not created yet on first call
 }
 addEventListener('resize',resize);resize();
+// phones report the new size late after a rotation (and some only through visualViewport): measure again once it has settled
+{let rt=0;const later=()=>{clearTimeout(rt);rt=setTimeout(()=>{if(Math.abs(cv.width-Math.round(W*Math.min(innerWidth/W,innerHeight/H)*Math.min(window.devicePixelRatio||1,2)))>1)resize();},250);};
+  addEventListener('orientationchange',later);addEventListener('resize',later);if(window.visualViewport)visualViewport.addEventListener('resize',later);}
 
 // ---------- helpers ----------
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, rnd=(a,b)=>a+Math.random()*(b-a);
@@ -827,7 +830,18 @@ const ATK=[
   {dur:.66,hs:.14,he:.40,dmg:9,lunge:230,st:14,reach:135,spin:true,a0:-.5,a1:-.5+Math.PI*4,mid:.27}
 ];
 const GUARD={idle:1,guard:1,wind:1,bashWind:1};   // bashWind: an elite shield soldier keeps the shield up while winding up its counter-bash
-function loadSave(){try{const s=JSON.parse(store.get('gunpo-save')||'null');return s&&s.up&&CH[s.ch]&&DIFF[s.diff]?s:null;}catch(e){return null;}}
+// gunpo-save is checked field by field: unreadable data → no save; a partial or older save keeps what still makes sense
+// (numbers clamped, wrong types reset, the Boss 挑戰 / 擂台 / 修行場 flags that never belong in a journey save dropped)
+function loadSave(){try{const s=JSON.parse(store.get('gunpo-save')||'null');
+  if(!s||typeof s!=='object'||Array.isArray(s)||!s.up||typeof s.up!=='object'||Array.isArray(s.up))return null;
+  const ch=+s.ch,diff=+s.diff;if(!(Number.isInteger(ch)&&ch>=1&&ch<=3&&Number.isInteger(diff)&&DIFF[diff]))return null;
+  const fin=(v,m)=>typeof v==='number'&&isFinite(v)&&v>0?Math.min(v,m):0,up={};
+  for(const u of UPG){const v=s.up[u.id];if(Number.isInteger(v)&&v>0)up[u.id]=Math.min(v,u.max);}
+  const st=s.stats&&typeof s.stats==='object'&&!Array.isArray(s.stats)?s.stats:{},stats={};
+  for(const k in st)if(typeof st[k]==='number'&&isFinite(st[k]))stats[k]=k==='slow'?clamp(st[k],1,100):Math.max(0,Math.min(Math.floor(st[k]),1e7));
+  const o=Object.assign({},s,{ch,diff,up,stats,ng:Math.floor(fin(s.ng,99)),ess:Math.floor(fin(s.ess,1e7)),elapsed:fin(s.elapsed,36e4),cp:s.cp==='shrine'?'shrine':'start'});
+  for(const k of ['rush','rushNg','gauntlet','ring','dojo','carry','bossTaken0'])delete o[k];
+  if(o.tut!==1)delete o.tut;return o;}catch(e){return null;}}
 function saveRun(cp){if(!run||run.rush||run.dojo||run.ring)return;run.cp=cp;store.set('gunpo-save',JSON.stringify(run));}
 // ---------- Boss 挑戰 records and grades ----------
 // localStorage 'gunpo-rush' = {v:1, ng:0|1 (the menu's 一周目 / 二周目 switch), r:{'<1|2|3|4|g>-<diff>-<variant>': {t: best time (s),
@@ -882,10 +896,10 @@ function rushFinish(){
   if(rushRes.newT)e.t=t;if(G.g>e.g)e.g=G.g;if(!taken)e.nh=1;if(e.h<0||taken<e.h)e.h=taken;rushSave();
   if(!v){if(rushRes.newT)store.set('gunpo-rush-'+c+'-'+d,String(t));if(!taken)store.set('gunpo-rushnh-'+c+'-'+d,'1');}
   achGrade();}
-const getBest=d=>parseFloat(store.get('gunpo-best-'+d))||null;
+const getBest=d=>{const t=parseFloat(store.get('gunpo-best-'+d));return t>0&&t<36e4?t:null;};   // garbage, negative or absurd → no record
 saveCache=loadSave();
 let story=null,subtitle=null,shopTalk='',loreSel=0;
-const loreSet=new Set((()=>{try{return JSON.parse(store.get('gunpo-lore')||'[]');}catch(e){return [];}})());
+const loreSet=new Set((()=>{try{const a=JSON.parse(store.get('gunpo-lore')||'[]');return Array.isArray(a)?a.filter(id=>typeof id==='string'):[];}catch(e){return [];}})());   // not a list (a number would throw here) → empty
 const loreHas=id=>id==='player'||loreSet.has(id);
 const loreCount=()=>LORE.filter(l=>loreHas(l.id)).length;
 function unlockLore(id){const L=LORE.find(l=>l.id===id);if(!L||loreHas(id))return;loreSet.add(id);store.set('gunpo-lore',JSON.stringify([...loreSet]));toast('百妖錄 新增：'+L.name);achLore();}
@@ -912,7 +926,7 @@ const ACH=[
   {id:'grade',name:'上上籤',cond:'Boss 挑戰中取得「上上」評等'},
   {id:'nohitall',name:'心如止水',cond:'Boss 挑戰中無傷擊敗四位妖王',goal:4,prog:()=>rushNHBosses()},
   {id:'ring',name:'十陣不倒',cond:'百妖擂台中撐過第 10 陣',goal:10,prog:()=>ringBestAll()}];   // 百妖擂台: see the arena section
-const achData=(()=>{try{const d=JSON.parse(store.get('gunpo-ach')||'null');if(d&&Array.isArray(d.u))return{u:d.u,c:d.c|0,s:d.s|0};}catch(e){}return{u:[],c:0,s:0};})();
+const achData=(()=>{try{const d=JSON.parse(store.get('gunpo-ach')||'null');if(d&&Array.isArray(d.u))return{u:d.u.filter(id=>typeof id==='string'),c:Math.max(0,d.c|0),s:(d.s|0)&15};}catch(e){}return{u:[],c:0,s:0};})();
 const achSet=new Set(achData.u),achQ=[];
 let loreTab=0,achSel=0,bossSip=false;
 const achHas=id=>achSet.has(id);
@@ -2859,6 +2873,10 @@ function updateProj(dt){
 
 // ---------- update ----------
 const ambient=[];for(let i=0;i<46;i++)ambient.push({x:rnd(0,W),y:rnd(0,H),v:rnd(10,30),s:rnd(.6,2),ph:rnd(0,6),rot:rnd(0,6)});
+// the effect lists are compacted in place (no new array every frame) and capped: past the cap the oldest go first
+// (a brawl peaks around 500 particles; the cap only bites in pathological pile-ups)
+const PARTS_CAP=900,TEXTS_CAP=60;
+function keepLive(a,cap){let n=0;for(let i=0;i<a.length;i++){const o=a[i];if(o.life>0)a[n++]=o;}a.length=n;if(n>cap)a.splice(0,n-cap);}
 function update(rdt){
   clock+=rdt;flashFx=Math.max(0,flashFx-rdt);speedLines=Math.max(0,speedLines-rdt);
   pollPad();inputTick();
@@ -2922,9 +2940,9 @@ function update(rdt){
       p.x+=p.vx*dt;p.y+=p.vy*dt;continue;}
     p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
   }
-  parts=parts.filter(p=>p.life>0);
-  texts.forEach(t=>{t.y+=t.vy*dt;t.vy*=.95;t.life-=dt;});texts=texts.filter(t=>t.life>0);
-  decals.forEach(d=>d.life-=rdt);decals=decals.filter(d=>d.life>0);
+  keepLive(parts,PARTS_CAP);
+  for(const t of texts){t.y+=t.vy*dt;t.vy*=.95;t.life-=dt;}keepLive(texts,TEXTS_CAP);
+  for(const d of decals)d.life-=rdt;keepLive(decals,30);
   if(mode==='play'){
     if(!shrineLit&&P.x>SHRINE_X-20){shrineLit=true;checkpoint='shrine';P.hp=P.maxHp;P.gourd=P.maxGourd;sfx.shrine();saveRun('shrine');
       burst(SHRINE_X,GROUND-40,40,'#ffd36b',160,1.2);showBanner('土地祠','歇息片刻 · 氣血與葫蘆已補滿',2.4);
@@ -2978,7 +2996,19 @@ function warmDraw(fn,ms){   // true once fn ran to the end (or failed for good)
 // queue a job once per key (render-side triggers call this every frame); warmTick runs the head job for one slice
 function warm(key,fn){if(warmSeen.has(key))return;warmSeen.add(key);warmJobs.push(fn);}
 function warmTick(){if(warmJobs.length&&warmDraw(warmJobs[0],3))warmJobs.shift();}
+// glow(): a soft radial light. On the frame it blits one cached sprite per colour (alpha 1 → 0 over the radius, the same
+// two-stop gradient with its alpha moved into globalAlpha), so the per-frame lights cost no gradient objects or colour
+// parsing; drawing into a cache (c given) keeps the exact gradient fill
+const GLOW_R=96,glowSprs=new Map();
+// gradients with fixed stops in an object's own coordinates are made once and reused (a CanvasGradient works on any context)
+const GRADS=new Map();
+function gradC(key,mk,stops){let g=GRADS.get(key);if(!g){g=mk(ctx);for(const [o,col] of stops)g.addColorStop(o,col);GRADS.set(key,g);}return g;}
+function glowSprite(rgb){let c=glowSprs.get(rgb);if(c)return c;
+  c=document.createElement('canvas');c.width=c.height=GLOW_R*2;const g=c.getContext('2d'),gr=g.createRadialGradient(GLOW_R,GLOW_R,0,GLOW_R,GLOW_R,GLOW_R);
+  gr.addColorStop(0,`rgba(${rgb},1)`);gr.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=gr;g.fillRect(0,0,GLOW_R*2,GLOW_R*2);
+  if(glowSprs.size>48)glowSprs.clear();glowSprs.set(rgb,c);return c;}
 function glow(x,y,rx,ry,rgb,a,c){a=clamp(a,0,1);if(a<=0)return;const C=c||ctx;
+  if(!c&&rx>0&&ry>0){const ga=C.globalAlpha;C.globalAlpha=ga*a*.85;C.drawImage(glowSprite(rgb),x-rx,y-ry,rx*2,ry*2);C.globalAlpha=ga;return;}
   const g=C.createRadialGradient(0,0,0,0,0,rx);g.addColorStop(0,`rgba(${rgb},${a*.85})`);g.addColorStop(1,`rgba(${rgb},0)`);
   C.save();C.translate(x,y);if(ry!==rx)C.scale(1,ry/rx);C.fillStyle=g;C.fillRect(-rx,-rx,rx*2,rx*2);C.restore();}
 function puffSprite(rgb){const k='u'+rgb;if(VIS[k])return VIS[k];const c=mkCanvas(96,96),g=c.getContext('2d'),R=vrng(rgb.length*7+3);
@@ -3009,11 +3039,14 @@ function blit(c,res,sx,sy,sw,sh,dx,dy){
 }
 // vertical gradient from y=0 to y=H (like createLinearGradient(0,0,0,H)) over x -60…W+60, rows y0…y1: painted into a 1-px
 // column at device resolution and stretched sideways, a fraction of the cost of a full-frame gradient fill
-let skyCol=null;
+// (the column is kept per stops array, rows and resolution, so an unchanged sky is not repainted every frame)
+const skyCols=new Map();
 function skyFill(stops,y0,y1){
-  const res=cacheRes(),hp=Math.ceil((y1-y0)*res),c=skyCol||(skyCol=mkCanvas(1,hp)),g=c.getContext('2d');
-  if(c.height!==hp)c.height=hp;
-  g.setTransform(1,0,0,res,0,-y0*res);const gr=g.createLinearGradient(0,0,0,H);for(const [o,col] of stops)gr.addColorStop(o,col);g.fillStyle=gr;g.fillRect(0,y0,1,y1-y0);
+  const res=cacheRes(),hp=Math.ceil((y1-y0)*res);let key=y0+'|'+y1+'|'+res;for(const [o,col] of stops)key+='|'+o+col;
+  let c=skyCols.get(key);
+  if(!c){if(skyCols.size>=12){const k0=skyCols.keys().next().value;c=skyCols.get(k0);skyCols.delete(k0);}else c=mkCanvas(1,hp);   // the oldest column is repainted (the endings blend their skies)
+    if(c.height!==hp)c.height=hp;const g=c.getContext('2d');
+    g.setTransform(1,0,0,res,0,-y0*res);g.clearRect(0,y0,1,y1-y0);const gr=g.createLinearGradient(0,0,0,H);for(const [o,col] of stops)gr.addColorStop(o,col);g.fillStyle=gr;g.fillRect(0,y0,1,y1-y0);skyCols.set(key,c);}
   const m=ctx.getTransform();
   if(Math.abs(m.a-res)<1e-4&&Math.abs(m.d-res)<1e-4&&!m.b&&!m.c){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(c,0,0,1,hp,Math.round(m.e-60*res),Math.round(m.f+y0*res),Math.ceil((W+120)*res),hp);ctx.restore();}
   else ctx.drawImage(c,0,0,1,hp,-60,y0,W+120,hp/res);
@@ -3639,7 +3672,7 @@ function drawStaff(x,y,face,ang,glow,ext,ends){
     else{ctx.strokeStyle=`rgba(255,211,107,${.25*glow})`;ctx.lineWidth=13;ctx.beginPath();ctx.moveTo(a,0);ctx.lineTo(b,0);ctx.stroke();}}
   ctx.strokeStyle='#2a1a0e';ctx.lineWidth=5.5;ctx.beginPath();ctx.moveTo(a,0);ctx.lineTo(b,0);ctx.stroke();
   ctx.shadowBlur=0;
-  if(SET.fx){const g=ctx.createLinearGradient(0,-2.6,0,2.6);g.addColorStop(0,'#8a7258');g.addColorStop(.35,'#4a3626');g.addColorStop(1,'#1c120a');
+  if(SET.fx){const g=gradC('staff',c=>c.createLinearGradient(0,-2.6,0,2.6),[[0,'#8a7258'],[.35,'#4a3626'],[1,'#1c120a']]);
     ctx.strokeStyle=g;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(a+10,0);ctx.lineTo(b-10,0);ctx.stroke();}
   else{ctx.strokeStyle='#43301f';ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(a+10,-.4);ctx.lineTo(b-10,-.4);ctx.stroke();}
   ctx.strokeStyle='rgba(240,220,180,.32)';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(a+14,-1.5);ctx.lineTo(b-14,-1.5);ctx.stroke();
@@ -4241,10 +4274,7 @@ function drawGlaive(e,p2,fz,fl,gold){
   // blade
   let bg;
   if(fl)bg='#fff';
-  else if(hi){bg=ctx.createLinearGradient(0,-30,0,8);
-    if(p2){bg.addColorStop(0,'#fff0c0');bg.addColorStop(.35,'#f39a4a');bg.addColorStop(1,'#7a2412');}
-    else if(fz){bg.addColorStop(0,'#fff4c8');bg.addColorStop(1,'#a88a40');}
-    else{bg.addColorStop(0,'#f2f5f8');bg.addColorStop(.4,'#b9bec6');bg.addColorStop(1,'#4c525b');}}
+  else if(hi)bg=gradC(p2?'gl2':fz?'glf':'gl',c=>c.createLinearGradient(0,-30,0,8),p2?[[0,'#fff0c0'],[.35,'#f39a4a'],[1,'#7a2412']]:fz?[[0,'#fff4c8'],[1,'#a88a40']]:[[0,'#f2f5f8'],[.4,'#b9bec6'],[1,'#4c525b']]);
   else bg=p2?'#e2763b':fz?'#e8d49a':'#c9ccd2';
   if(p2&&hi&&!fl){ctx.shadowColor='#ff6a2a';ctx.shadowBlur=18;}
   ctx.fillStyle=bg;ctx.beginPath();ctx.moveTo(84,-6);ctx.quadraticCurveTo(140,-32,186,-5);ctx.quadraticCurveTo(150,0,118,4);ctx.lineTo(104,10);ctx.lineTo(96,5);ctx.lineTo(84,7);ctx.closePath();ctx.fill();
@@ -4314,7 +4344,7 @@ function drawBoss(e){
     ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x0+19+sw,-36);ctx.lineTo(x0-1+sw,-38);ctx.stroke();}
   // cuirass
   ctx.translate(0,breath);
-  let cg=armor;if(hi&&!fl){cg=ctx.createLinearGradient(-30,-130,26,-62);cg.addColorStop(0,armorL);cg.addColorStop(.55,armor);cg.addColorStop(1,armorD);}
+  let cg=armor;if(hi&&!fl)cg=gradC('ba'+armor,c=>c.createLinearGradient(-30,-130,26,-62),[[0,armorL],[.55,armor],[1,armorD]]);
   ctx.fillStyle=cg;ctx.beginPath();ctx.moveTo(-30,-130);ctx.lineTo(32,-130);ctx.lineTo(24,-62);ctx.lineTo(-24,-62);ctx.closePath();ctx.fill();
   if(!hi&&!fl){ctx.fillStyle=armorL;ctx.beginPath();ctx.moveTo(-28,-128);ctx.lineTo(30,-128);ctx.lineTo(28,-112);ctx.lineTo(-27,-112);ctx.fill();}
   ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();
@@ -4353,7 +4383,7 @@ function drawBoss(e){
   if(swing&&e.hasBlade){const odd=e.combo%2===1,A0=(odd?.9:-2.4)+(odd?.18:-.18),pr=clamp((e.t-e.wind)/(.3/s),0,1);
     ctx.save();ctx.translate(18,-118);ctx.globalAlpha*=(1-pr)*.6;
     let sg=p2?'rgba(255,130,50,.7)':'rgba(235,240,250,.6)';
-    if(hi){sg=ctx.createRadialGradient(0,0,128,0,0,192);sg.addColorStop(0,'rgba(255,255,255,0)');sg.addColorStop(.6,p2?'rgba(255,120,40,.5)':'rgba(220,230,245,.45)');sg.addColorStop(1,p2?'rgba(255,220,140,.95)':'rgba(255,255,255,.9)');}
+    if(hi)sg=gradC(p2?'bs2':'bs',c=>c.createRadialGradient(0,0,128,0,0,192),[[0,'rgba(255,255,255,0)'],[.6,p2?'rgba(255,120,40,.5)':'rgba(220,230,245,.45)'],[1,p2?'rgba(255,220,140,.95)':'rgba(255,255,255,.9)']]);
     const dir=ang>A0?1:-1,from=ang-dir*Math.min(Math.abs(ang-A0),1.5);
     ctx.fillStyle=sg;ctx.beginPath();ctx.arc(0,0,192,from,ang,dir<0);ctx.arc(0,0,128,ang,from,dir>0);ctx.closePath();ctx.fill();ctx.restore();}
   ctx.save();ctx.translate(18,-118);ctx.rotate(ang);
@@ -4435,7 +4465,7 @@ function drawCrane(e){
   // tail
   ctx.fillStyle=white;ctx.beginPath();ctx.moveTo(-30,-108);ctx.quadraticCurveTo(-56,-110,-64,-100);ctx.quadraticCurveTo(-50,-96,-30,-94);ctx.fill();
   // body
-  let bg=white;if(hi&&!fl){bg=ctx.createLinearGradient(0,-124,0,-80);bg.addColorStop(0,fl?'#fff':p2?'#eef9ff':'#f4f6f6');bg.addColorStop(1,shade);}
+  let bg=white;if(hi&&!fl)bg=gradC('cb'+p2+shade,c=>c.createLinearGradient(0,-124,0,-80),[[0,p2?'#eef9ff':'#f4f6f6'],[1,shade]]);
   ctx.fillStyle=bg;ctx.beginPath();ctx.ellipse(0,-102,40,22,-.12,0,Math.PI*2);ctx.fill();
   ctx.strokeStyle=line;ctx.lineWidth=1;ctx.beginPath();
   for(let r=0;r<3;r++)for(let i=0;i<4-r;i++){const x=-18+i*12+r*6,y=-96+r*6;ctx.moveTo(x-6,y);ctx.quadraticCurveTo(x,y+5,x+6,y);}ctx.stroke();
@@ -5602,7 +5632,7 @@ function drawProj(){
           ctx.fillStyle=`rgba(255,220,150,${hi?.3:.25})`;ctx.beginPath();ctx.arc(0,0,47,r0-.5,r0+.1);ctx.arc(0,0,34,r0+.1,r0-.5,true);ctx.closePath();ctx.fill();}
         ctx.globalCompositeOperation='source-over';ctx.rotate(p.rot);
         if(hi){ctx.shadowColor='#ff6a2a';ctx.shadowBlur=14;}
-        let bg='#e2763b';if(hi){bg=ctx.createLinearGradient(0,-18,0,6);bg.addColorStop(0,'#fff0c0');bg.addColorStop(.4,'#f39a4a');bg.addColorStop(1,'#8a2a12');}
+        let bg='#e2763b';if(hi)bg=gradC('fb',c=>c.createLinearGradient(0,-18,0,6),[[0,'#fff0c0'],[.4,'#f39a4a'],[1,'#8a2a12']]);
         ctx.fillStyle=bg;
         for(let i=0;i<2;i++){ctx.rotate(Math.PI);ctx.beginPath();ctx.moveTo(4,-4);ctx.quadraticCurveTo(26,-19,46,-3);ctx.quadraticCurveTo(26,3,4,5);ctx.fill();}
         ctx.shadowBlur=0;ctx.strokeStyle='#ffe6a8';ctx.lineWidth=1.3;
@@ -5656,7 +5686,7 @@ function drawHC(){
 const NG_FLAME={1:['128,20,14','214,64,34','255,204,112'],2:['118,18,24','206,58,46','246,214,150'],3:['16,6,4','196,52,18','255,206,112'],4:['24,12,14','190,44,34','240,220,200']};
 const SEAL_Y={wolf:74,shield:140,archer:132,brute:160,imp:66,pango:98,bell:130,ash:132,pine:178,parasol:124,beetle:72};   // the health bar's height: the seal sits just left of it
 function ngFlames(cx,cy,rx,ry,n,len,a,C,lean){   // brush-flame aura: wisps rising off the upper half of an ellipse, ink-red, vermilion, gold core
-  const m=n*2;
+  const m=SET.fx?n*2:n;   // 畫面效果「低」: half the wisps
   for(let L=0;L<3;L++){const k=[1,.62,.3][L];ctx.fillStyle='rgb('+C[L]+')';
     for(let i=0;i<m;i++){const s1=((Math.sin(i*12.9898+L)*43758.5453)%1+1)%1,u=(clock*(.9+s1*.5)+i/m+s1)%1,th=Math.PI*(i+.5)/m+(s1-.5)*.3,ox=Math.cos(th),oy=Math.sin(th),
         l=len*(.45+.55*oy),px=cx+ox*rx*(1-.08*L)+(ox*.35+lean)*u*l,py=cy-oy*ry*(1-.08*L)-u*l,r=(5+7*oy+3*s1)*k*(1-u*.75)+1;
@@ -5674,6 +5704,10 @@ function mirrorSheen(e){const b=enemyBox(e),cx=e.x,cy=b.y+b.h*.5,rx=b.w*.5+19,ry
   const sw=((clock*.7)%1.6)-.3;if(sw>0&&sw<1){ctx.globalAlpha*=.5;ctx.fillStyle='rgba(235,250,255,.6)';const x0=cx-rx+sw*rx*2;ctx.beginPath();ctx.moveTo(x0,cy-ry*.8);ctx.lineTo(x0+10,cy-ry*.8);ctx.lineTo(x0-6,cy+ry*.8);ctx.lineTo(x0-16,cy+ry*.8);ctx.fill();}
   ctx.globalAlpha=e.alpha;ctx.fillStyle='rgba(16,30,44,.7)';ctx.beginPath();ctx.arc(cx+rx*.74,cy-ry*.74,9,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#cfeeff';ctx.lineWidth=1;ctx.stroke();
   ctx.fillStyle='#e8f8ff';ctx.font='900 11px '+FONT;ctx.textAlign='center';ctx.fillText('鏡',cx+rx*.74,cy-ry*.74+4);ctx.restore();}
+// the elite's aura glow (the radial gradient gr*.3 → gr, alpha 1 → 0, one sprite per chapter colour; its .22 alpha goes in globalAlpha)
+function ngAuraSprite(rgb){const k='nga'+rgb;let c=glowSprs.get(k);if(c)return c;
+  c=document.createElement('canvas');c.width=c.height=GLOW_R*2;const g=c.getContext('2d'),gr=g.createRadialGradient(GLOW_R,GLOW_R,GLOW_R*.3,GLOW_R,GLOW_R,GLOW_R);
+  gr.addColorStop(0,`rgba(${rgb},1)`);gr.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=gr;g.fillRect(0,0,GLOW_R*2,GLOW_R*2);glowSprs.set(k,c);return c;}
 function ngMark(e,front){
   if(e.mirror&&e.ward>0&&front&&!e.dead)mirrorSheen(e);
   if(!e.elite||(e.dead&&e.alpha<=0))return;
@@ -5682,7 +5716,7 @@ function ngMark(e,front){
   if(!front){
     const bot=e.under?GROUND:b.y+b.h,hh=e.under?20:b.h,rx=b.w*.5+(e.under?8:2);
     ctx.globalAlpha=a*.3;ctx.fillStyle='rgb('+C[0]+')';ctx.beginPath();ctx.ellipse(e.x,GROUND+2,rx+18,7,0,0,Math.PI*2);ctx.fill();
-    if(SET.fx&&!e.under){const gy=bot-hh*.5,gr=Math.max(rx,hh*.6)+26,g=ctx.createRadialGradient(e.x,gy,gr*.3,e.x,gy,gr);g.addColorStop(0,'rgba('+C[1]+',.22)');g.addColorStop(1,'rgba('+C[1]+',0)');ctx.globalAlpha=a;ctx.fillStyle=g;ctx.fillRect(e.x-gr,gy-gr,gr*2,gr*2);}
+    if(SET.fx&&!e.under){const gy=bot-hh*.5,gr=Math.max(rx,hh*.6)+26;ctx.globalAlpha=a*.22;ctx.drawImage(ngAuraSprite(C[1]),e.x-gr,gy-gr,gr*2,gr*2);}
     ngFlames(e.x,bot-hh*.42,rx,hh*.52,e.under?4:Math.max(5,Math.round(b.w/11)+3),e.under?24:clamp(hh*.4,28,56),a,C,-clamp((e.vx||0)/500,-.5,.5)+Math.sin(clock*1.3+e.x)*.12);   // the flames trail behind a moving elite
   }else{
     // a few gold embers rising off the aura, then the seal above the health bar
@@ -8701,11 +8735,16 @@ function roarRings(e){const col=worldCh===2?'200,230,245':worldCh===3?'255,150,7
   ctx.restore();}
 // death into ink: the drawer renders into a scratch canvas, which is washed toward the chapter's ink colour and eaten away by
 // holes that open from the head down; the result drifts up and thins out with a faint smoky copy bleeding above it
-const DIS={c:null};
+// Each dissolving body this frame gets its own pair of scratch canvases (DIS.pool, up to 4 at once), and a canvas is never
+// changed after it has been drawn onto the frame (the ink tint goes first, the pale rim is a tinted copy), so the browser
+// never has to copy a scratch canvas that the frame still refers to.
+const DIS={pool:[],clk:-1,n:0};
+const disCanvas=()=>{const c=document.createElement('canvas');c.width=c.height=1;return c;};
 function drawDissolve(e,k){
   const boss=isBoss(e),bx=enemyBox(e),res=cacheRes(),hw=boss?230:130,L=e.x-hw,T=Math.min(bx.y-(boss?110:60),e.y-(boss?240:90)),Wd=hw*2,Hd=Math.max(e.y,GROUND)+16-T;
-  const w=Math.ceil(Wd*res),h=Math.ceil(Hd*res);let c=DIS.c;if(!c)c=DIS.c=document.createElement('canvas');
-  if(c.width<w)c.width=w;if(c.height<h)c.height=h;
+  const w=Math.ceil(Wd*res),h=Math.ceil(Hd*res);
+  if(DIS.clk!==clock){DIS.clk=clock;DIS.n=0;}const slot=DIS.pool[DIS.n++%4]||(DIS.pool[(DIS.n-1)%4]={a:disCanvas(),b:disCanvas()});
+  const c=slot.a;if(c.width<w)c.width=w;if(c.height<h)c.height=h;
   const g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,w,h);
   g.setTransform(res,0,0,res,-L*res,-T*res);
   const main=ctx,a0=e.alpha;ctx=g;e.alpha=1;try{DRAWERS[e.type](e);}finally{ctx=main;e.alpha=a0;}
@@ -8717,15 +8756,18 @@ function drawDissolve(e,k){
     g.fill();}
   // melt: the figure slumps toward its feet and spreads as it turns to ink; a pale wet rim keeps the shape readable on dark ground
   const m=ease(k),sy=1-.42*m,sx2=1+.18*m,gy=Math.max(e.y,GROUND)+2,fade=1-Math.pow(k,2.2),ai=clamp((k-.03)/.3,0,1);
-  const put=(a,ox,oy)=>{ctx.globalAlpha=a;ctx.drawImage(c,0,0,w,h,e.x+(L-e.x)*sx2+ox,gy+(T-gy)*sy+oy,Wd*sx2,Hd*sy);};
-  const tint=(col,a)=>{g.globalCompositeOperation='source-atop';g.fillStyle=`rgba(${col},${a})`;g.fillRect(0,0,w,h);};
-  ctx.save();
+  const put=(src,a,ox,oy)=>{ctx.globalAlpha=a;ctx.drawImage(src,0,0,w,h,e.x+(L-e.x)*sx2+ox,gy+(T-gy)*sy+oy,Wd*sx2,Hd*sy);};
+  const tint=(G,col,a)=>{G.globalCompositeOperation='source-atop';G.fillStyle=`rgba(${col},${a})`;G.fillRect(0,0,w,h);G.globalCompositeOperation='source-over';};
   // early on the figure keeps its colours and just darkens; once it is mostly ink, a pale offset copy goes down first as a rim
-  if(ai>=1){const ra=fade*.8*(1-k*.5)*clamp((k-.33)/.1,0,1);tint(worldCh===3?'255,168,96':worldCh===2?'222,236,246':'238,228,206',1);put(ra,-2,-2.5);put(ra*.6,2,-1);}
-  tint(INK_COL[worldCh]||INK_COL[1],ai);
-  put(fade,0,0);
+  tint(g,INK_COL[worldCh]||INK_COL[1],ai);
+  ctx.save();
+  if(ai>=1){const ra=fade*.8*(1-k*.5)*clamp((k-.33)/.1,0,1);
+    if(ra>0){const b=slot.b;if(b.width<w)b.width=w;if(b.height<h)b.height=h;const gb=b.getContext('2d');gb.setTransform(1,0,0,1,0,0);gb.globalAlpha=1;
+      gb.globalCompositeOperation='source-over';gb.clearRect(0,0,w,h);gb.drawImage(c,0,0,w,h,0,0,w,h);tint(gb,worldCh===3?'255,168,96':worldCh===2?'222,236,246':'238,228,206',1);
+      put(b,ra,-2,-2.5);put(b,ra*.6,2,-1);}}
+  put(c,fade,0,0);
   if(k>.15){ctx.globalAlpha=fade*.2*Math.sin(Math.min(1,k)*Math.PI);ctx.drawImage(c,0,0,w,h,L-Wd*.03,T-k*(boss?40:28)-6,Wd*1.06,Hd);}   // smoke rising off it
-  g.globalCompositeOperation='source-over';ctx.restore();
+  ctx.restore();
 }
 function lightShafts(ox,oy,base,rgb,dir){if(!SET.fx)return;
   ctx.save();ctx.globalCompositeOperation='lighter';
@@ -8985,9 +9027,7 @@ function envWater(){
   const L=ENV_WATER[worldCh];if(!L)return;const c2=worldCh===2,p2=boss&&boss.phase===2&&!boss.dead;
   for(const [a,b] of L){if(b<camX-80||a>camX+W+80)continue;const {p,d}=envPool(a,b);
     ctx.save();ctx.clip(p);
-    const g=ctx.createLinearGradient(0,GROUND+4,0,GROUND+6+d);
-    if(c2){g.addColorStop(0,p2?'#2c4854':'#121e24');g.addColorStop(1,p2?'#6a8e9a':'#30505c');}else{g.addColorStop(0,p2?'#2a1210':'#26222a');g.addColorStop(1,p2?'#8a3a20':'#8a5c44');}
-    ctx.fillStyle=g;ctx.fillRect(a-4,GROUND+2,b-a+8,d+10);
+    ctx.fillStyle=gradC('w'+c2+p2+d,c=>c.createLinearGradient(0,GROUND+4,0,GROUND+6+d),c2?[[0,p2?'#2c4854':'#121e24'],[1,p2?'#6a8e9a':'#30505c']]:[[0,p2?'#2a1210':'#26222a'],[1,p2?'#8a3a20':'#8a5c44']]);ctx.fillRect(a-4,GROUND+2,b-a+8,d+10);
     if(c2){const mx=290-camX*.015+camX;if(mx>a-10&&mx<b+10){ctx.fillStyle='rgba(220,235,238,.35)';ctx.beginPath();ctx.ellipse(mx,GROUND+6+d*.55,9,d*.28,0,0,Math.PI*2);ctx.fill();}}
     const k=.42,hy=GROUND-d/k;   // squashed mirror; whoever is higher than hy would mirror below the pool's edge (skipped)
     if(SET.fx){ctx.save();ctx.translate(0,GROUND*(1+k)+4);ctx.scale(1,-k);ctx.globalAlpha=.55;
@@ -9204,7 +9244,8 @@ function render(){
     else if(p.type==='hit')drawHitSpark(p,a);
     else if(p.type==='ring'){const k=1-a;ctx.strokeStyle=p.col;ctx.lineWidth=3*a+1;ctx.beginPath();ctx.ellipse(p.x,p.y,p.r*(.3+k*.7),p.r*.18*(.3+k*.7),0,0,Math.PI*2);ctx.stroke();}
     else if(p.type==='ink'){const k=1-a,rr=p.r*(1+k*.5);ctx.fillStyle=`rgba(${p.col},${a*.85})`;
-      for(const[bx2,by2,br]of p.blobs){ctx.beginPath();ctx.arc(p.x+bx2*rr,p.y+by2*rr,rr*br,0,Math.PI*2);ctx.fill();}}
+      if(SET.fx){for(const[bx2,by2,br]of p.blobs){ctx.beginPath();ctx.arc(p.x+bx2*rr,p.y+by2*rr,rr*br,0,Math.PI*2);ctx.fill();}}
+      else{ctx.beginPath();for(const[bx2,by2,br]of p.blobs){const x=p.x+bx2*rr,y=p.y+by2*rr;ctx.moveTo(x+rr*br,y);ctx.arc(x,y,rr*br,0,Math.PI*2);}ctx.fill();}}   // 低: one fill per splash
     else if(p.type==='wisp'){ctx.fillStyle=`rgba(${p.col},${a*.32})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r*(1+(1-a)*1.6),0,Math.PI*2);ctx.fill();}
     else if(p.type==='slash'){const L=p.len*Math.min(1,(1-a)*5+.3),w=p.w*a;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.ang);ctx.fillStyle=p.col;
       ctx.beginPath();ctx.moveTo(-L,0);ctx.quadraticCurveTo(0,-w,L,0);ctx.quadraticCurveTo(0,w*.6,-L,0);ctx.fill();ctx.restore();}
@@ -9263,9 +9304,13 @@ function autoQuality(ms){
   AQ.iv.push(ms);if(AQ.iv.length>180)AQ.iv.shift();
   if((AQ.acc+=ms)<1000)return;AQ.acc=0;if(AQ.iv.length<90)return;
   const s=AQ.iv.slice().sort((a,b)=>a-b);AQ.strikes=s[Math.floor(s.length*.95)]>20?AQ.strikes+1:0;
-  if(AQ.strikes>=4){SET.fx=false;AQ.lowered=AQ.off=true;}
+  if(AQ.strikes>=4){SET.fx=false;AQ.lowered=AQ.off=true;if(mode==='play'||mode==='title')toast('畫面跟不上，已暫時把畫面效果降為「低」（設定可改回）');}
 }
 let last=performance.now();
+// back from a hidden tab (or the back-forward cache): the clock restarts here, so the first frame is an ordinary one
+// (update() would clamp the step to 33 ms anyway; this also keeps the automatic quality check from seeing the gap)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)last=performance.now();});
+addEventListener('pageshow',()=>{last=performance.now();});
 let halted=false;
 function loop(now){
   if(halted)return;
