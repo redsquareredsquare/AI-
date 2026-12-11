@@ -3074,7 +3074,7 @@ function updateGolem(e,dt){
         else if(r<.28)pick='geyser';
         else pick=Math.random()<.5?'slam':'sweep';
         if(pick===e.lastAtk&&Math.random()<.65)pick=ad<230?(pick==='slam'?'sweep':'slam'):'geyser';
-        if(e.lastAtk!=='pound'&&ad<300&&Math.random()<(e.phase===2?.16:.2))pick='pound';                       // 三連崩拳 (either phase)
+        if(e.lastAtk!=='pound'&&ad<300&&Math.random()<(e.phase===2?.12:.15))pick='pound';                       // 三連崩拳 (either phase)
         else if(e.phase===2&&e.lastAtk!=='core'&&(e.coreCd||0)<=0&&ad<520&&Math.random()<.15)pick='core';  // 熔心爆 (phase 2)
         if(ngOn()&&e.lastAtk!=='magma'&&Math.random()<(e.phase===2?.2:.12))pick='magma';   // 二周目: 熔海三湧
         golemAttack(e,pick);}
