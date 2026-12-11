@@ -54,6 +54,8 @@ canvas{display:block;background:var(--ink)}
 #pad.edit .b{pointer-events:none}
 #pad.edit [data-k=spirit]{display:flex}
 #pad.edit #pauseBtn{display:flex;opacity:.45}
+#fps{position:fixed;z-index:5;display:none;pointer-events:none;font:500 11px/15px ui-monospace,Menlo,Consolas,monospace;color:rgba(233,223,200,.85);background:rgba(7,8,10,.55);padding:0 5px;border-radius:3px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#fps.on{display:block}
 #rot{display:none;position:fixed;inset:0;z-index:20;background:rgba(7,8,10,.95);color:var(--paper);font:900 22px var(--display);align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;padding-inline:max(16px,env(safe-area-inset-left,0px))}
 #rot .ico{width:34px;height:58px;border:3px solid var(--gold);border-radius:8px;animation:rot 2.4s ease-in-out infinite}
 #rot small{font:500 14px var(--display);color:var(--gold)}
@@ -64,6 +66,7 @@ canvas{display:block;background:var(--ink)}
 </style>
 
 <div id="stage"><canvas id="c" aria-label="棍破山河 遊戲畫面"></canvas></div>
+<div id="fps" aria-hidden="true"></div>
 <div id="rot" role="alert"><div class="ico"></div><div>請將手機橫置</div><small>棍破山河需要橫向畫面</small><small class="sub">戰鬥中轉成直向會自動暫停，轉回橫向即可繼續</small></div>
 <div id="pad">
   <div class="b sm" id="pauseBtn" data-k="pause">‖</div>
@@ -191,17 +194,37 @@ const LORE=[
 const cv=document.getElementById('c');
 let ctx=cv.getContext('2d');   // `let`: warmDraw() points it at a scratch context for a moment to pre-build caches
 let scale=1,dpr=1;
+// ---- render resolution (設定 › 效能 › 解析度). The backing store has dpr pixels per CSS px: at most the device's own ratio
+// and never above 2. 高 = that cap, 中 = 1.5, 低 = 1 (each capped too). 自動 starts at the cap and steps through RES_LV by the
+// frame times it measures (resTick, below), so a phone that cannot fill a 2× canvas at 60 fps drops to fewer pixels
+// instead of dropping frames. gunpo-res = auto / hi / mid / lo; anything else reads as auto.
+const RES_LV=[2,1.5,1.25,1],RES_MODES=['auto','hi','mid','lo'],RES_N={auto:'自動',hi:'高',mid:'中',lo:'低'};
+const RS={mode:(()=>{try{const v=localStorage.getItem('gunpo-res');return RES_MODES.includes(v)?v:'auto';}catch(e){return 'auto';}})(),ai:0};
+function resCap(){const d=window.devicePixelRatio;return Math.min(d>0&&isFinite(d)?d:1,2);}
+function resLevels(){const c=resCap();return [c].concat(RES_LV.filter(v=>v<c-1e-3&&v>=1));}   // e.g. [2,1.5,1.25,1]; a 1× screen has just [1]
+function resDpr(){const L=resLevels(),c=L[0];
+  if(RS.mode==='hi')return c;if(RS.mode==='mid')return Math.min(c,1.5);if(RS.mode==='lo')return Math.min(c,1);
+  RS.ai=clampI(RS.ai,0,L.length-1);return L[RS.ai];}
+function clampI(v,a,b){return v<a?a:v>b?b:v;}
 function resize(){
-  dpr=Math.min(window.devicePixelRatio||1,2);
+  dpr=resDpr();
   scale=Math.min(innerWidth/W,innerHeight/H);
   cv.style.width=W*scale+'px';cv.style.height=H*scale+'px';
   cv.width=Math.round(W*scale*dpr);cv.height=Math.round(H*scale*dpr);
-  try{const r='|'+cacheRes().toFixed(4);for(const k in VIS)if(k.includes('|')&&!k.endsWith(r))delete VIS[k];for(let i=layerKeys.length-1;i>=0;i--)if(!VIS[layerKeys[i]])layerKeys.splice(i,1);warmSeen.clear();warmJobs.length=0;}catch(e){} // caches not created yet on first call
+  try{const r='|'+cacheRes().toFixed(4);for(const k in VIS)if(k.includes('|')&&!k.endsWith(r))delete VIS[k];for(let i=layerKeys.length-1;i>=0;i--)if(!VIS[layerKeys[i]])layerKeys.splice(i,1);warmSeen.clear();warmJobs.length=0;
+    for(const k of skyCols.keys())if(!k.includes('|'+cacheRes()+'|'))skyCols.delete(k);}catch(e){} // caches not created yet on first call
+  fpsPlace();
 }
-addEventListener('resize',resize);resize();
+addEventListener('resize',resize);
 // phones report the new size late after a rotation (and some only through visualViewport): measure again once it has settled
-{let rt=0;const later=()=>{clearTimeout(rt);rt=setTimeout(()=>{if(Math.abs(cv.width-Math.round(W*Math.min(innerWidth/W,innerHeight/H)*Math.min(window.devicePixelRatio||1,2)))>1)resize();},250);};
+{let rt=0;const later=()=>{clearTimeout(rt);rt=setTimeout(()=>{if(Math.abs(cv.width-Math.round(W*Math.min(innerWidth/W,innerHeight/H)*resDpr()))>1)resize();},250);};
   addEventListener('orientationchange',later);addEventListener('resize',later);if(window.visualViewport)visualViewport.addEventListener('resize',later);}
+// 顯示幀率: a one-line readout in the stage's top-right corner (left of the touch ‖ button), plain DOM so it stays sharp at
+// any render resolution and costs nothing on the canvas; refreshed twice a second by resTick
+const fpsEl=document.getElementById('fps');
+function fpsPlace(){const cw=W*scale,ch=H*scale,gx=(innerWidth-cw)/2,gy=(innerHeight-ch)/2;
+  fpsEl.style.top=Math.max(0,gy)+4+'px';fpsEl.style.right=Math.max(Math.max(0,gx)+6,matchMedia('(pointer: coarse)').matches?84:0)+'px';}
+resize();
 
 // ---------- helpers ----------
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, rnd=(a,b)=>a+Math.random()*(b-a);
@@ -1480,15 +1503,16 @@ const SET={music:pctPref('gunpo-vol-music'),sfx:pctPref('gunpo-vol-sfx'),dmg:sto
   flash:store.get('gunpo-flash')==='1',big:store.get('gunpo-bigtext')==='1',hold:store.get('gunpo-hold')==='1',
   // 手感與輔助 (all opt-in; the defaults play exactly as before): 手把震動 0 關 / 1 弱 / 2 強, 觸控震動, 遊戲速度 %, 頓格 0 關 / 1 弱 / 2 標準, 預兆高對比
   rumble:lvPref('gunpo-rumble',3,1),buzz:store.get('gunpo-buzz')==='1',speed:SPEEDS.includes(+store.get('gunpo-speed'))?+store.get('gunpo-speed'):100,
-  stop:lvPref('gunpo-hitstop',3,2),hc:store.get('gunpo-hc')==='1'};
+  stop:lvPref('gunpo-hitstop',3,2),hc:store.get('gunpo-hc')==='1',
+  fps:store.get('gunpo-fps')==='1'};   // 顯示幀率 (效能 tab; 解析度 lives in RS, read before the first resize)
 const PAD_SIZES=['小','中','大'],PAD_SCALE=[.8,1,1.25];
 const hs=s=>SET.big?Math.round(s*1.25):s;   // 提示字體「大」: hint / toast / subtitle panels
 let setSel=0,setOpen=false,setPage='main';
 const onOff=v=>v?'開':'關';
 const flip=(k,store_)=>()=>{SET[k]=!SET[k];store.set(store_,SET[k]?'1':'0');};
 // rows: ch(d) changes the value (◀ ▶ / Enter), act() opens a page; desc may be a function (it can name the current keys).
-// Two tabs (SET_TABS); each row names its tab. setRows() is the visible tab, setSel −1 is the tab bar and setRows().length is 返回.
-const SET_TABS=['聲音與畫面','操作與輔助'];
+// Three tabs (SET_TABS); each row names its tab. setRows() is the visible tab, setSel −1 is the tab bar and setRows().length is 返回.
+const SET_TABS=['聲音與畫面','操作與輔助','效能'];
 const cyc3=(k,store_,d)=>{SET[k]=(SET[k]+d+3)%3;store.set(store_,String(SET[k]));};
 const SET_ROWS=[
   {tab:0,name:'音樂音量',desc:'背景音樂與環境聲',val:()=>SET.music+'%',bar:()=>SET.music,ch:d=>{SET.music=clamp(SET.music+d*10,0,100);store.set('gunpo-vol-music',String(SET.music));}},
@@ -1499,7 +1523,6 @@ const SET_ROWS=[
   {tab:0,name:'傷害數字',desc:'命中與受傷時顯示數值',val:()=>onOff(SET.dmg),ch:flip('dmg','gunpo-dmgnum')},
   touchUI?{tab:0,name:'觸控配置',desc:'觸控按鍵的大小、不透明度，以及左右兩組按鍵的位置（拖曳擺放）',act:()=>openTouchCfg()}
     :{tab:0,name:'觸控按鈕大小',desc:'僅在觸控裝置上顯示',val:()=>PAD_SIZES[SET.pad],ch:d=>{SET.pad=(SET.pad+d+3)%3;store.set('gunpo-padsize',String(SET.pad));}},
-  {tab:0,name:'畫面效果',desc:'底片顆粒、色調、光束與地面霧氣（低：較省效能）',val:()=>SET.fx?'高':'低',ch:()=>{flip('fx','gunpo-fx')();if(AQ.lowered)AQ.off=true;}},
   {tab:1,name:'蓄力方式',desc:()=>SET.hold?'切換：按一下重棍開始蓄力，再按一下出棍（立棍、戳棍同樣）':'按住：按住重棍蓄力，放開出棍',val:()=>SET.hold?'切換':'按住',ch:flip('hold','gunpo-hold')},
   {tab:1,name:'手把震動',desc:()=>'受擊、識破、重擊命中、妖王變身與倒下時震動手把'+(gpSeen?'':'（目前未偵測到手把）'),val:()=>RUMBLE_N[SET.rumble],ch:d=>{cyc3('rumble','gunpo-rumble',d);buzzUntil=0;buzz('heavy');}},
   {tab:1,name:'觸控震動',desc:touchUI?'同樣的時機讓手機短暫震動（部分瀏覽器不支援）':'僅在觸控裝置上有效',val:()=>onOff(SET.buzz),ch:()=>{flip('buzz','gunpo-buzz')();buzzUntil=0;buzz('heavy');}},
@@ -1508,7 +1531,15 @@ const SET_ROWS=[
   {tab:1,name:'頓格',desc:'命中時畫面短暫停住的長度（弱約一半，關閉則不停頓）',val:()=>STOP_N[SET.stop],ch:d=>cyc3('stop','gunpo-hitstop',d)},
   {tab:1,name:'預兆高對比',desc:'敵人出招前的閃光與地面範圍，改用黑框加黃白的醒目標記（色弱適用）',val:()=>onOff(SET.hc),ch:flip('hc','gunpo-hc')},
   {tab:1,name:'新手教學',desc:()=>tutDesc(),val:()=>onOff(tutPref()),ch:()=>tutToggle()},
-  {tab:1,name:'按鍵設定',desc:'重新配置鍵盤與手把的按鍵（每個動作最多兩個鍵）',act:()=>openBinds()}];
+  {tab:1,name:'按鍵設定',desc:'重新配置鍵盤與手把的按鍵（每個動作最多兩個鍵）',act:()=>openBinds()},
+  {tab:2,name:'畫面效果',desc:'底片顆粒、色調、光束與地面霧氣（低：較省效能）',val:()=>SET.fx?'高':'低',ch:()=>{flip('fx','gunpo-fx')();if(AQ.lowered)AQ.off=true;}},
+  {tab:2,name:'解析度',desc:()=>RS.mode==='auto'?'依實際幀率自動調整畫面像素密度，跟不上時先降解析度、有餘裕再慢慢調回'+(resLevels().length>1?'（目前 '+(+dpr.toFixed(2))+'×）':'（這個螢幕只有一種解析度）')
+      :'固定的畫面像素密度：高最清晰，低最省效能（手機卡頓時先調低這項）'+(resLevels().length>1?'':'；這個螢幕只有一種解析度'),
+    val:()=>RES_N[RS.mode]+(RS.mode==='auto'&&resLevels().length>1?' '+(+dpr.toFixed(2))+'×':''),ch:d=>resMode(RES_MODES[(RES_MODES.indexOf(RS.mode)+(d<0?-1:1)+RES_MODES.length)%RES_MODES.length])},
+  {tab:2,name:'顯示幀率',desc:'在畫面右上角顯示每秒幀數、每幀毫秒數（平均與 p95）、程式耗時與目前解析度',val:()=>onOff(SET.fps),ch:flip('fps','gunpo-fps')}];
+// 解析度: a fixed level, or 自動 starting again from the top level
+function resMode(m){RS.mode=RES_MODES.includes(m)?m:'auto';store.set('gunpo-res',RS.mode);RS.ai=0;RC.need=5;RC.hold=0;RC.lastDrop=null;RC.settle=performance.now()+1000;RC.settleN=20;RC.iv.length=RC.wk.length=0;RC.acc=RC.slow=RC.good=0;
+  if(Math.abs(resDpr()-dpr)>1e-6)resize();}
 let setTab=0;
 const setRows=()=>SET_ROWS.filter(r=>r.tab===setTab);
 function setTabTo(t){setTab=(t+SET_TABS.length)%SET_TABS.length;if(setSel>=0)setSel=Math.min(setSel,setRows().length);}
@@ -1542,7 +1573,7 @@ function drawSettings(){
   const R=setRows(),n=R.length,rh=touchUI?46:38,bh=rh-5,ty=Math.round(bh/2+6),pw=600,px=W/2-pw/2,ph=64+n*rh+94,py=Math.round((H-ph)/2),y0=py+64;   // eight rows a tab: fits the 540 stage with room to spare
   ctx.fillStyle='rgba(20,17,14,.96)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.5)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
   ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 24px '+FONT;ctx.fillText('設定',px+24,py+38);
-  SET_TABS.forEach((s,i)=>{const w=116,x=px+88+i*(w+8),y=py+12,on=setTab===i,f=on&&setSel===-1;
+  SET_TABS.forEach((s,i)=>{const w=104,x=px+88+i*(w+8),y=py+12,on=setTab===i,f=on&&setSel===-1;
     ctx.fillStyle=on?'rgba(217,164,65,.2)':'rgba(8,8,10,.5)';ctx.fillRect(x,y,w,34);
     ctx.strokeStyle=f?'#ffd36b':on?'#d9a441':'rgba(217,164,65,.28)';ctx.lineWidth=f?2:1;ctx.strokeRect(x+.5,y+.5,w-1,33);
     ctx.textAlign='center';ctx.fillStyle=on?'#ffe6a0':'#c9bfa8';ctx.font='900 15px '+FONT;ctx.fillText(s,x+w/2,y+23);
@@ -9762,17 +9793,60 @@ function autoQuality(ms){
   const s=AQ.iv.slice().sort((a,b)=>a-b);AQ.strikes=s[Math.floor(s.length*.95)]>20?AQ.strikes+1:0;
   if(AQ.strikes>=4){SET.fx=false;AQ.lowered=AQ.off=true;if(mode==='play'||mode==='title')toast('畫面跟不上，已暫時把畫面效果降為「低」（設定可改回）');}
 }
+// automatic render resolution (解析度 自動). Frames are judged in one-second windows of rAF intervals (paused, hidden and
+// >250 ms gaps skipped, the slowest 5% of each window dropped so a one-off stall or cache build does not count):
+//  · slow = the trimmed mean above 21 ms (under ~48 fps). Two slow windows in a row, or one above 28 ms (~36 fps), step the
+//    resolution down one level. If the step changed nothing (the next two windows no faster), the screen is capped by something
+//    else (a 30 Hz power-saving mode, the CPU) and it stops going down for 30 s rather than blur the picture for nothing.
+//  · headroom = the trimmed mean at most 17.8 ms, the 90th percentile at most 21 ms and the script time (update + render)
+//    at most 7.5 ms. That many windows in a row (5, doubled each time a raise had to be taken back within 10 s, up to 80)
+//    step it up one level.
+// The first second (and 20 frames) after a change are not judged (the caches are being rebuilt at the new size). With 自動 the old automatic
+// quality drop (畫面效果 → 低) only acts once the resolution is at its lowest.
+const RC={iv:[],wk:[],acc:0,slow:0,good:0,need:5,settle:0,lastUp:-1e9,lastDrop:null,hold:0,changes:0,burn:0,log:[],settleN:0,
+  ro:{iv:[],wk:[],acc:0,txt:''}};
+function resSet(i,now,why){const L=resLevels();i=clampI(i,0,L.length-1);if(i===RS.ai)return false;RS.ai=i;
+  const d=resDpr();if(Math.abs(d-dpr)>1e-6)resize();RC.settle=now+1000;RC.settleN=20;RC.iv.length=RC.wk.length=0;RC.acc=0;RC.good=0;RC.slow=0;RC.changes++;AQ.strikes=0;return true;}
+function resJudge(now){
+  const n=RC.iv.length,s=RC.iv.slice().sort((a,b)=>a-b),k=Math.max(1,n-Math.ceil(n*.05));let sum=0;for(let i=0;i<k;i++)sum+=s[i];
+  const mean=sum/k,p90=s[Math.floor(n*.9)],wk=RC.wk.reduce((a,b)=>a+b,0)/RC.wk.length,L=resLevels(),i=RS.ai;
+  RC.iv.length=RC.wk.length=0;RC.acc=0;RC.last={mean,p90,wk};RC.log.push([Math.round(now),RS.ai,+mean.toFixed(1),+p90.toFixed(1),+wk.toFixed(1)]);if(RC.log.length>40)RC.log.shift();
+  if(RC.lastDrop){const d=RC.lastDrop;if(mean<d.mean*.97||mean<=21)RC.lastDrop=null;else if(--d.n<=0){RC.lastDrop=null;RC.hold=now+30000;RC.slow=0;return;}}   // going down did not help (two windows)
+  if(mean>21){RC.good=0;RC.slow+=mean>28?2:1;
+    if(RC.slow>=2&&i<L.length-1&&now>=RC.hold){const m=mean;if(now-RC.lastUp<10000)RC.need=Math.min(RC.need*2,80);if(resSet(i+1,now))RC.lastDrop={mean:m,n:2};}
+    else if(RC.slow>=2)RC.slow=2;
+    return;}
+  RC.slow=0;
+  if(mean<=17.8&&p90<=21&&wk<=7.5&&i>0){if(++RC.good>=RC.need){if(resSet(i-1,now))RC.lastUp=now;}}else RC.good=0;
+}
+function resTick(ms,work,now){
+  // the 顯示幀率 readout: every frame, refreshed twice a second
+  const R=RC.ro;if(ms<1000){R.iv.push(ms);R.wk.push(work);R.acc+=ms;}
+  if(R.acc>=500){if(SET.fps){const n=R.iv.length,s=R.iv.slice().sort((a,b)=>a-b),avg=R.acc/n,js=R.wk.reduce((a,b)=>a+b,0)/n;
+      R.txt=Math.round(1000/avg)+' fps · '+avg.toFixed(1)+' ms · p95 '+Math.round(s[Math.min(n-1,Math.floor(n*.95))])+' · js '+js.toFixed(1)+' · '+(+dpr.toFixed(2))+'× '+cv.width+'×'+cv.height+' '+RES_N[RS.mode];
+      fpsEl.textContent=R.txt;}
+    R.iv.length=R.wk.length=0;R.acc=0;}
+  if(fpsEl.classList.contains('on')!==SET.fps)fpsEl.classList.toggle('on',SET.fps);
+  if(RS.mode!=='auto'||paused||document.hidden||ms>250)return;
+  if(now<RC.settle||RC.settleN>0){RC.settleN--;return;}
+  RC.iv.push(ms);RC.wk.push(work);
+  if((RC.acc+=ms)>=1000&&RC.iv.length>=20)resJudge(now);
+}
 let last=performance.now();
 // back from a hidden tab (or the back-forward cache): the clock restarts here, so the first frame is an ordinary one
 // (update() would clamp the step to 33 ms anyway; this also keeps the automatic quality check from seeing the gap)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)last=performance.now();});
 addEventListener('pageshow',()=>{last=performance.now();});
-let halted=false;
+let halted=false,lastWork=0;
 function loop(now){
   if(halted)return;
-  autoQuality(now-last);
+  const t0=performance.now(),ms=now-last;
+  if(RS.mode!=='auto'||RS.ai>=resLevels().length-1)autoQuality(ms);
+  resTick(ms,lastWork,now);
   const dt=Math.min(.033,(now-last)/1000);last=now;
   update(dt);render();
+  if(RC.burn>0){const e=performance.now()+RC.burn;while(performance.now()<e);}   // test hook: a slower machine
+  lastWork=performance.now()-t0;
   requestAnimationFrame(loop);
 }
 (document.fonts&&document.fonts.load?Promise.all([document.fonts.load('900 20px "Noto Serif TC"'),document.fonts.load('500 20px "Noto Serif TC"')]).catch(()=>{}):Promise.resolve())
@@ -9801,6 +9875,12 @@ Object.defineProperties(window.__game,{rushRes:{get:()=>rushRes},rushRec:{get:()
 Object.defineProperties(window.__game,{trial:{get:()=>run&&run.trial||trialDef()},trialDate:{get:()=>trialDate(),set:v=>{trialForce=trialOkDate(v)?v:null;}},trialDef:{value:d=>trialDef(d)},
   trialRec:{get:()=>DREC},trialDays:{value:()=>trialDays()},trialStreak:{value:()=>trialStreak()},startTrial:{value:startTrial},TRIAL_MODS:{value:TRIAL_MODS}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
+// 解析度 hooks: res (mode, the level index and its dpr, the levels, the canvas size, the controller's state), resFeed(ms, work, n)
+// judges n synthetic frames as if they had been measured, resBurn = ms of busy work added to every real frame, resReset()
+Object.defineProperties(window.__game,{res:{get:()=>({mode:RS.mode,ai:RS.ai,level:dpr,levels:resLevels(),cw:cv.width,ch:cv.height,cache:cacheRes(),need:RC.need,good:RC.good,slow:RC.slow,hold:RC.hold>performance.now(),changes:RC.changes,last:RC.last||null,log:RC.log.slice(),readout:fpsEl.classList.contains('on')?fpsEl.textContent:null})},
+  resFeed:{value:(ms,work,n)=>{for(let i=0;i<(n||1);i++){if(RS.mode!=='auto')return;RC.settle=0;RC.iv.push(ms);RC.wk.push(work||0);if((RC.acc+=ms)>=1000&&RC.iv.length>=20)resJudge(performance.now());}}},
+  resBurn:{get:()=>RC.burn,set:v=>{RC.burn=Math.max(0,+v||0);}},
+  resReset:{value:()=>{RC.iv.length=RC.wk.length=0;RC.acc=RC.slow=RC.good=0;RC.need=5;RC.settle=0;RC.lastUp=-1e9;RC.lastDrop=null;RC.hold=0;}}});
 Object.defineProperties(window.__game,{perf:{get:()=>({parts:parts.length,texts:texts.length,decals:decals.length,spiritFx:spiritFx.length,ripples:ripples.length,clones:clones.length,vis:Object.keys(VIS).length,achQ:achQ.length,env:ENV?['shards','dust','sparks','ripples','leaves','ash'].map(k=>ENV[k]?ENV[k].length:0):[]})}});   // test hook: effect-list sizes for the long-session test
 // 百妖擂台 hooks: ring (the run's wave state), ringPick (the 加持 choice on screen), ringRes (the last settled run), ringRec (gunpo-arena), mainLabels (title menu rows)
 Object.defineProperties(window.__game,{ring:{get:()=>run&&run.ring||null},ringPick:{get:()=>ringPick},ringRes:{get:()=>ringRes},ringRec:{get:()=>RREC_RING},BLESS:{value:BLESS},
