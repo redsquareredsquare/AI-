@@ -50,8 +50,8 @@ H.test(async t=>{
   t.ok(r.ai===2,'the fifth steps up to 1.25× ('+r.level+')');
   await feed(16.7,12,60*6);r=await R();
   t.ok(r.ai===2,'60 fps but 12 ms of script per frame is not headroom ('+r.level+')');
-  await feed(16.7,4,60*2);await feed(20,4,50);await feed(16.7,4,60*3);r=await R();
-  t.ok(r.ai===2&&r.good===3,'a 50 fps window in between starts the count again (good '+r.good+')');
+  await feed(16.7,4,60*2);await feed(19,4,53);await feed(16.7,4,60*3);r=await R();
+  t.ok(r.ai===2&&r.good===3,'a 53 fps window in between starts the count again (good '+r.good+')');
   // a raise taken back within 10 s doubles the wait
   await pg.evaluate(()=>__game.resReset());await feed(16.7,4,60*5);r=await R();
   t.ok(r.ai===1,'up to 1.5× ('+r.level+')');
