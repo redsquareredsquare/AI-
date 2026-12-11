@@ -3281,7 +3281,7 @@ function updateShade(e,dt){
   if(e.state!=='leap')e.x+=e.vx*dt;
   if(arena)e.x=clamp(e.x,arena.l+40,arena.r-40);
   if(e.phase===1&&e.hp<e.maxHp*.5&&['idle','recover','rest','stagger'].includes(e.state)){
-    bossRage(e,1.18);e.sigilCd=1.5;e.poleCd=2.5;e.snaps.length=0;e.echo=null;sfx.roar();sfx.gong();
+    bossRage(e,1.18);e.sigilCd=1.5;e.poleCd=2.5;e.snaps.length=0;e.echo=null;e.ev=null;sfx.roar();sfx.gong();
     kickZoom(1.18,RAGE.dur,{x:e.x,y:GROUND-90});showBanner(CH[4].boss,CH[4].rage,2.2);inkBurst(e.x,e.y-70,16,320,13);}
   // ambient ink: drips falling off the body, smoke rising; red sparks once enraged
   if(e.state!=='intro'&&e.state!=='dying'){if(Math.random()<.18)parts.push({x:e.x+rnd(-16,16),y:e.y-rnd(30,100),vx:rnd(-8,8),vy:rnd(0,30),life:.7,max:.7,col:'#141217',r:rnd(1.5,3),g:420});
@@ -4758,6 +4758,8 @@ function bladeAngle(e){
   if(e.state==='slash'){const odd=e.combo%2===1,A=odd?.9:-2.4,B=odd?-2.2:.8,pull=odd?.18:-.18;
     if(t<e.wind){const k=ease(t/e.wind);return A+pull*k+Math.sin(t*30)*.03*k;}return A+pull+(B-A-pull)*ease((t-e.wind)/(.17/s));}
   if(e.state==='throw')return -2.6;
+  if(e.state==='cleave')return t<e.wind?-1.62+Math.sin(t*30)*.025*clamp(t/e.wind,0,1):-1.62+2.7*ease(clamp((t-e.wind)/(.12/s),0,1));   // straight up, then down to the ground
+  if(e.state==='fang')return e.lunging?.5:-.3-.25*clamp(t/(.22/s),0,1);
   if(e.state==='arc')return e.thrown?.8-2.9*ease((t-e.wind)/(.16/s)):.8+Math.sin(t*38)*.025;   // 回月斬: blade dragged on the ground, then flung up
   if(e.state==='dash')return e.dashStarted?.5:-.3-.25*clamp(t/(.3/s),0,1);
   if(e.state==='leap')return e.landed?.9:-2.2;
@@ -4817,13 +4819,14 @@ function drawBoss(e){
   const walk=Math.abs(e.vx)>20?Math.sin(e.anim*9):0;
   const swing=st==='slash'&&e.t>e.wind&&e.t<e.wind+.3/s;
   const windK=st==='slash'&&e.t<e.wind?ease(e.t/e.wind):0;
-  const dashW=st==='dash'&&!e.dashStarted?clamp(e.t/(.3/s),0,1):0;
+  const fangRun=st==='fang'&&e.lunging,dashW=st==='dash'&&!e.dashStarted?clamp(e.t/(.3/s),0,1):st==='fang'&&!e.lunging?clamp(e.t/(.22/s),0,1):0;
+  const clv=st==='cleave',cw=clv&&e.t<e.wind?ease(clamp(e.t/(.3/s),0,1)):0,chop=clv&&e.t>=e.wind&&e.t<e.wind+.3/s;   // 沉月斬: leaning back under the raised glaive
   const howl=st==='howl'||st==='roar';
-  let rot=stag?.18:st==='dash'&&e.dashStarted?.25:swing?.15:0,dy=stag?10:0;
-  rot-=windK*.06+dashW*.07;dy+=windK*5+dashW*9;if(howl)rot-=.07;
+  let rot=stag?.18:(st==='dash'&&e.dashStarted)||fangRun?.25:swing?.15:chop?.2:0,dy=stag?10:0;
+  rot-=windK*.06+dashW*.07+cw*.15;dy+=windK*5+dashW*9+cw*4;if(howl)rot-=.07;
   if(dying){const k=ease(e.t/.9);rot=.18+k*.2;dy=10+k*30;}
   ctx.rotate(rot);ctx.translate(0,dy);
-  const breath=stag?0:Math.sin(a*2.2)*1.4,flow=(st==='dash'&&e.dashStarted)||swing||st==='leap'?1:0;
+  const breath=stag?0:Math.sin(a*2.2)*1.4,flow=(st==='dash'&&e.dashStarted)||fangRun||swing||chop||st==='leap'?1:0;
   // cape (two layers, ragged hem, gold trim)
   const w1=Math.sin(a*4),w2=Math.sin(a*4+1.4),w3=Math.sin(a*5+2.6),cl=flow*16;
   ctx.fillStyle=clothD;ctx.beginPath();ctx.moveTo(-22,-132);ctx.quadraticCurveTo(-50-cl*.5,-84,-50-cl,-20+w2*4);ctx.lineTo(-38-cl*.8,-30);ctx.lineTo(-30-cl*.6,-12+w1*3);ctx.lineTo(-16-cl*.3,-28);ctx.lineTo(-4,-16+w3*3);ctx.lineTo(8,-30);ctx.lineTo(20,-92);ctx.closePath();ctx.fill();
@@ -4878,7 +4881,7 @@ function drawBoss(e){
   const hr=howl?-.5:dying?.45:stag?.32:windK*.12;
   ctx.save();ctx.translate(10,-150+(howl?-6:0)+(stag?6:0));ctx.rotate(hr);ctx.scale(1.3,1.3);
   ctx.fillStyle=furD;ctx.beginPath();ctx.moveTo(-4,-12);for(let i=0;i<4;i++){const sw=Math.sin(a*5+i*1.3)*1.5;ctx.lineTo(-18-i*2+sw,-10+i*6);ctx.lineTo(-10,-6+i*5);}ctx.lineTo(-6,10);ctx.closePath();ctx.fill();
-  wolfHead(fur,p2||['slash','dash','leap','howl','throw'].includes(st)?'#ff5a2a':'#f0d060',howl);
+  wolfHead(fur,p2||['slash','dash','leap','howl','throw','cleave','fang'].includes(st)?'#ff5a2a':'#f0d060',howl);
   ctx.fillStyle=gold;ctx.beginPath();ctx.moveTo(-13,-9);ctx.lineTo(2,-14.5);ctx.lineTo(16,-9.5);ctx.lineTo(14,-7.5);ctx.lineTo(2,-11.5);ctx.lineTo(-12,-6);ctx.closePath();ctx.fill();
   ctx.beginPath();ctx.moveTo(-12,-8);ctx.lineTo(-26,-18);ctx.lineTo(-20,-9);ctx.lineTo(-28,-6);ctx.lineTo(-11,-4);ctx.fill();
   ctx.fillStyle=fl?'#fff':'#a3241c';ctx.beginPath();ctx.arc(2,-12.6,1.5,0,Math.PI*2);ctx.fill();
@@ -4893,8 +4896,14 @@ function drawBoss(e){
     if(hi)sg=gradC(p2?'bs2':'bs',c=>c.createRadialGradient(0,0,128,0,0,192),[[0,'rgba(255,255,255,0)'],[.6,p2?'rgba(255,120,40,.5)':'rgba(220,230,245,.45)'],[1,p2?'rgba(255,220,140,.95)':'rgba(255,255,255,.9)']]);
     const dir=ang>A0?1:-1,from=ang-dir*Math.min(Math.abs(ang-A0),1.5);
     ctx.fillStyle=sg;ctx.beginPath();ctx.arc(0,0,192,from,ang,dir<0);ctx.arc(0,0,128,ang,from,dir>0);ctx.closePath();ctx.fill();ctx.restore();}
+  if(chop&&e.hasBlade){const pr=clamp((e.t-e.wind)/(.3/s),0,1);   // 沉月斬: a full vertical arc down to the ground
+    ctx.save();ctx.translate(18,-118);ctx.globalAlpha*=(1-pr)*.75;ctx.fillStyle=p2?'rgba(255,140,60,.75)':'rgba(240,244,250,.7)';
+    ctx.beginPath();ctx.arc(0,0,200,-1.7,ang,false);ctx.arc(0,0,120,ang,-1.7,true);ctx.closePath();ctx.fill();ctx.restore();}
   ctx.save();ctx.translate(18,-118);ctx.rotate(ang);
   ctx.strokeStyle=armor;ctx.lineWidth=12;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(26,0);ctx.stroke();
+  if(clv&&e.t<e.wind&&e.hasBlade&&!fl){const k=clamp(e.t/e.wind,0,1),r=18+16*k;   // the sinking moon gathers on the raised blade
+    ctx.save();if(hi)ctx.globalCompositeOperation='lighter';ctx.fillStyle=p2?`rgba(255,150,70,${.25+.35*k})`:`rgba(245,240,215,${.25+.4*k})`;ctx.beginPath();ctx.arc(150,-16,r,0,Math.PI*2);ctx.fill();
+    ctx.globalCompositeOperation='source-over';ctx.fillStyle=p2?'rgba(255,226,160,.9)':'rgba(255,253,240,.92)';ctx.beginPath();ctx.arc(150,-16,r*.62,0,Math.PI*2);ctx.arc(150+r*.3,-16-r*.12,r*.5,0,Math.PI*2,true);ctx.fill('evenodd');ctx.restore();}
   if(e.hasBlade)drawGlaive(e,p2,fz,fl,gold);
   ctx.fillStyle=armorL;ctx.fillRect(22,-7,14,14);ctx.fillStyle=gold;ctx.fillRect(22,-7,3,14);
   ctx.fillStyle=fur;ctx.beginPath();ctx.arc(37,0,5,0,Math.PI*2);ctx.fill();
@@ -4907,7 +4916,15 @@ function drawBoss(e){
   ctx.restore();
   if(fz)drawSeal(e.x,e.y-90,60);
   if((st==='slash'&&e.t>e.wind-.22&&e.t<e.wind)||(st==='dash'&&!e.dashStarted&&e.t>.3/s)||(st==='leap'&&e.t<.4/s)||(st==='throw'&&!e.thrown&&e.t>.3/s))glint(e.x+e.face*24,e.y-160,e.t);
+  if(clv&&e.t>e.wind-.22&&e.t<e.wind)glint(e.x+e.face*40,e.y-300,e.t,'#fff3c0');   // 沉月斬 release: 0.22 s before the fall, whatever the hold
+  if(st==='fang'&&!e.lunging&&!fz){const W=WOLF.fangW[e.n]/s;if(e.t>W-.2)glint(e.x+e.face*24,e.y-160,e.t);drawFangPath(e,clamp(e.t/W,0,1));}
 }
+// 沉月斬 reach (the ground the falling glaive covers, after its lunge) and 焚月連牙's next lunge path: shared by the drawing, 預兆高對比 and tests
+function cleaveZone(e){const x0=e.x+e.face*WOLF.cleaveV*e.spd*WOLF.cleaveLunge,a=x0-e.face*20,b=x0+e.face*WOLF.cleaveR;return{x:(a+b)/2,r:Math.abs(b-a)/2};}
+function fangPath(e){const n=Math.min(2,e.n|0),L=WOLF.fangV[n]*e.spd*WOLF.fangL[n],x1=clamp(e.x+e.face*L,arena?arena.l+50:0,arena?arena.r-50:WORLD);return{x0:e.x,x1,big:n===2};}
+function drawFangPath(e,k){const F=fangPath(e),d=Math.sign(F.x1-F.x0)||e.face;ctx.save();ctx.globalAlpha=.35+.55*k;
+  ctx.strokeStyle=F.big?'#ffb04a':'#e0503a';ctx.lineWidth=F.big?3:2;ctx.setLineDash([10,8]);ctx.lineDashOffset=-clock*60*d;ctx.beginPath();ctx.moveTo(F.x0+d*40,GROUND-8);ctx.lineTo(F.x1+d*60,GROUND-8);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(F.x1+d*78,GROUND-8);ctx.lineTo(F.x1+d*60,GROUND-16);ctx.lineTo(F.x1+d*60,GROUND);ctx.fill();ctx.restore();}
 // append one feather outline to the current path (batched fills)
 function craneFeather(bx,by,ex,ey,w){const dx=ex-bx,dy=ey-by,l=Math.hypot(dx,dy)||1,nx=-dy/l*w*.5,ny=dx/l*w*.5,mx=bx+dx*.6,my=by+dy*.6;
   ctx.moveTo(bx+nx,by+ny);ctx.lineTo(mx+nx*1.1,my+ny*1.1);ctx.quadraticCurveTo(ex+nx*.4,ey+ny*.4,ex,ey);ctx.quadraticCurveTo(ex-nx*.6,ey-ny*.6,mx-nx,my-ny);ctx.lineTo(bx-nx,by-ny);ctx.closePath();}
@@ -4963,8 +4980,9 @@ function drawCrane(e){
     lg(-4,-8+w*10-crouch,-6+w*16);lg(6,10-w*10-crouch,12-w*16);}
   else{const tr=Math.sin(a*3)*3;ctx.beginPath();ctx.moveTo(-6,-84);ctx.lineTo(-50,-76+tr);ctx.lineTo(-86,-80+tr);ctx.stroke();
     ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-86,-80+tr);ctx.lineTo(-96,-86+tr);ctx.moveTo(-86,-80+tr);ctx.lineTo(-97,-80+tr);ctx.stroke();}
-  const spread=air||['gust','roar','rise','storm'].includes(st)||stag;
-  let flap=Math.sin(a*(st==='gust'?16:air?9:6)),fs=air?1.15:st==='gust'?1.05:.8;
+  const spread=air||['gust','roar','rise','storm','rings'].includes(st)||stag;
+  let flap=Math.sin(a*(st==='gust'?16:st==='rings'?11:air?9:6)),fs=air?1.15:st==='gust'||st==='rings'?1.1:.8;
+  if(st==='rings'){const R=CRANE_RINGS,i=Math.min(2,e.fired|0),hit=R.at[Math.max(0,i-1)]/s;if(e.t>=hit-.12&&e.t<hit+.1){flap=1;fs=1.4;}}   // wings thrown wide on each burst
   if(st==='dive'){flap=.75;fs=.35;}
   else if(st==='diveWind'){flap=.9+Math.sin(a*20)*.05;fs=1.3;}
   else if(stag){flap=-.45+Math.sin(a*3)*.05;fs=.55;}
@@ -5026,6 +5044,9 @@ function drawCrane(e){
   if(fz)drawSeal(e.x,e.y-110,64);
   if(st==='peck'&&e.t>e.wind-.22&&e.t<e.wind)glint(e.x+e.face*30,e.y-190,e.t);
   if((st==='gust'&&e.t<.5/s)||(st==='rise'&&e.t<.35/s))glint(e.x+e.face*34,e.y-196,e.t,'#9fd3ff');
+  if(st==='rings'&&!fz){for(const p of proj)if(p.kind==='nova'&&!p.fire&&p.t<p.warn&&p.warn-p.t<.22){glint(e.x,e.y-206,e.t,'#bfe6ff');break;}   // each burst: a glint 0.22 s before it
+    ctx.save();ctx.globalAlpha=.55;ctx.fillStyle='#e8f8ff';ctx.font='900 '+(20+(e.fired|0)*4)+'px '+FONT;ctx.textAlign='center';ctx.fillText(['一','二','三'][Math.max(0,(e.fired|0)-1)],e.x,e.y-226);ctx.restore();}
+  if(st==='rebound'){ctx.save();ctx.globalAlpha=.6;ctx.strokeStyle='#9fd3ff';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(e.x,GROUND+3,50,8,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
   if(st==='diveWind'){ctx.save();ctx.globalAlpha=.5;ctx.strokeStyle='#9fd3ff';ctx.setLineDash([8,8]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(e.x,e.y-100);ctx.lineTo(e.tx,GROUND-20);ctx.stroke();ctx.restore();
     ctx.strokeStyle='rgba(159,211,255,.8)';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(e.tx,GROUND+3,40,7,0,0,Math.PI*2);ctx.stroke();glint(e.x+e.face*30,e.y-190,e.t,'#9fd3ff');}
 }
@@ -5612,6 +5633,8 @@ function drawGolem(e){
   if(st==='slam'){if(e.t<e.wind){const k=ease(e.t/e.wind);rot=-.07*k;dy=6*k;heat=e.t/e.wind;}else{rot=.08;heat=Math.max(0,1-(e.t-e.wind)*3);}}
   else if(st==='sweep'){if(e.t<e.wind){const k=ease(e.t/e.wind);rot=-.05*k;dy=4*k;heat=e.t/e.wind;}else rot=.05;}
   else if(st==='geyser'||st==='magma'){dy=8;heat=st==='magma'?.9:.6;}
+  else if(st==='pound'){const g=poundArm(e);rot=g.rot;dy=g.dy;heat=g.heat;}
+  else if(st==='core'){const b=coreBeat(e);rot=-.05;dy=5+b*4;heat=.6+.4*b;}
   else if(st==='meteor'||st==='roar'){rot=-.06;heat=.5;}
   else if(stag){rot=.13;dy=14;}
   if(dying){const k=ease(e.t/1.2);rot=.13+k*.12;dy=14+k*40;}
@@ -5643,7 +5666,7 @@ function drawGolem(e){
   // cracks/veins on plates
   if(!fl)golemVein([[-42,-182,-24,-162,-36,-146],[44,-178,28,-160,40,-142],[-36,-126,-28,-104,-38,-84],[36,-124,26,-100,34,-80]],lava,2.3,pulse,hi);
   // core
-  const open=st==='stagger'||p2,cr=(open?21:12)*(1+.06*pulse);
+  const cb=st==='core'?coreBeat(e):0,open=st==='stagger'||p2,cr=(open?21:12)*(1+.06*pulse+.45*cb);
   ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<10;i++){const q=i/10*Math.PI*2,rr=cr+8+(i%2)*4;i?ctx.lineTo(Math.cos(q)*rr,-136+Math.sin(q)*rr):ctx.moveTo(rr,-136);}ctx.closePath();ctx.fill();
   if(hi&&!fl){ctx.save();ctx.globalCompositeOperation='lighter';const cg=ctx.createRadialGradient(0,-136,2,0,-136,cr*3);cg.addColorStop(0,'rgba(255,220,140,.8)');cg.addColorStop(.4,fz?'rgba(255,211,107,.35)':'rgba(255,100,30,.35)');cg.addColorStop(1,'rgba(255,60,20,0)');ctx.fillStyle=cg;ctx.fillRect(-cr*3,-136-cr*3,cr*6,cr*6);ctx.restore();}
   ctx.fillStyle=lava;ctx.beginPath();ctx.arc(0,-136,cr,0,Math.PI*2);ctx.fill();
@@ -5678,6 +5701,8 @@ function drawGolem(e){
   if(st==='slam'){A=e.t<e.wind?1.1-3.0*ease(e.t/(e.wind*.9)):-1.9+3.1*ease((e.t-e.wind)/.12);}
   else if(st==='sweep'){A=e.t<e.wind?-2.9:-2.9+3.1*ease((e.t-e.wind)/.2);}
   else if(st==='geyser')A=1.5;
+  else if(st==='pound')A=poundArm(e).A;
+  else if(st==='core')A=-.6-coreBeat(e)*.4;
   else if(st==='meteor'||st==='roar')A=-1.6;
   else if(stag||st==='recover')A=1.25;
   ctx.save();ctx.translate(52,-170);ctx.rotate(A);
@@ -5694,11 +5719,23 @@ function drawGolem(e){
   if(dying&&!fl){ctx.fillStyle=rockD;for(let i=0;i<6;i++){const f=(e.t*1.4+i*.17)%1,x=-50+i*20,y=-200+i*14+f*f*150;ctx.globalAlpha=e.alpha*(1-f);ctx.fillRect(x,y,7+i%3*3,6+i%2*3);}ctx.globalAlpha=e.alpha;}
   ctx.restore();
   if(fz)drawSeal(e.x,e.y-120,84);
+  if(st==='pound'&&!fz){for(const p of proj)if(p.kind==='nova'&&p.fire&&!p.core&&p.t<p.warn&&p.warn-p.t<.25){glint(p.x,GROUND-150,e.t,'#ffd36b');break;}}   // a glint over each fist point
+  if(st==='core'&&!fz){const C=CORE;if(e.t>C.at-.25&&e.t<C.at)glint(e.x,e.y-136,e.t,'#fff0c0');
+    if(e.t<C.at){ctx.save();ctx.globalAlpha=.25+.4*coreBeat(e);ctx.strokeStyle='#ffb45a';ctx.lineWidth=2;for(let i=0;i<3;i++){const ph=((clock*1.4+i/3)%1);ctx.beginPath();ctx.ellipse(e.x,GROUND+3,CORE.pullR*(1-ph)*.6+40,8,0,0,Math.PI*2);ctx.stroke();}ctx.restore();}}   // the pull: rings drawn inward
   if((st==='slam'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='sweep'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='roll'&&!e.rolling&&e.t>.4)||(st==='geyser'&&e.t>.2&&e.t<.45))glint(e.x+e.face*10,e.y-232,e.t);
 }
+// 三連崩拳 arm: raise over the 0.45 s before each fist lands, crash down on it; the third wind-up is longer and hotter
+function poundArm(e){const s=e.spd,t=e.t,Q=POUND;let A=1.1,rot=0,dy=0,heat=0;
+  for(let i=0;i<3;i++){const h=Q.at[i]/s,w=i===2?.7:.42;if(t<h-w)break;
+    if(t<h){const k=ease((t-(h-w))/w);A=1.1-3.0*k;rot=-.07*k;dy=6*k;heat=i===2?k:.6*k;break;}
+    if(t<h+.25){const k=ease((t-h)/.1);A=-1.9+3.1*k;rot=.08;heat=1-(t-h)*3;if(i<2)continue;break;}}
+  return{A,rot,dy,heat:Math.max(0,heat)};}
+const coreBeat=e=>{let b=0;for(const at of CORE.beats){const u=e.t-at;if(u>-.05&&u<.3)b=Math.max(b,u<0?1+u*20:Math.exp(-u*9));}if(e.t>CORE.at-.4&&e.t<CORE.at)b=Math.max(b,(e.t-(CORE.at-.4))/.4);return clamp(b,0,1);};
 // ---- 心猿 drawing: the player rig in ink, scaled up, with its own staff, cape, eyes and phase-2 cracks ----
 function shadePose(o){const s=o.spd||1,t=o.t,L=SH_LEAP;
   switch(o.state){
+    case 'thrust':{const w=o.wind,ts=w+SH_THR.spinAt;return t<w?'thrustCharge':t<ts-.12?'thrust':t<ts+.3?'sweep':'attack';}
+    case 'pole':{const Q=SH_POLE;return t<Q.up/s?'charge':!o.dropping&&!o.landed?'perch':o.landed?'plungeLand':'plunge';}
     case 'combo':return 'attack';
     case 'slam':return t<o.wind?'charge':'heavy';
     case 'leap':return t<L[0]/s?'charge':t<(L[0]+L[1])/s?'jump':o.landed?'plungeLand':'plunge';
@@ -5712,6 +5749,9 @@ function shadePose(o){const s=o.spd||1,t=o.t,L=SH_LEAP;
   return Math.abs(o.vx||0)>25?'run':'idle';}
 function shadeAngle(o){const s=o.spd||1,t=o.t,L=SH_LEAP;
   switch(o.state){
+    case 'thrust':{const w=o.wind,ts=w+SH_THR.spinAt;if(t<w)return .14+Math.sin(t*40)*.015*(t/w);if(t<ts-.12)return .02;
+      return .02+clamp((t-(ts-.12))/.36,0,1)*Math.PI*2;}
+    case 'pole':{const Q=SH_POLE;return t<Q.up/s?1.35:!o.dropping&&!o.landed?1.57:o.landed?1.45:1.3;}
     case 'combo':{const a=SH_ATK[o.combo],w=o.wind,pull=a.a1>a.a0?-.35:.35;
       if(t<w)return a.a0+pull*ease(t/w)+Math.sin(t*40)*.02;return a.a0+pull+(a.a1-a.a0-pull)*ease((t-w)/.12);}
     case 'slam':return t<o.wind?-2.5-Math.sin(t*30)*.05*(t/o.wind):-2.6+2.9*ease((t-o.wind)/.14);
@@ -5777,6 +5817,11 @@ function shadeSlash(o,face,sa,echo,mul){
   if(o.state==='combo'){const a=SH_ATK[o.combo],w=o.wind,pull=a.a1>a.a0?-.35:.35;if(t>=w-.03&&t<=w+.19)arc={from:a.a0+pull,to:sa,r:86,th:24,al:t>w+.12?1-(t-w-.12)/.07:1};}
   if(o.state==='slam'&&t>=o.wind-.02&&t<=o.wind+.22)arc={from:-2.6,to:sa,r:104,th:36,al:t>o.wind+.14?1-(t-o.wind-.14)/.08:1};
   if(arc){ctx.globalAlpha=Math.max(0,arc.al)*mul;inkArc(face*8,-58,face,arc.r,arc.th,arc.from,arc.to,col,lite);ctx.globalAlpha=1;}
+  if(o.state==='thrust'){const w=o.wind,ts=w+SH_THR.spinAt;   // 戳棍 streak, then the 旋棍 circle low around the body
+    if(t>=w&&t<w+.3){const k=1-(t-w)/.3,yy=-58,Lh=SH_THR.reach[o.lv|0]/SHADE_S;ctx.globalAlpha=k*mul;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(-face*4,yy-6);
+      ctx.quadraticCurveTo(face*Lh*.45,yy-8,face*Lh,yy+.5);ctx.quadraticCurveTo(face*Lh*.5,yy+3,face*Lh*.2,yy+7);ctx.lineTo(-face*4,yy+6);ctx.closePath();ctx.fill();ctx.globalAlpha=1;}
+    if(t>=ts-.04&&t<ts+.26){const k=1-clamp((t-ts)/.26,0,1),R=SH_THR.spinR/SHADE_S;ctx.globalAlpha=k*mul*.8;ctx.strokeStyle=col;ctx.lineWidth=10;ctx.beginPath();ctx.ellipse(0,-34,R,18,0,0,Math.PI*2);ctx.stroke();
+      ctx.strokeStyle=lite;ctx.lineWidth=1.6;ctx.stroke();ctx.globalAlpha=1;}}
   if(o.state==='counter'&&o.thrust&&t<.28){const k=1-t/.28,yy=-58,Lh=190;ctx.globalAlpha=k*mul;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(-face*4,yy-5);
     ctx.quadraticCurveTo(face*Lh*.45,yy-7.5,face*Lh,yy+.5);ctx.quadraticCurveTo(face*Lh*.5,yy+3,face*Lh*.2,yy+6.5);ctx.lineTo(-face*4,yy+5);ctx.closePath();ctx.fill();
     ctx.strokeStyle=lite;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(face*10,yy-2);ctx.quadraticCurveTo(face*Lh*.5,yy-3.5,face*(Lh-6),yy);ctx.stroke();ctx.globalAlpha=1;}
@@ -5785,7 +5830,7 @@ function drawShade(e,refl){
   const st=e.state,t=e.t,S=SHADE_S,p2=e.phase===2,fz=e.frozen>0;
   if(!refl&&e.echo&&!fz){const sn=e.echo,sa=shadeAngle(sn);   // 心魔餘影: the afterimage replaying the attack from ECHO_D ago
     ctx.save();ctx.translate(sn.x,sn.y);ctx.scale(S,S);shadeSlash(sn,sn.face,sa,true,.85);
-    drawShadeFig(sn.face,shadePose(sn),sn.anim,sa,.42,{echo:true,eye:.6,ext:sn.state==='counter'&&sn.thrust?ease(sn.t/.1)*40:0});ctx.restore();}
+    drawShadeFig(sn.face,shadePose(sn),sn.anim,sa,.42,{echo:true,eye:.6,ext:shadeExt(sn)});ctx.restore();}
   // landing marker while airborne
   if(!refl&&st==='leap'&&!e.landed&&t>SH_LEAP[0]/e.spd){const k=clamp((t-SH_LEAP[0]/e.spd)/((SH_LEAP[1]+SH_LEAP[2])/e.spd),0,1);
     ctx.fillStyle=`rgba(14,12,18,${.25*k})`;ctx.beginPath();ctx.ellipse(e.tx,GROUND+4,100*k,10*k,0,0,Math.PI*2);ctx.fill();
@@ -5793,18 +5838,33 @@ function drawShade(e,refl){
   let alpha=e.alpha,yo=0;
   if(st==='dying')alpha*=1-clamp((t-.9)/1.3,0,1);
   if(refl)alpha*=.34;
-  const sa=shadeAngle(e),pose=shadePose(e),glw=st==='slam'&&t<e.wind?clamp(t/e.wind,0,1):st==='counter'&&!e.thrust?.6:p2&&(st==='combo'||st==='sigil')?.35:0;
+  if(!refl&&st==='pole'&&!e.dropping&&!e.landed&&t>=SH_POLE.up/e.spd*.5){const top=Math.max(e.y-40,GROUND-SH_POLE.H*clamp((t-SH_POLE.up/e.spd*.5)/(SH_POLE.up/e.spd*.5),0,1)-40),px=e.x+e.face*4;   // the planted staff
+    ctx.save();ctx.lineCap='round';ctx.strokeStyle='#0c0b0f';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(px,GROUND+2);ctx.lineTo(px,top);ctx.stroke();ctx.strokeStyle='#8f1f18';ctx.lineWidth=8;ctx.lineCap='butt';ctx.beginPath();ctx.moveTo(px,GROUND+2);ctx.lineTo(px,GROUND-14);ctx.stroke();ctx.restore();}
+  if(!refl&&st==='pole'&&!e.landed&&t>=SH_POLE.up/e.spd){const k=clamp((t-SH_POLE.up/e.spd)/((SH_POLE.drop-SH_POLE.up)/e.spd),0,1),R=SH_POLE.r,lk=t>=SH_POLE.lock/e.spd;   // landing mark: follows you, then locks
+    ctx.fillStyle=`rgba(14,12,18,${.22*k})`;ctx.beginPath();ctx.ellipse(e.tx,GROUND+4,R*k,11*k,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=lk?`rgba(220,52,40,${.5+.5*k})`:`rgba(200,52,40,${.25+.4*k})`;ctx.lineWidth=lk?3:2;ctx.beginPath();ctx.ellipse(e.tx,GROUND+4,R*(1.3-.3*k),7+5*k,0,0,Math.PI*2);ctx.stroke();}
+  if(!refl&&st==='thrust'&&t<e.wind){const k=clamp(t/e.wind,0,1),r=SH_THR.reach[e.lv|0];ctx.save();ctx.globalAlpha=.25+.55*k;ctx.strokeStyle='#c8382c';ctx.setLineDash([8,7]);ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(e.x+e.face*30,e.y-82);ctx.lineTo(e.x+e.face*r,e.y-82);ctx.stroke();ctx.restore();
+    for(let i=0;i<2;i++){const on=t>=SH_THR.lv[i]*(i?.78:.62)/e.spd&&(i===0||e.lv),x=e.x-e.face*10+i*16-8,y=e.y-178;ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);
+      ctx.fillStyle=on?'#ff4a30':'rgba(30,26,34,.5)';ctx.fillRect(-5,-5,10,10);ctx.strokeStyle=on?'#ffd8c8':'rgba(200,190,200,.5)';ctx.lineWidth=1.2;ctx.strokeRect(-5,-5,10,10);ctx.restore();}}   // the charge levels, like the player's 戳棍
+  const sa=shadeAngle(e),pose=shadePose(e),glw=st==='slam'&&t<e.wind?clamp(t/e.wind,0,1):st==='thrust'&&t<e.wind?.3+.5*clamp(t/e.wind,0,1):st==='counter'&&!e.thrust?.6:p2&&(st==='combo'||st==='sigil'||st==='pole')?.35:0;
   ctx.save();
   if(st==='intro'){const k=ease(t/1.3);yo=(1-k)*124;if(!refl){ctx.beginPath();ctx.rect(e.x-200,0,400,GROUND+1);ctx.clip();}else alpha*=k;}
   ctx.translate(e.x,e.y+yo);ctx.scale(S,S);
   if(!refl)shadeSlash(e,e.face,sa,false,1);
-  drawShadeFig(e.face,pose,e.anim,sa,alpha,{glow:glw,ext:st==='counter'&&e.thrust?ease(t/.1)*40:0,p2,flash:e.flash>0&&!refl,refl,vx:e.vx,eye:st==='dying'?1-clamp(t/1.6,0,1):1});
+  drawShadeFig(e.face,pose,e.anim,sa,alpha,{glow:glw,ext:shadeExt(e),p2,flash:e.flash>0&&!refl,refl,vx:e.vx,eye:st==='dying'?1-clamp(t/1.6,0,1):1});
   ctx.restore();
   if(refl)return;
   if(st==='intro'&&t<1.4){const k=t/1.4;ctx.strokeStyle=`rgba(16,14,20,${.6*(1-k)})`;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(e.x,GROUND+3,40+k*90,6+k*6,0,0,Math.PI*2);ctx.stroke();}
   if(fz)drawSeal(e.x,e.y-70,52);
   if((st==='combo'&&e.combo===0&&t>e.wind-.22&&t<e.wind)||(st==='counter'&&!e.thrust)||(st==='slam'&&t>e.wind-.28&&t<e.wind)||(st==='leap'&&e.fired&&!e.landed))glint(e.x+e.face*30,e.y-(st==='leap'?20:120),t,'#ff3b24');
+  if(st==='thrust'&&!fz){const w=e.wind,ts=w+SH_THR.spinAt;if(t>w-.2&&t<w)glint(e.x+e.face*36,e.y-82,t,'#ff3b24');else if(t>ts-.2&&t<ts)glint(e.x,e.y-40,t,'#ff3b24');}
+  if(st==='pole'&&!fz&&!e.dropping&&!e.landed&&t>SH_POLE.drop/e.spd-.2)glint(e.x+e.face*20,e.y-120,t,'#ff3b24');
 }
+// the staff's reach: the counter's jab, 戳棍 (by charge level), planted for 立棍
+function shadeExt(o){const t=o.t;if(o.state==='counter'&&o.thrust)return ease(t/.1)*40;
+  if(o.state==='thrust'&&t>=o.wind&&t<o.wind+SH_THR.spinAt-.12)return ease(clamp((t-o.wind)/.08,0,1))*(SH_THR.reach[o.lv|0]/SHADE_S-95);
+  return 0;}
 // ---- the new road enemies: 松鬼 (drawPineGhoul; drawPine is the backdrop tree), 紙傘妖, 熔甲蟲 ----
 // a flat pine-needle cloud like the backdrop pines (pineCluster): a few domes with a fringe of needle ticks along the bottom
 function ghoulTuft(x,y,w,col,colL,ph){
@@ -6186,7 +6246,8 @@ function drawRageSky(f){const t=f.t,k=t<.25?t/.25:Math.max(0,1-(t-.25)/1.05),C=R
 const HC_Y='#ffe600';
 function hcBang(x,y){ctx.beginPath();ctx.moveTo(x,y-14);ctx.lineTo(x+12,y+7);ctx.lineTo(x-12,y+7);ctx.closePath();ctx.lineJoin='round';ctx.lineWidth=4;ctx.strokeStyle='#000';ctx.stroke();ctx.fillStyle=HC_Y;ctx.fill();
   ctx.fillStyle='#000';ctx.fillRect(x-1.5,y-7,3,8);ctx.fillRect(x-1.5,y+2.5,3,3);}
-function hcRing(x,rx,k){k=clamp(k,0,1);const h=clamp(rx*.13,6,13),r=Math.max(8,rx*(.3+.7*k)),hr=h*r/rx;
+let hcSpy=null;   // test hook: every 預兆高對比 ring drawn is logged here while set to an array
+function hcRing(x,rx,k){k=clamp(k,0,1);if(hcSpy&&hcSpy.length<4000)hcSpy.push([Math.round(x),Math.round(rx)]);const h=clamp(rx*.13,6,13),r=Math.max(8,rx*(.3+.7*k)),hr=h*r/rx;
   ctx.save();ctx.fillStyle=`rgba(255,230,0,${.12+.2*k})`;ctx.beginPath();ctx.ellipse(x,GROUND+3,r,hr,0,0,Math.PI*2);ctx.fill();
   ctx.beginPath();ctx.ellipse(x,GROUND+3,rx,h,0,0,Math.PI*2);ctx.lineWidth=6;ctx.strokeStyle='#000';ctx.stroke();
   ctx.setLineDash([12,8]);ctx.lineDashOffset=-clock*40;ctx.lineWidth=3;ctx.strokeStyle=HC_Y;ctx.stroke();ctx.setLineDash([]);
@@ -6214,6 +6275,10 @@ function drawHC(){
     else if(e.type==='pine'&&st==='sweepWind')hcRing(e.x+e.face*PINE.sweepR/2,PINE.sweepR/2,t/PINE.sweepW);
     else if(e.type==='parasol'&&(st==='rise'||st==='dive')&&e.tx!==undefined)hcRing(e.tx,48,st==='dive'?1:t/PARA.rise);
     else if(e.type==='beetle'&&st==='vent')hcRing(e.x,BEETLE.ventR,t/BEETLE.vent);
+    else if(e.type==='boss'&&st==='cleave'&&t<e.wind){const Z=cleaveZone(e);hcRing(Z.x,Z.r,t/e.wind);}
+    else if(e.type==='boss'&&st==='fang'&&!e.lunging){const F=fangPath(e);hcRing((F.x0+F.x1)/2,Math.abs(F.x1-F.x0)/2+60,t/(WOLF.fangW[e.n]/e.spd));}
+    else if(e.type==='shade'&&st==='thrust'&&t<e.wind+SH_THR.spinAt){const r=SH_THR.reach[e.lv|0];if(t<e.wind)hcRing(e.x+e.face*r/2,r/2,t/e.wind);else hcRing(e.x,SH_THR.spinR,(t-e.wind)/SH_THR.spinAt);}
+    else if(e.type==='shade'&&st==='pole'&&!e.landed&&t>=SH_POLE.up/e.spd)hcRing(e.tx,SH_POLE.r,(t-SH_POLE.up/e.spd)/((SH_POLE.drop-SH_POLE.up)/e.spd));
     else if(e.type==='shade'&&st==='leap'&&!e.landed&&e.tx!==undefined&&t>SH_LEAP[0]/e.spd)hcRing(e.tx,115,(t-SH_LEAP[0]/e.spd)/((SH_LEAP[1]+SH_LEAP[2])/e.spd));}
 }
 // ---- 二周目 drawing: elite flame aura + 「精」 seal (ngMark, called before and after each enemy drawer), mirror-ward sheen,
@@ -6292,13 +6357,25 @@ function drawFirePatch(p){const ign=clamp((p.t-.1)/.3,0,1),fade=clamp(p.life/.6,
       ctx.globalAlpha=(L?.85:.65)*Math.min(1,(1-u)*2)*Math.min(1,u*5+.4);
       ctx.beginPath();ctx.moveTo(px+rr,py);ctx.quadraticCurveTo(px+rr,py+rr,px,py+rr);ctx.quadraticCurveTo(px-rr,py+rr,px-rr,py);ctx.quadraticCurveTo(px-rr*.6,py-rr*.9,px+Math.sin(clock*6+j)*rr*.5,py-rr*2.3);ctx.quadraticCurveTo(px+rr*.6,py-rr*.9,px+rr,py);ctx.fill();}}
   ctx.restore();}
-function drawNova(p){const k=clamp(p.t/p.warn,0,1);ctx.save();
+function drawNova(p){if(p.fire){drawFireNova(p);return;}const k=clamp(p.t/p.warn,0,1);ctx.save();
   if(p.t<p.warn){ctx.strokeStyle=`rgba(210,240,255,${.3+.6*k})`;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,GROUND+3,p.r*ease(k),10*k+2,0,0,Math.PI*2);ctx.stroke();
     ctx.strokeStyle=`rgba(210,240,255,${.15+.25*k})`;ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(p.x,GROUND+3,p.r,12,0,0,Math.PI*2);ctx.stroke();
     const R=80*(1-k)+26;ctx.fillStyle=`rgba(232,248,255,${.5+.5*k})`;ctx.beginPath();
     for(let i=0;i<6;i++){const a=i/6*Math.PI*2+clock*2,x=p.x+Math.cos(a)*R,y=p.y+Math.sin(a)*R*.8;ctx.moveTo(x,y-6);ctx.lineTo(x+2,y);ctx.lineTo(x,y+6);ctx.lineTo(x-2,y);}ctx.fill();}
   else{const u=clamp((p.t-p.warn)/.4,0,1);ctx.globalAlpha=1-u;ctx.fillStyle='rgba(225,246,255,.35)';ctx.beginPath();ctx.ellipse(p.x,GROUND-60,p.r*(.7+u*.4),75*(1-u*.3),0,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#e8f8ff';ctx.lineWidth=3*(1-u)+1;ctx.beginPath();ctx.ellipse(p.x,GROUND+3,p.r*(1+u*.3),12+u*4,0,0,Math.PI*2);ctx.stroke();}
+  ctx.restore();}
+// 熔山魔君's fist points (三連崩拳) and 熔心爆: a glowing crack ring that closes in, then a fountain of fire
+function drawFireNova(p){const k=clamp(p.t/p.warn,0,1);ctx.save();
+  if(p.t<p.warn){ctx.fillStyle=`rgba(255,110,40,${.08+.22*k})`;ctx.beginPath();ctx.ellipse(p.x,GROUND+3,p.r,11,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=`rgba(255,${150+80*k|0},90,${.35+.6*k})`;ctx.lineWidth=2+k*2;ctx.beginPath();ctx.ellipse(p.x,GROUND+3,p.r*(1.25-.25*ease(k)),12,0,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle=`rgba(40,10,4,${.6})`;ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<8;i++){const a=i/8*Math.PI*2+p.x,x=p.x+Math.cos(a)*p.r*.95,y=GROUND+3+Math.sin(a)*10;ctx.moveTo(p.x+Math.cos(a)*p.r*.3,GROUND+3+Math.sin(a)*3);ctx.lineTo(x,y);}ctx.stroke();
+    ctx.strokeStyle=`rgba(255,220,140,${.3+.6*k})`;ctx.lineWidth=1;ctx.stroke();
+    if(p.core){ctx.setLineDash([10,8]);ctx.strokeStyle=`rgba(255,200,110,${.3+.5*k})`;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p.x-p.r,GROUND-150);ctx.lineTo(p.x-p.r,GROUND);ctx.moveTo(p.x+p.r,GROUND-150);ctx.lineTo(p.x+p.r,GROUND);ctx.stroke();ctx.setLineDash([]);}}
+  else{const u=clamp((p.t-p.warn)/.4,0,1);ctx.globalAlpha=1-u;if(SET.fx)ctx.globalCompositeOperation='lighter';
+    ctx.fillStyle='rgba(255,120,40,.45)';ctx.beginPath();ctx.ellipse(p.x,GROUND-70,p.r*(.75+u*.35),80*(1-u*.3),0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(255,220,140,.6)';ctx.beginPath();ctx.ellipse(p.x,GROUND-40,p.r*.5*(1+u*.4),48*(1-u*.4),0,0,Math.PI*2);ctx.fill();
+    ctx.globalCompositeOperation='source-over';ctx.strokeStyle='#ffe2a0';ctx.lineWidth=3*(1-u)+1;ctx.beginPath();ctx.ellipse(p.x,GROUND+3,p.r*(1+u*.3),12+u*4,0,0,Math.PI*2);ctx.stroke();}
   ctx.restore();}
 function drawArcP(p){const d=Math.sign(p.vx)||p.dir||1,p2=boss&&boss.phase===2,hi=SET.fx;
   ctx.save();ctx.translate(p.x,GROUND-30);ctx.scale(d,1);
@@ -10111,6 +10188,16 @@ Object.defineProperties(window.__game,{rushRes:{get:()=>rushRes},rushRec:{get:()
 Object.defineProperties(window.__game,{trial:{get:()=>run&&run.trial||trialDef()},trialDate:{get:()=>trialDate(),set:v=>{trialForce=trialOkDate(v)?v:null;}},trialDef:{value:d=>trialDef(d)},
   trialRec:{get:()=>DREC},trialDays:{value:()=>trialDays()},trialStreak:{value:()=>trialStreak()},startTrial:{value:startTrial},TRIAL_MODS:{value:TRIAL_MODS}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
+// 12c boss-move hooks: bossMove(name, {x, phase, v}) starts a boss move now (v picks a variant: 沉月斬 / 戳棍 hold 0 short, 1 long;
+// 'redive' = a phase-2 回翔 dive from the sky), enemyHit(e), hcSpy (set [] to log every 預兆高對比 ring), rageFx, RAGE, move tables
+Object.defineProperties(window.__game,{bossMove:{value:(name,o)=>{o=o||{};const e=boss;if(!e||e.dead||e.state==='dying')return null;
+    if(o.phase===2&&e.phase!==2){e.phase=2;e.spd={boss:1.15,crane:1.2,golem:1.28,shade:1.18}[e.type]||1;}
+    if(o.x!==undefined)e.x=o.x;e.face=Math.sign(P.x-e.x)||1;e.y=GROUND;e.frozen=0;e.vx=0;proj=proj.filter(p=>p.kind==='quake');e.forceV=o.v;if(e.snaps){e.snaps.length=0;e.echo=null;e.ev=null;}
+    if(name==='redive'){e.y=GROUND-180;e.state='sky';craneDive(e,true);}
+    else ({boss:bossAttack,crane:craneAttack,golem:golemAttack,shade:shadeAttack})[e.type](e,name);
+    e.forceV=undefined;return e.state;}},
+  enemyHit:{value:e=>enemyHit(e)},damageEnemy:{value:(e,hb,m)=>damageEnemy(e,hb,m||1,P.x,true)},hcSpy:{get:()=>hcSpy,set:v=>{hcSpy=v;}},rageFx:{get:()=>rageFx},RAGE:{value:RAGE},
+  MOVES12:{value:{WOLF,CRANE_RINGS,POUND,CORE,SH_THR,SH_POLE}},cleaveZone:{value:e=>cleaveZone(e)},fangPath:{value:e=>fangPath(e)}});
 // 手感 hooks: FIN / DSW (收招 and 迴身掃 data), bossRecoil(e) (the presentation offset drawEnemy applies to a boss: dx, dy, rot, sx, sy),
 // feel (what the last blow set, as the player sees it: hitstop, the shake after 畫面震動, the flash alpha after 減少閃光, the zoom target, the impact frame)
 Object.defineProperties(window.__game,{FIN:{value:FIN},DSW:{value:DSW},bossRecoil:{value:e=>bossRecoil(e||boss)},enemyBox:{value:e=>enemyBox(e)},parts:{get:()=>parts},
