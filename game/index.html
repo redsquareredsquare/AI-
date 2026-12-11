@@ -6609,8 +6609,8 @@ function drawOverlay(){
     const lock='（土地祠修習後可用）',T=dev()==='touch',stance=T?[['立棍',ST.pole?'按住 重 往上滑，放開 重 砸下':lock,!ST.pole],['戳棍／旋棍',ST.thrust?'按住 重 往下滑，放開戳出；再按 棍 旋棍':lock,!ST.thrust]]
       :[['立棍',ST.pole?(SET.hold?'按一下 '+kl('heavy')+' 後':'按住 '+kl('heavy')+' 時')+'按 '+kl('up')+'，'+relL()+' 砸下':lock,!ST.pole],
         ['戳棍／旋棍',ST.thrust?'按住 '+kl('down')+' + '+(SET.hold?'按一下 ':'')+kl('heavy')+'，'+relL()+' 戳出；再按 '+kl('attack')+' 旋棍':lock,!ST.thrust]];
-    const rows=T?[['移動','◀ ▶（可滑動切換）'],['跳躍','躍'],['輕棍（四段）','棍'],['蓄力重棍','按住 重'],['空中迴旋／落棍','空中 棍／重'],...stance,['閃避','閃'],['識破後反擊','閃避瞬間躲過攻擊，再按 棍'],['定身術／分身術／精魄','定／化／魄'],['葫蘆','葫'],...(run.rush||run.dojo||run.ring?[]:[['土地祠修習','輕觸畫面提示']]),['聲音、震動','設定']]
-      :[['移動',moveL()],['跳躍',jumpL()],['輕棍（四段）',kl('attack')],['蓄力重棍',holdL()],['空中迴旋／落棍','空中 '+kl('attack')+'／'+kl('heavy')],...stance,['閃避',kl('dodge',1)],
+    const rows=T?[['移動','◀ ▶（可滑動切換）'],['跳躍','躍'],['輕棍（四段）','棍'],['收招／迴身掃','輕棍一二三段後按 重／閃避中按 棍'],['蓄力重棍','按住 重'],['空中迴旋／落棍','空中 棍／重'],...stance,['閃避','閃'],['識破後反擊','閃避瞬間躲過攻擊，再按 棍'],['定身術／分身術／精魄','定／化／魄'],['葫蘆','葫'],...(run.rush||run.dojo||run.ring?[]:[['土地祠修習','輕觸畫面提示']]),['聲音、震動','設定']]
+      :[['移動',moveL()],['跳躍',jumpL()],['輕棍（四段）',kl('attack')],['收招／迴身掃','輕棍一二三段後按 '+kl('heavy')+'／閃避中按 '+kl('attack')],['蓄力重棍',holdL()],['空中迴旋／落棍','空中 '+kl('attack')+'／'+kl('heavy')],...stance,['閃避',kl('dodge',1)],
       ['識破後反擊','閃避瞬間躲過攻擊，再按 '+kl('attack')],['定身術／分身術／精魄',kl('spell')+'／'+kl('clone')+'／'+kl('spirit')],['葫蘆',kl('heal')],...(run.rush||run.dojo||run.ring?[]:[['土地祠修習','靠近後按 '+kl('interact')]]),
       ['聲音開關',(klb('mute')||'設定')+'（目前：'+(muted?'關':'開')+'）'],['畫面震動',(klb('shake')||'設定')+'（目前：'+SHAKE_N[shakeLv]+'）']];
     const rh=rows.length>12?21:24,ry=rows.length>12?146:156;
@@ -6762,9 +6762,13 @@ const MOVES=[
   {g:'身法',name:'閃避',kb:()=>klk('dodge',1)+'（可配方向）',gp:()=>klp('dodge'),tc:'閃',note:'體力 16，前段無敵'},
   {g:'身法',name:'識破',kb:()=>'命中前一瞬按 '+klk('dodge'),gp:()=>'命中前一瞬按 '+klp('dodge'),tc:'命中前一瞬按 閃',note:'觸發慢動作'},
   {g:'身法',name:'反擊',kb:()=>'識破後按 '+klk('attack'),gp:()=>'識破後按 '+klp('attack'),tc:'識破後按 棍',note:'0.75 秒內'},
+  {g:'身法',name:'迴身掃',kb:()=>'閃避中按 '+klk('attack'),gp:()=>'閃避中按 '+klp('attack'),tc:'閃避中按 棍',note:'轉身低掃'},
   {g:'棍法',name:'輕棍四段',kb:()=>'連按 '+klk('attack'),gp:()=>'連按 '+klp('attack'),tc:'連按 棍',note:'第四段迴旋'},
   {g:'棍法',name:'蓄力重棍',kb:()=>SET.hold?'按 '+klk('heavy')+' 蓄力，再按出棍':'按住 '+klk('heavy')+' 再放開',gp:()=>SET.hold?'按 '+klp('heavy')+' 蓄力，再按出棍':'按住 '+klp('heavy')+' 再放開',tc:'按住 重 再放開',note:'耗盡棍勢'},
-  {g:'棍法',name:'輕棍接重棍',kb:()=>klk('attack')+' '+klk('attack')+' 後'+(SET.hold?'按 ':'按住 ')+klk('heavy'),gp:()=>klp('attack')+' '+klp('attack')+' 後'+(SET.hold?'按 ':'按住 ')+klp('heavy'),tc:'棍 棍 後按住 重'},
+  {g:'棍法',name:'收招 撩雲',kb:()=>klk('attack')+' 後按 '+klk('heavy'),gp:()=>klp('attack')+' 後按 '+klp('heavy'),tc:'棍 後按 重',note:'挑擊，回棍勢'},
+  {g:'棍法',name:'收招 震岳',kb:()=>klk('attack')+' '+klk('attack')+' 後按 '+klk('heavy'),gp:()=>klp('attack')+' '+klp('attack')+' 後按 '+klp('heavy'),tc:'棍 棍 後按 重',note:'震地破防，耗一格勢'},
+  {g:'棍法',name:'收招 貫虹',kb:()=>klk('attack')+'×3 後按 '+klk('heavy'),gp:()=>klp('attack')+'×3 後按 '+klp('heavy'),tc:'棍×3 後按 重',note:'突刺貫穿，耗盡棍勢'},
+  {g:'棍法',name:'輕棍接蓄力',kb:()=>klk('attack')+' '+klk('attack')+' 後按住 '+klk('heavy'),gp:()=>klp('attack')+' '+klp('attack')+' 後按住 '+klp('heavy'),tc:'棍 棍 後按住 重',hide:()=>SET.hold},
   {g:'棍法',name:'空中迴旋',kb:()=>'空中按 '+klk('attack'),gp:()=>'空中按 '+klp('attack'),tc:'空中按 棍'},
   {g:'棍法',name:'落棍',kb:()=>'空中按 '+klk('heavy'),gp:()=>'空中按 '+klp('heavy'),tc:'空中按 重',note:'可破盾'},
   {g:'棍法',name:'立棍',kb:()=>(SET.hold?'蓄力時按 ':'按住 '+klk('heavy')+' 時按 ')+klk('up')+'，'+(SET.hold?'再按 ':'放開 ')+klk('heavy')+' 砸下',gp:()=>(SET.hold?'蓄力時推上，':'按住 '+klp('heavy')+' 推上，')+(SET.hold?'再按 ':'放開 ')+klp('heavy')+' 砸下',tc:'按住 重 往上滑，放開砸下',note:'棍頂避開地波與橫掃（土地祠修習）'},
@@ -6781,9 +6785,9 @@ const MOVES=[
   {g:'其他',name:'招式表',kb:'Tab',gp:()=>klp('interact')+' →「招式表」',tc:'右上「招式」'}];
 const DOJO_TIPS=[
   ['體力',()=>'HUD 第二條金色細條。出棍、閃避（每次 16）與蓄力都會消耗，停手即回復。耗盡會「力竭」：條閃紅、回復變慢，要回到 35 才解除。'],
-  ['棍勢',()=>'HUD 下方三個金圈。輕棍命中、反擊與擊倒會累積；滿一格後，蓄力重棍會一次耗盡全部棍勢，每格傷害 +26，修得裂地還會送出衝擊。'],
+  ['棍勢',()=>'HUD 下方三個金圈。輕棍命中、反擊、擊倒與收招「撩雲」會累積；滿一格後，蓄力重棍會一次耗盡全部棍勢，每格傷害 +26，修得裂地還會送出衝擊。收招「震岳」用一格、「貫虹」用盡。耗的格數越多，打中時停頓、震動越重。'],
   ['魄',()=>'技能列最右的圓。命中 +3、反擊 +6、識破 +14；滿 100 按 '+kl('spirit')+' 施展精魄（短暫無敵），未滿時按則在狼、鶴、岩之間切換。'],
-  ['識破',()=>'攻擊判定出現前 '+ST.perfect.toFixed(2)+' 秒內按閃避即是識破：慢動作，接著 0.75 秒內按 '+kl('attack')+' 反擊（傷害高、破防）。太早只是無敵閃過，太晚就挨打。'],
+  ['識破',()=>'攻擊判定出現前 '+ST.perfect.toFixed(2)+' 秒內按閃避即是識破：慢動作，接著 0.75 秒內按 '+kl('attack')+' 反擊（傷害高、破防）。太早只是無敵閃過，太晚就挨打；沒識破的閃避，後段按 '+kl('attack')+' 轉身「迴身掃」。'],
   ['術法',()=>'定身術定住最近的敵人數秒，期間受傷 +20%，重棍會打破定身；分身術召出兩道金身跟著你出棍。'],
   ['木人',()=>'木人不會倒下。右上記錄每秒傷害、最近一擊、連擊與識破；「設定」可調木人的招式、節奏、識破判定與各種輔助。']];
 const HIT_LABEL={attack:()=>'輕棍'+'一二三四'[P.combo]+'段',heavy:()=>'重棍'+(P.spent?' · 勢 '+P.spent:''),air:'空中迴旋',plunge:'落棍',plungeLand:'落棍',counter:'反擊',vault:'立棍砸下',vaultLand:'立棍砸下',thrust:'戳棍',sweep:'旋棍',finish:()=>'收招 · '+FIN[P.fin].name+(P.spent?' · 勢 '+P.spent:''),dsweep:'迴身掃'};
@@ -7037,7 +7041,7 @@ function dojoTip(){
   if(P.focus>=1)return['棍勢','棍勢 '+Math.floor(P.focus)+' 格：'+holdL()+' 蓄力，'+(SET.hold?'再按一下':'放開')+'打出重棍（每格 +26）'];
   if(!D.opt.soul&&P.soul>=100)return['魄','魄已滿：按 '+kl('spirit')+' 施展精魄'];
   if((m==='swing'||m==='combo')&&dm&&Math.abs(P.x-dm.x)>230)return['距離','靠近木人一些，才在牠的出招範圍內'];
-  if(m==='still')return['棍法','連按 '+kl('attack')+' 打四段，命中累積棍勢；試試 '+kl('attack')+' '+kl('attack')+' 接'+holdL()];
+  if(m==='still')return['棍法','連按 '+kl('attack')+' 打四段；第一、二、三段後按 '+kl('heavy')+' 各有一式收招'];
   if(m==='swing')return['識破','紅光一閃、收束圈變金色時按 '+kl('dodge')+'，識破後按 '+kl('attack')+' 反擊'];
   if(m==='combo')return['連擊','每一下都能識破；節奏有快有慢，下段掃也可以跳過'];
   if(m==='wave')return['地波','地波貼地而來：碰到前按 '+kl('jump')+' 躍過，或算準時機閃避'];
@@ -7145,16 +7149,19 @@ function drawMoves(){
   if(movesTab===3){let y=py+96;
     DOJO_TIPS.forEach(([k,f])=>{ctx.textAlign='left';ctx.fillStyle='#ffd36b';ctx.font='900 17px '+FONT;ctx.fillText(k,px+32,y);
       ctx.fillStyle='#e0d6c0';ctx.font='500 14px '+FONT;y=wrapText(f(),px+128,y,pw-160,21)+12;});}
-  else{const key=['kb','gp','tc'][movesTab],cols=[[],[]],half=Math.ceil((MOVES.length+new Set(MOVES.map(m=>m.g)).size)/2);let col=0,cnt=0,last=null;
-    for(const m of MOVES){if(m.g!==last){if(cnt>=half-1&&col===0){col=1;}last=m.g;cols[col].push({head:m.g});cnt++;}cols[col].push(m);cnt++;}
+  else{const key=['kb','gp','tc'][movesTab],cols=[[],[]],LIST=MOVES.filter(m=>!(m.hide&&m.hide())),half=Math.ceil((LIST.length+new Set(LIST.map(m=>m.g)).size)/2);let col=0,cnt=0,last=null;
+    for(const m of LIST){if(m.g!==last){if(cnt>=half-1&&col===0){col=1;}last=m.g;cols[col].push({head:m.g});cnt++;}
+      else if(col===0&&cnt>=half+1){col=1;cols[1].push({head:m.g+'（續）'});cnt++;}   // a long group carries on at the top of the right column
+      cols[col].push(m);cnt++;}
+    const colH=l=>l.reduce((h,m)=>h+(m.head?27:25),0),kq=Math.min(1,(ph-132)/Math.max(colH(cols[0]),colH(cols[1])));   // a long list tightens the rows to stay above the footer
     cols.forEach((list,ci)=>{const x=px+28+ci*398;let y=py+92;
       for(const m of list){
-        if(m.head){ctx.textAlign='left';ctx.fillStyle='#d9a441';ctx.font='900 15px '+FONT;ctx.fillText(m.head,x,y);brushLine(x+40,y-5,x+370,1,'rgba(217,164,65,.3)');y+=27;continue;}
+        if(m.head){ctx.textAlign='left';ctx.fillStyle='#d9a441';ctx.font='900 15px '+FONT;ctx.fillText(m.head,x,y);brushLine(x+40,y-5,x+370,1,'rgba(217,164,65,.3)');y+=27*kq;continue;}
         ctx.textAlign='left';ctx.fillStyle='#e9dfc8';ctx.font='900 15px '+FONT;ctx.fillText(m.name,x+8,y);
         const v=txt(m[key]||m.kb);ctx.fillStyle='#ffe6a0';ctx.font='500 15px '+FONT;ctx.fillText(v,x+104,y);
         if(m.note){const room=268-ctx.measureText(v).width-14;ctx.font='500 12px '+FONT;if(ctx.measureText(m.note).width>room)ctx.font='500 10px '+FONT;   // a long input (or key name) squeezes the remark, or drops it
           if(ctx.measureText(m.note).width<=room){ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.6)';ctx.fillText(m.note,x+372,y);}}
-        y+=25;}});}
+        y+=25*kq;}});}
   ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
   ctx.fillText(dev()==='touch'?'輕觸上方分頁切換，右上「返回」離開':dev()==='pad'?'十字鍵切換分頁　'+klp('dodge')+' / '+klp('interact')+' 返回':navHint({lr:'切換分頁'})+'　Esc / Tab 返回　按鍵可在「設定 › 按鍵設定」更改',W/2,py+ph-12);
 }
