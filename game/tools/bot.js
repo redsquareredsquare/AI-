@@ -50,10 +50,11 @@ const URL='file://'+path.resolve(__dirname,'..','index.html');
 function installBot(opts){
  const g=__game,GR=g.GROUND,WORLD=3700,GEN=new Set((opts&&opts.generic)||[]),MISS=(opts&&opts.miss)||0;
  const ATK_HS=[.09,.10,.13,.14],ATK_HE=[.19,.21,.25,.40],ATK_DUR=[.34,.36,.42,.66],ATK_ST=[8,8,10,14];
- const HALF={boss:38,crane:42,shield:26,archer:22,brute:34,bat:24,imp:20,golem:55,wolf:38,pine:28,parasol:26,beetle:40};
- const REACH={boss:270,crane:360,golem:300,brute:240,shield:220,wolf:240,imp:140,bat:220,archer:0,pine:200,parasol:420,beetle:300};
- const KNOWN={wolf:1,shield:1,archer:1,bat:1,brute:1,imp:1,boss:1,crane:1,golem:1,pine:1,parasol:1,beetle:1};
- const BOSSY={boss:1,crane:1,golem:1};
+ const HALF={boss:38,crane:42,shield:26,archer:22,brute:34,bat:24,imp:20,golem:55,wolf:38,pine:28,parasol:26,beetle:40,axeman:32,toad:76,hanba:27};
+ const REACH={boss:270,crane:360,golem:300,brute:240,shield:220,wolf:240,imp:140,bat:220,archer:0,pine:200,parasol:420,beetle:300,axeman:300,toad:360,hanba:330};
+ const KNOWN={wolf:1,shield:1,archer:1,bat:1,brute:1,imp:1,boss:1,crane:1,golem:1,pine:1,parasol:1,beetle:1,axeman:1,toad:1,hanba:1};
+ const BOSSY={boss:1,crane:1,golem:1,axeman:1,toad:1,hanba:1}; // the 頭目 (12d) fight like small bosses
+ const SUBM=g.SUBM||{}; // 頭目 move data (index.html SUBM): wind-ups w, active on, boxes [front from, to, height from, to], speeds
  const RX_REC=/recover|stagger|hurt|landed|broken|stun|tired|dizzy|roar|intro|rest|down|frozen/i;
  const RX_WIND=/wind|raise|charge|aim|prep|tell|ready|crouch|sigil|cast|gather|draw|focus|rise/i;
  const RX_ATK=/attack|slash|combo|thrust|lunge|slam|plunge|dash|swing|strike|counter|spin|cleave|stab|bite|leap|dive|smash|heavy|echo|burst/i;
@@ -67,7 +68,7 @@ function installBot(opts){
  const isBossy=e=>!!BOSSY[e.type]||(!!g.boss&&e===g.boss);
  const halfW=e=>e.type==='golem'&&e.rolling?62:(HALF[e.type]||30);
  const reachOf=e=>REACH[e.type]!==undefined?REACH[e.type]:230;
- const alive=e=>e&&!e.dead&&e.state!=='dying'&&e.state!=='dead';
+ const alive=e=>e&&!e.dead&&e.state!=='dying'&&e.state!=='dead'&&!e.held&&e.state!=='lair'; // held: waiting outside a 頭目 arena; lair: a 頭目 not yet woken
  // f===0: the enemy can still turn before the hit lands, so the box covers both sides
  const front=(e,f,near,far)=>f>0?[e.x+near,far-near]:f<0?[e.x-far,far-near]:[e.x-far,2*far];
  const owned=()=>{const r=g.run;if(!r)return[];if(r.rush||r.ng||r.ring)return[1,2,3];const o=[];for(let i=1;i<Math.min(4,r.ch);i++)o.push(i);return o;};
@@ -213,7 +214,45 @@ function installBot(opts){
       for(const dd of [-1,1])T(list,src+'>wave',tx+dd*40-18,GR-42,36,42,t1+d,t1+d+1.5,{vx:dd*430*s});}
      break;}
     generic(b,e,list,tw,src,M);break;}
+   case 'axeman':case 'toad':case 'hanba':subThreats(b,e,list,tw,src,M);break;
    default:generic(b,e,list,tw,src,M);
+  }
+ }
+ // 頭目 (12d): mirrors update{Axeman,Toad,Hanba} and subHit in index.html. e.w is the wind-up already divided by e.spd.
+ function subThreats(b,e,list,tw,src,M){
+  const P=g.P,s=e.spd||1,t=e.t,w=e.w,st=e.state,D=SUBM[e.type]||{},m=D[st],ar=g.arena||{l:0,r:WORLD};
+  if(!m)return;
+  const box=(f,bx,t0,t1,o)=>{const [x,ww]=front(e,f,bx[0],bx[1]);T(list,src,x,e.y-bx[3],ww,bx[3]-bx[2],t0,t1,o||M);};
+  const rainT=(xs,gap,warn)=>xs.forEach((x,i)=>{const t0=(w-t)+i*gap+warn;T(list,src+'>rain',x-22,GR-110,44,110,t0,t0+.15,{once:true});});
+  if(e.type==='axeman'){
+   if(st==='chop'||st==='rush'){if(t<w+m.on){const f=t<w*.8-.03?0:e.face,step=st==='rush'?m.step:26;box(f,[m.box[0],m.box[1]+step,m.box[2],m.box[3]],w-t,w+m.on-t);}
+    if(st==='rush'&&(e.hitN|0)<1){const t0=Math.max(0,w+m.on-t),f=e.face||tw;box(0,[m.box[0],m.box[1]+m.step*2,m.box[2],m.box[3]],t0+m.w2/s-.02,t0+m.w2d/s+m.on);}}
+   else if(st==='sweep'){if(t<w+m.on){const f=t<w*.85-.03?0:e.face;box(f,[m.box[0],m.box[1]+30,m.box[2],m.box[3]],w-t,w+m.on-t);}}
+   else if(st==='log'){if(!e.did){const f=t<w*.8-.03?tw:e.face;T(list,src+'>log',e.x+f*50-28,GR-46,56,46,w-t,w-t+2.6,{vx:f*m.v*s});}}
+   else if(st==='charge'){if(t<w){const f=t<w-.03?tw:e.face;T(list,src,e.x-34,e.y-140,68,140,w-t,w+m.on-t,{melee:true,once:true,vx:f*m.v*s});}
+    else if(t<w+m.on)T(list,src,e.x-34,e.y-140,68,140,0,w+m.on-t,{melee:true,once:true,vx:e.face*m.v*s});}
+  }else if(e.type==='toad'){
+   if(st==='tongue'){if(t<w+m.on){const f=t<w*.8-.03?0:e.face;box(f,m.box,w-t,w+m.on-t);}}
+   else if(st==='slide'){if(t<w){const f=t<w-.03?tw:e.face;T(list,src,e.x-80,e.y-78,160,78,w-t,w+m.on-t,{melee:true,once:true,vx:f*m.v*s});}
+    else if(t<w+m.on)T(list,src,e.x-80,e.y-78,160,78,0,w+m.on-t,{melee:true,once:true,vx:e.face*m.v*s});}
+   else if(st==='croak'){if(!e.did)T(list,src+'>burst',e.x-m.r,GR-80,2*m.r,80,w-t,w-t+.12,{once:true});}
+   else if(st==='spit'){if(!e.did)rainT([-1,0,1].map(i=>clamp(P.x+i*m.spread,ar.l+40,ar.r-40)),m.gap,m.warn);}
+   else if(st==='leap'&&!e.landed){const tx=e.tx!==undefined?e.tx:clamp(P.x,ar.l+70,ar.r-70),Tl=w+m.air-t;
+    T(list,src+'>body',tx-70,GR-110,140,110,Math.max(0,w+m.air*.55-t),Tl,M);
+    T(list,src+'>burst',tx-m.r,GR-80,2*m.r,80,Tl,Tl+.12,{once:true});
+    for(const d of [-1,1])T(list,src+'>wave',tx+d*30-18,GR-42,36,42,Tl,Tl+1,{vx:d*m.wv*s});}
+  }else if(e.type==='hanba'){
+   if(st==='claw'){const lv=m.v*s*.7;
+    if(t<w+m.on){const f=t<w*.85-.03?0:e.face;if(t<w){const [x,ww]=front(e,f,m.box[0],m.box[1]+lv*m.on);T(list,src,x,e.y-m.box[3],ww,m.box[3]-m.box[2],w-t,w+m.on-t,M);}
+     else{const [x,ww]=front(e,e.face,m.box[0],m.box[1]);T(list,src,x,e.y-m.box[3],ww,m.box[3]-m.box[2],0,w+m.on-t,{melee:true,once:true,vx:e.face*lv});}}
+    if(e.phase===2&&(e.hitN|0)<1){const t0=Math.max(0,w+m.on-t)+m.w2/s,x0=t<w+m.on?e.x+(e.face||tw)*lv*m.on:e.x;
+     T(list,src+'+',x0-m.box[1]-lv*m.on,e.y-m.box[3],2*(m.box[1]+lv*m.on),m.box[3]-m.box[2],t0,t0+m.on,M);}}
+   else if(st==='fissure'){if(!e.did){const f=t<w*.8-.03?tw:e.face;for(const d of e.phase===2?[f,-f]:[f])T(list,src+'>wave',e.x+d*40-18,GR-42,36,42,w-t,w-t+m.life,{vx:d*m.v*s});}}
+   else if(st==='embers'){if(!e.did)rainT(m.spread.map(o=>clamp(P.x+o,ar.l+40,ar.r-40)),m.gap,m.warn);}
+   else if(st==='drain'){if(!e.did)T(list,src+'>burst',e.x-m.r,GR-80,2*m.r,80,w-t,w-t+.12,{once:true});}
+   else if(st==='dive'&&!e.landed){const t1=w+m.rise/s,t2=t1+m.hang/s,t3=t2+m.on/s,tx=e.tx!==undefined?e.tx:clamp(P.x,ar.l+50,ar.r-50),pad=t<t2-.08?30:0;
+    T(list,src+'>body',tx-35-pad,GR-150,70+2*pad,150,Math.max(0,t2-t),t3-t,M);
+    T(list,src+'>burst',tx-m.r-pad,GR-80,2*(m.r+pad),80,t3-t,t3-t+.12,{once:true});}
   }
  }
  function generic(b,e,list,tw,src,M){ // unknown enemy type: learned hit timings, then guesses from its state name and speed
@@ -232,6 +271,7 @@ function installBot(opts){
    if(b.pmiss.has(p))continue; // overlooked (miss=)
    switch(GEN.has(p.kind)?'?':p.kind){
     case 'quake':break; // the player's own 裂地
+    case 'log':if(!p.hit)T(list,'log',p.x-28,GR-46,56,46,0,p.life,{vx:p.vx||0});break; // 斷斧樵's 滾木: rolls along the ground (jump it or dodge)
     case 'wave':T(list,'wave',p.x-18,GR-42,36,42,0,p.life,{vx:p.vx||0});break;
     case 'burst':if(!p.spent){const r=p.r||130;T(list,'burst',p.x-r,GR-80,2*r,80,0,p.life+1/60,{once:true});}break;
     case 'arrow':T(list,'arrow',p.x-14,p.y-4,28,8,0,p.life,{vx:p.vx||0});break;
@@ -307,6 +347,16 @@ function installBot(opts){
      st==='spin'?(1.4-t)+Math.min(Math.max(0,e.cd),.6)/A+1.09:st==='hurt'?(e.stun-t)+.5/A+1.09:st==='stagger'?(1.6-t)+.45+1.09:1;break;
    case 'beetle':r=st==='crawl'?Math.max(0,e.cd)/A+.65:st==='curl'?.7-t:st==='roll'?0:st==='skid'?(.95/A-t)+1.2/A+.65:st==='vent'?.65-t:st==='venting'?(.5-t)+1.3/A+.65:
      st==='hurt'?(e.stun-t)+.4/A+.65:st==='stagger'?(1.3-t)+.5/A+.65:1;break;
+   case 'axeman':case 'toad':case 'hanba':{ // 頭目 (12d): cooldowns run at aggr()*ngPace() like the bosses' (no per-boss pace)
+    const D=SUBM[e.type]||{},m=D[st],A2=ag()*ngPace(),nx=(e.type==='hanba'?.5:e.type==='toad'?.45:.5)/s,nxt=.35/s/A2+nx;
+    if(st==='lair')r=9;else if(st==='intro')r=(1.5-t)+.45/A2+nx;else if(st==='idle')r=Math.max(0,e.cd)/A2+nx;
+    else if(st==='recover')r=(e.rec-t)+nxt;else if(st==='stagger')r=(1.3-t)+.35/A2+nx;else if(st==='roar')r=(1.2-t)+.3/A2+nx;
+    else if(!m)r=.45;
+    else if(st==='leap')r=e.landed?.1:Math.max(0,e.w+m.air*.55-t);
+    else if(st==='dive')r=e.landed?.1:Math.max(0,e.w+(m.rise+m.hang)/s-t);
+    else if(m.on&&m.box)r=t<e.w+m.on?Math.max(0,e.w-t):(st==='rush'||(st==='claw'&&e.phase===2))&&(e.hitN|0)<1?.3:m.rec/s+nxt;
+    else r=Math.max(0,e.w+.2-t)+m.rec/s+nxt; // ranged moves: their projectiles are threats of their own
+    break;}
    case 'shade':if(st==='thrust'&&M12){r=t<e.wind+.12?Math.max(0,e.wind-t):Math.max(0,e.wind+M12.SH_THR.spinAt-t);break;}
     if(st==='pole'&&M12){r=e.landed?.3:Math.max(0,M12.SH_POLE.drop/s+M12.SH_POLE.fall-t-.1);break;}
     // falls through to the learned / guessed timing
@@ -342,7 +392,7 @@ function installBot(opts){
  }
 
  function newBrain(SKILL){
-  const b={H:{},SKILL,learn:{},hits:{},shits:{},errs:new Set(),seen:new WeakMap(),pmiss:new WeakSet(),emiss:new WeakMap(),clock:0,
+  const b={H:{},SKILL,learn:{},hits:{},shits:{},uhits:{},errs:new Set(),seen:new WeakMap(),pmiss:new WeakSet(),emiss:new WeakMap(),clock:0,
    stats:{spirit:{},spell:0,clone:0,dodge:0,perfect:0,counter:0,heal:0},
    prevHp:-1,prevP:null,prevPState:'idle',prevSt:100,prevX:0,prevY:GR,lastThreats:[],
    atkCd:0,heavyT:0,healCd:0,cycleCd:0,jit:.1,waiting:false,lastMode:''};
@@ -371,7 +421,8 @@ function observe(b){
     key=bs.type+':'+bs.state+(bs.phase===2?'*':'')+'|ps='+b.prevPState+(b.prevSt<16?'|LOWST':'')+'|bt='+(bs.state==='slash'?(Math.round((bs.t-bs.wind)*10)/10):'-')+(/slash|peck|combo/.test(bs.state)?'|c='+(bs.combo|0):'')+'|via='+v;}
    else key=via||g.enemies.filter(e=>!e.dead&&Math.abs(e.x-P.x)<260).map(e=>e.type+':'+e.state).join('/')||'?';
    b.hits[key]=(b.hits[key]||0)+1;
-   if(!bs){const sk=blame(b);b.shits[sk]=(b.shits[sk]||0)+1;} // stage hits by attacker, independent of what the bot saw
+   const su=g.sub;if(su&&su.on&&su.e){const uk=su.e.type+':'+(su.e.lastAtk||su.e.state);b.uhits[uk]=(b.uhits[uk]||0)+1;} // 頭目 hits by the move that dealt them
+   if(!bs&&!(g.sub&&g.sub.on)){const sk=blame(b);b.shits[sk]=(b.shits[sk]||0)+1;} // (頭目 hits are counted apart, by move) // stage hits by attacker, independent of what the bot saw
    if(!via||/\?$/.test(via)){ // learn the timing of unknown enemies' attacks
     let ne=null,nd=420;for(const e of g.enemies){if(!alive(e)||(KNOWN[e.type]&&!GEN.has(e.type)))continue;const d=Math.abs(e.x-b.prevX);if(d<nd){nd=d;ne=e;}}
     if(ne){const k=ne.type+':'+ne.state,L=b.learn[k];b.learn[k]={t:Math.min(L?L.t:9,Math.max(0,ne.t-.03)),d:Math.max(L?L.d:0,nd+20)};}}
@@ -536,12 +587,14 @@ function storyRuns({d,N,SKILL,PRI,NG}){
  return out;
  function cycle(){
   const b=__bot.newBrain(SKILL);
-  let t=0,deaths={1:0,2:0,3:0},bossDeaths={1:0,2:0,3:0},fail=null,shopped={},stuckT=0,lastX=0,steps=0;
+  let t=0,deaths={1:0,2:0,3:0},bossDeaths={1:0,2:0,3:0},subDeaths={1:0,2:0,3:0},fail=null,shopped={},stuckT=0,lastX=0,steps=0;
   // per chapter: hits / damage taken on the stage and in the boss arena, time spent in boss fights (all attempts) and in the winning one
-  const M={};for(const c of [1,2,3])M[c]={sh:0,sd:0,bh:0,bd:0,bt:0,bw:0,cur:0};
+  const M={};for(const c of [1,2,3])M[c]={sh:0,sd:0,bh:0,bd:0,bt:0,bw:0,cur:0,uh:0,ud:0,ut:0,uw:0,ucur:0}; // u*: the 頭目 fight (12d)
   let pP=null,pHp=0;
   const track=()=>{const P=g.P,c=g.worldCh,m=M[c];if(!m)return;
-   if(P&&P===pP&&P.hp<pHp){if(g.bossStarted){m.bh++;m.bd+=pHp-P.hp;}else{m.sh++;m.sd+=pHp-P.hp;}}
+   const su=g.sub,subOn=!!(su&&su.on);
+   if(P&&P===pP&&P.hp<pHp){if(g.bossStarted){m.bh++;m.bd+=pHp-P.hp;}else if(subOn){m.uh++;m.ud+=pHp-P.hp;}else{m.sh++;m.sd+=pHp-P.hp;}}
+   if(subOn&&g.mode==='play'){m.ut+=dt;m.ucur+=dt;}else if(m.ucur>0){if(g.mode!=='dead'&&su&&su.e&&su.e.dead)m.uw=m.ucur;m.ucur=0;}
    pP=P;pHp=P?P.hp:0;
    if(g.bossStarted&&g.mode==='play'){m.bt+=dt;m.cur+=dt;}
    if(g.mode==='clear'||g.mode==='win'){if(m.cur>0){m.bw=m.cur;m.cur=0;}}else if(g.mode==='dead'||!g.bossStarted)m.cur=0;};
@@ -553,19 +606,19 @@ function storyRuns({d,N,SKILL,PRI,NG}){
    const P=g.P,m=g.mode;
    if(m==='win')break;
    if(m==='story'){b.tick(dt);g.press('start');g.release('start');g.step(dt);continue;}
-   if(m==='dead'){b.tick(dt);if(g.deadT>1.3){deaths[g.worldCh]++;if(g.bossStarted)bossDeaths[g.worldCh]++;g.press('start');g.release('start');}g.step(dt);if(deaths[1]+deaths[2]+deaths[3]>40){fail='deaths';break;}continue;}
+   if(m==='dead'){b.tick(dt);if(g.deadT>1.3){deaths[g.worldCh]++;if(g.bossStarted)bossDeaths[g.worldCh]++;else if(g.sub&&g.sub.on)subDeaths[g.worldCh]++;g.press('start');g.release('start');}g.step(dt);if(deaths[1]+deaths[2]+deaths[3]>40){fail='deaths';break;}continue;}
    if(m==='clear'){b.tick(dt);g.step(dt);if(steps%30===0){g.press('start');g.release('start');}continue;}
    if(g.shopOpen){b.tick(dt);
     let bought=true;while(bought){bought=false;for(const i of PRI){const it=g.UPG[i];const lv=g.run.up[it.id]||0;const c=Math.round(it.cost*(1+lv*.8));if(lv<it.max&&g.run.ess>=c){g.buy(i);bought=true;break;}}}
     g.closeShop();b.forget();g.step(dt);continue;}
-   const E=g.enemies.filter(e=>!e.dead&&e.state!=='dying');
+   const E=g.enemies.filter(e=>!e.dead&&e.state!=='dying'&&!e.held&&e.state!=='lair');
    if(!g.bossStarted&&Math.abs(P.x-g.SHRINE_X)<50&&!shopped[g.worldCh+'s']&&E.every(e=>Math.abs(e.x-P.x)>500)&&['idle','run'].includes(P.state)){shopped[g.worldCh+'s']=1;b.releaseAll();g.openShop(1);g.step(dt);continue;}
    b.tick(dt,adv);
    if(steps%300===0){if(Math.abs(P.x-lastX)<5&&E.length===0&&!g.bossStarted)stuckT++;else stuckT=0;lastX=P.x;if(stuckT>6){fail='stuck@'+Math.round(P.x);break;}}
    g.step(dt);
   }
   b.releaseAll();
-  return {hits:b.hits,shits:b.shits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout':null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],
+  return {hits:b.hits,shits:b.shits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout':null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],ud1:subDeaths[1],ud2:subDeaths[2],ud3:subDeaths[3],uhits:b.uhits,
    ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),ess:g.run?g.run.ess:0,ch:g.worldCh,ng:g.run?g.run.ng||0:0,stats:b.stats,errs:[...b.errs],M};
  }
 }
@@ -680,6 +733,8 @@ function spiritSummary(res){
 }
 function stageLine(res){const agg={};res.forEach(r=>Object.entries(r.shits||{}).forEach(([k,v])=>agg[k]=(agg[k]||0)+v));const tot=Object.values(agg).reduce((a,c)=>a+c,0)||1;
  return 'STAGE HITS '+Math.round(tot)+' total: '+Object.entries(agg).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>k+' '+Math.round(v/tot*100)+'%').join(', ');}
+function subLine(res){const agg={};res.forEach(r=>Object.entries(r.uhits||{}).forEach(([k,v])=>agg[k]=(agg[k]||0)+v));const tot=Object.values(agg).reduce((a,c)=>a+c,0);
+ return '頭目 HITS '+tot+' total'+(tot?': '+Object.entries(agg).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+Math.round(v/tot*100)+'%').join(', '):'');}
 function hitsLine(res){const agg={};res.forEach(r=>Object.entries(r.hits||{}).forEach(([k,v])=>agg[k]=(agg[k]||0)+v));return 'HITS '+JSON.stringify(Object.entries(agg).sort((a,b)=>b[1]-a[1]).slice(0,14));}
 async function freshPage(b,errs){
  const pg=await b.newPage({viewport:{width:960,height:540}});
@@ -701,8 +756,10 @@ async function freshPage(b,errs){
    const w=res.filter(r=>r.won).length,avg=k=>avgOf(res,k);
    console.log(hitsLine(res));
    console.log(stageLine(res));
+   console.log(subLine(res));
    const mAvg=(c,k)=>(res.reduce((a,r)=>a+r.M[c][k],0)/Math.max(1,res.length));
    console.log('  per ch: '+[1,2,3].map(c=>`ch${c} stage hits ${mAvg(c,'sh').toFixed(1)} (dmg ${mAvg(c,'sd').toFixed(0)}) | boss hits ${mAvg(c,'bh').toFixed(1)} (dmg ${mAvg(c,'bd').toFixed(0)}) fight ${mAvg(c,'bw').toFixed(1)}s (all tries ${mAvg(c,'bt').toFixed(1)}s)`).join('  ;  ')+`  heals ${avgOf(res.map(r=>({h:r.stats.heal})),'h')}`);
+   console.log('  頭目: '+[1,2,3].map(c=>`ch${c} hits ${mAvg(c,'uh').toFixed(1)} (dmg ${mAvg(c,'ud').toFixed(0)}) fight ${mAvg(c,'uw').toFixed(1)}s (all tries ${mAvg(c,'ut').toFixed(1)}s) deaths ${avgOf(res,'ud'+c)}`).join('  ;  '));
    console.log(`diff ${d}: win ${w}/${res.length}  avgTime ${avg('t')}s  deaths ${avg('deaths')} (ch1 ${avg('d1')}, ch2 ${avg('d2')}, ch3 ${avg('d3')}; boss1 ${avg('bd1')}, boss2 ${avg('bd2')}, boss3 ${avg('bd3')})  ups ${avg('ups')}  ${spiritSummary(res)}  fails:`,[...new Set(res.filter(r=>r.fail).map(r=>r.fail))].join(','));
   }
   await pg.close();

@@ -1279,10 +1279,10 @@ function drawStats(){
     ctx.textAlign='center';ctx.fillStyle=v?'#ffe6a0':dim;ctx.font='900 21px '+FONT;ctx.fillText(v,x,y+70);ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText(n,x,y+91);});
   // 斬妖錄: every kind of enemy, bosses in gold (旅程 + 挑戰)
   y=220;const kinds=[...LORE.filter(l=>l.id!=='player').map(l=>l.id)];kinds.splice(kinds.indexOf('ash')+1,0,'cinder');
-  const kills=sum(S.kills),bossN=sum(S.boss)+sum(S.bossRush)+sum(S.bossRing);statPanel(R,y,CW,194,'妖','斬妖錄','小妖 '+kills+' · 妖王 '+bossN);const nc=kinds.length>14?3:2,half=Math.ceil(kinds.length/nc),cw=(CW-36)/nc;   // 17 kinds: three columns of six
-  kinds.forEach((id,i)=>{const col=Math.floor(i/half),row=i%half,x=R+18+col*(cw+(nc>2?6:22)),yy=y+66+row*(nc>2?21:18.6),bs=!!BOSS_CH[id],n=bs?(S.boss[id]||0)+(S.bossRush[id]||0)+(S.bossRing[id]||0):S.kills[id]||0,
+  const kills=sum(S.kills),bossN=sum(S.boss)+sum(S.bossRush)+sum(S.bossRing);statPanel(R,y,CW,194,'妖','斬妖錄','小妖 '+kills+' · 妖王 '+bossN);const nc=kinds.length>14?3:2,half=Math.ceil(kinds.length/nc),cw=(CW-36)/nc,rh=nc>2?(half>6?18.4:21):18.6;   // 20 kinds: three columns of seven
+  kinds.forEach((id,i)=>{const col=Math.floor(i/half),row=i%half,x=R+18+col*(cw+(nc>2?6:22)),yy=y+(half>6?62:66)+row*rh,bs=!!BOSS_CH[id],sb=!!SUB_DEF[id],n=bs?(S.boss[id]||0)+(S.bossRush[id]||0)+(S.bossRing[id]||0):S.kills[id]||0,
       seen=n>0||(id==='cinder'?loreHas('ash'):loreHas(id)),sh=id==='shade';
-    ctx.textAlign='left';ctx.font=(bs?'900 ':'500 ')+'14px '+FONT;ctx.fillStyle=!seen&&!(sh&&shadeOpen())?dim:bs?'#d9a441':'#c9bfa8';
+    ctx.textAlign='left';ctx.font=(bs?'900 ':'500 ')+'14px '+FONT;ctx.fillStyle=!seen&&!(sh&&shadeOpen())?dim:bs?'#d9a441':sb?'#d98a5a':'#c9bfa8';   // 頭目 in vermilion
     ctx.fillText(seen||(sh&&shadeOpen())?statName(id):'？？？',x,yy);
     ctx.textAlign='right';ctx.font='900 15px '+FONT;
     if(sh&&!n){ctx.fillStyle=shadeOpen()?'rgba(192,54,44,.85)':dim;ctx.font='500 13px '+FONT;ctx.fillText(shadeOpen()?'待降伏':'未現身',x+cw,yy);}
@@ -1993,12 +1993,12 @@ const SUB_DEF={
   hanba:{ch:3,name:'涸河魃',sub:'一口飲河 · 谷中頭目',seal:'魃',hp:600,stag:1.2,mass:1.2,last:'……水……原來是這個味道。'}};
 const SUB_OF={1:'axeman',2:'toad',3:'hanba'};
 const SUBM={
-  axeman:{chop:{w:.62,on:.14,rec:.85,dmg:20,box:[-10,150,0,170],cue:'glint'},sweep:{w:.55,on:.2,rec:.5,dmg:16,box:[-40,190,0,64],cue:'heave'},
+  axeman:{chop:{w:.62,on:.14,rec:.85,dmg:20,box:[-10,150,0,170],cue:'glint'},sweep:{w:.62,on:.2,rec:.55,dmg:16,box:[-40,190,0,64],cue:'heave'},
     log:{w:.75,rec:.55,dmg:14,v:430,cue:'creak'},charge:{w:.5,on:.42,rec:.6,dmg:17,box:[-30,46,0,140],v:620,cue:'growl'},
     rush:{w:.45,w2:.38,w2d:.62,on:.12,rec:.95,dmg:18,box:[-10,150,0,170],step:90,cue:'glint'}},
-  toad:{tongue:{w:.5,on:.18,rec:.55,dmg:14,box:[40,340,38,72],cue:'glint'},leap:{w:.45,air:.72,rec:.7,dmg:16,h:220,r:120,bdmg:18,wdmg:12,wv:340,cue:'heave'},
+  toad:{tongue:{w:.56,on:.18,rec:.6,dmg:14,box:[40,340,38,72],cue:'glint'},leap:{w:.45,air:.72,rec:.7,dmg:16,h:220,r:120,bdmg:18,wdmg:12,wv:340,cue:'heave'},
     spit:{w:.6,rec:.5,dmg:13,warn:.8,gap:.15,spread:110,cue:'hiss'},croak:{w:.8,rec:1,dmg:16,r:150,cue:'ashIn'},slide:{w:.45,on:.6,rec:.6,dmg:15,box:[-60,84,0,70],v:560,cue:'swoop'}},
-  hanba:{claw:{w:.42,w2:.3,on:.3,rec:.5,dmg:15,box:[0,92,20,120],v:950,cue:'growl'},fissure:{w:.6,rec:.55,dmg:15,v:480,life:1.25,cue:'heave'},
+  hanba:{claw:{w:.55,w2:.38,on:.3,rec:.6,dmg:15,box:[0,92,20,120],v:880,cue:'growl'},fissure:{w:.6,rec:.55,dmg:15,v:480,life:1.25,cue:'heave'},
     embers:{w:.7,rec:.6,dmg:13,warn:.75,gap:.12,spread:[-150,-50,50,150],cue:'fuse'},dive:{w:.35,rise:.4,hang:.35,on:.2,rec:.75,dmg:18,r:90,bdmg:16,h:260,cue:'swoop'},
     drain:{w:.9,rec:.9,dmg:18,r:150,cue:'ashIn'}}};
 const subHere=()=>!!run&&!run.rush&&!run.dojo&&!run.ring&&!!SUB_OF[worldCh];
@@ -2063,7 +2063,7 @@ function updateAxeman(e,dt){
   if(subCommon(e,dt)){subPost(e,dt);return;}
   const M=SUBM.axeman,ad=Math.abs(P.x-e.x),s=e.spd,w=e.w,m=M[e.state];
   switch(e.state){
-    case 'idle':if(subIdle(e,dt,140,80))subGo(e,ad<210?subPick(e,e.phase===2?[['rush',3],['chop',3],['sweep',3]]:[['chop',5],['sweep',4]]):ad<430?subPick(e,[['charge',4],['log',3],['sweep',1]]):subPick(e,[['log',5],['charge',4]]));break;
+    case 'idle':if(subIdle(e,dt,140,80))subGo(e,ad<210?subPick(e,e.phase===2?[['rush',3],['chop',3],['sweep',2]]:[['chop',4],['sweep',3]]):ad<430?subPick(e,[['charge',4],['log',3],['sweep',1]]):subPick(e,[['log',5],['charge',4]]));break;
     case 'chop':case 'rush':{
       if(e.t<w*.8)subFace(e);
       e.vx=e.t>w-.12&&e.t<w?e.face*(e.state==='rush'?m.step/.12:220):e.vx*.8;
@@ -2092,7 +2092,7 @@ function updateToad(e,dt){
   const M=SUBM.toad,ad=Math.abs(P.x-e.x),s=e.spd,w=e.w,m=M[e.state];
   switch(e.state){
     case 'idle':if(subIdle(e,dt,200,55))subGo(e,ad<190?subPick(e,e.phase===2?[['croak',3],['tongue',2],['leap',2],['slide',2]]:[['croak',3],['tongue',3],['leap',2]]):
-      ad<380?subPick(e,e.phase===2?[['tongue',4],['leap',3],['spit',3],['slide',2]]:[['tongue',4],['leap',3],['spit',3]]):subPick(e,e.phase===2?[['spit',3],['leap',3],['slide',3]]:[['spit',4],['leap',4],['tongue',1]]));break;
+      ad<380?subPick(e,e.phase===2?[['tongue',3],['leap',3],['spit',3],['slide',2]]:[['tongue',3],['leap',3],['spit',3]]):subPick(e,e.phase===2?[['spit',3],['leap',3],['slide',3]]:[['spit',4],['leap',4],['tongue',1]]));break;
     case 'tongue':if(e.t<w*.8)subFace(e);e.vx=0;
       if(e.t>=w&&!e.did){e.did=1;sfx.claw(1);}
       if(e.t>=w+m.on)subEnd(e,m.rec);break;
@@ -2127,8 +2127,8 @@ function updateHanba(e,dt){
   if(subCommon(e,dt)){subPost(e,dt);return;}
   const M=SUBM.hanba,ad=Math.abs(P.x-e.x),s=e.spd,w=e.w,m=M[e.state];
   switch(e.state){
-    case 'idle':if(subIdle(e,dt,170,110))subGo(e,ad<180?subPick(e,e.phase===2?[['claw',3],['drain',3],['fissure',2],['dive',2]]:[['claw',4],['fissure',3],['dive',2]]):
-      ad<420?subPick(e,[['claw',3],['fissure',3],['embers',2],['dive',2]]):subPick(e,[['embers',4],['dive',3],['fissure',3]]));break;
+    case 'idle':if(subIdle(e,dt,170,110))subGo(e,ad<180?subPick(e,e.phase===2?[['claw',2],['drain',3],['fissure',2],['dive',2]]:[['claw',3],['fissure',3],['dive',2]]):
+      ad<420?subPick(e,[['claw',2],['fissure',3],['embers',2],['dive',2]]):subPick(e,[['embers',4],['dive',3],['fissure',3]]));break;
     case 'claw':
       if(e.t<w){e.vx=0;if(e.t<w*.85)subFace(e);}
       else if(e.t<w+m.on){if(!e.did){e.did=1;sfx.claw(e.hitN);}e.vx=e.face*m.v*s*(1-.6*(e.t-w)/m.on);
@@ -10813,7 +10813,7 @@ Object.defineProperties(window.__game,{env:{get:()=>ENV},envEvent:{value:k=>envE
 // 頭目 hooks: sub (this stage's 頭目, whether its fight is on, its shrine lit, the arena walls' fade), SUB_AT / SUB_DEF / SUBM (places, names, move data),
 // subStart() to open the fight now, checkpoint (where a death sends you back to: 'start' / 'mid' / 'shrine'), cine (the name card on screen)
 Object.defineProperties(window.__game,{sub:{get:()=>({e:subE,on:subOn,midLit,wall:subWall,beaten:run?run.subs|0:0})},SUB_AT:{value:SUB_AT},SUB_DEF:{value:SUB_DEF},SUBM:{value:SUBM},
-  subStart:{value:()=>subStart()},checkpoint:{get:()=>checkpoint},cine:{get:()=>cine&&{name:cine.name.join(''),small:cine.small,seal:cine.seal,t:cine.t}}});
+  subStart:{value:()=>subStart()},subMove:{value:(n,ph)=>{const e=subE;if(!e||e.dead||!SUBM[e.type][n])return false;if(ph){e.phase=ph;e.spd=ph===2?1.12:1;}subGo(e,n);return true;}},checkpoint:{get:()=>checkpoint},LORE:{value:LORE},ACH:{value:ACH},loreGot:{get:()=>[...loreSet]},achGot:{get:()=>[...achSet]},cine:{get:()=>cine&&{name:cine.name.join(''),small:cine.small,seal:cine.seal,t:cine.t}}});
 // 法寶 hooks: the collection, this stage's sites, the trial and the pickup card; ST to check the effects
 Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
   RELICS:{value:RELICS},RELIC_SITES:{value:RELIC_SITES},relicToggle:{value:relicToggle},ST:{get:()=>ST}});
