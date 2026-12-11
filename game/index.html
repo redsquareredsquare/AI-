@@ -351,7 +351,8 @@ const PR=[1,1.2,1.335,1.5,1.8,2,2.4,2.67];
 // boss wind-up -> cue family: glint = melee swing / thrown blade, growl = lunge / leap, flap = taking off, gust = wind AoE,
 // heave = ground slam / sweep, rumble = falling meteors (the minions use the same families: draw = aimed shot, fuse / ashIn = burst,
 // tremor = under the ground, swoop = a dive from the air)
-const TELL={slash:'glint',throw:'glint',peck:'glint',leap:'growl',dash:'growl',rise:'flap',gust:'gust',storm:'gust',slam:'heave',sweep:'heave',meteor:'rumble'};
+const TELL={slash:'glint',throw:'glint',peck:'glint',leap:'growl',dash:'growl',rise:'flap',gust:'gust',storm:'gust',slam:'heave',sweep:'heave',meteor:'rumble',
+  cleave:'heave',fang:'growl',rings:'gust',pound:'heave',core:'rumble'};   // 12c moves
 // an enemy's wind-up cue, panned toward it (screen x); minions share a ceiling of 3 cues per 0.3 s so a crowd never smears the tells
 function cue(e,name,a){if(!ac||!e||!sfx[name])return;if(!isBoss(e)&&!canPlay('cue',3,.3))return;
   const k=clamp((e.x-camX)/W,0,1);sfxOut=sfxP[Math.round(k*4)]||null;try{sfx[name](a);}finally{sfxOut=null;}}
@@ -1901,7 +1902,7 @@ function ngRemix(c,L){
   return L;
 }
 function resetWorld(cp){
-  proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;
+  proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];rageFx=null;banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;
   arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;
   applyStats();relicReset();impact=null;
   if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;if(run.trial&&run.trial.nogourd)P.gourd=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
@@ -2199,7 +2200,7 @@ function applyHits(hb,set,mult,ox,main){
 function castSpell(){
   if(run.trial&&run.trial.nospell){addText(P.x,P.y-120,'定身術已封','#9aa3a8',15);return;}   // 今日試煉 詞條 無定身術
   if(P.spellCd>0){addText(P.x,P.y-120,'定身術尚在冷卻','#9aa3a8',15);return;}
-  let best=null,bd=520;for(const e of enemies){if(e.dead||e.state==='dying'||e.held||e.under)continue;const d=Math.abs(e.x-P.x);if(d<bd){bd=d;best=e;}}
+  let best=null,bd=520;for(const e of enemies){if(e.dead||e.state==='dying'||e.held||e.under||(isBoss(e)&&e.state==='roar'))continue;const d=Math.abs(e.x-P.x);if(d<bd){bd=d;best=e;}}
   if(!best){addText(P.x,P.y-120,'無目標','#9aa3a8',16);return;}
   P.spellCd=ST.spellCd;best.frozen=(isBoss(best)?2.8:4)+ST.freeze;best.stun=0;best.downed=false;sfx.spell();
   burst(best.x,best.y-60,40,'#ffd36b',220,1);{const gb=enemyBox(best);glyphFx(best.x,gb.y-10,'定',isBoss(best)?110:66);}
@@ -2213,6 +2214,9 @@ function endClones(){clones.forEach(c=>burst(c.x,c.y-50,18,'#d9a441',140,.6));cl
 function damageEnemy(e,hb,mult,ox,main){
   if(e.held)return;   // frozen until its 法寶 trial wave starts
   if(e.state==='dying'||e.dead)return;
+  if(isBoss(e)&&e.state==='roar'){   // 怒變: the roar turns every blow aside (no damage, no poise, no stagger)
+    if(main&&clock-(e.immT||-9)>.35){e.immT=clock;const b=enemyBox(e);sparks(e.x-Math.sign(e.x-ox)*20,b.y+b.h*.45,8,'#ffd36b');sfx.clang();addText(e.x,b.y-24,'怒勢','#e0a060',20);hitstop=.03*stopK();}
+    return;}
   if(e.type==='shade'){if(e.state==='dodge'&&e.t<SHADE_INV){if(!e.evaded){e.evaded=true;addText(e.x,e.y-150,'識破','#c8382c',26);}return;}e.struck=true;}
   const xk=XEN[e.type]&&XEN[e.type].mult?XEN[e.type].mult(e,hb):1;   // 熔甲蟲: its shell (read before beetlePre cracks a plate)
   if((e.ward>0&&wardHit(e,hb,main,mult))||(XEN[e.type]&&XEN[e.type].pre&&XEN[e.type].pre(e,hb,main)))return;
@@ -2239,7 +2243,7 @@ function damageEnemy(e,hb,mult,ox,main){
   if(isBoss(e)){
     e.poise-=hb.heavy?40:9*mult;
     if(Math.random()<.3)inkSplat(e.x+rnd(-20,20),2,'40,8,6');
-    if(e.poise<=0&&!['stagger','roar','dying','leap','dive','rise','diveWind'].includes(e.state)){e.state='stagger';e.t=0;e.vx=dir*120;e.poise=100;sfx.stagger();addText(e.x,bx.y-40,'破勢','#ffd36b',28);flashFx=.1;kickZoom(1.08,.4);
+    if(e.poise<=0&&!['stagger','roar','dying','leap','dive','rise','diveWind','rebound'].includes(e.state)){e.state='stagger';e.t=0;e.vx=dir*120;e.poise=100;sfx.stagger();addText(e.x,bx.y-40,'破勢','#ffd36b',28);flashFx=.1;kickZoom(1.08,.4);
       impactFx(e.x,bx.y+bx.h*.42,'break',dir);inkBurst(e.x,bx.y+bx.h*.42,8,300,12);}
   }else if(e.frozen<=0){
     if(e.type==='shield'){
@@ -2321,6 +2325,8 @@ function enemyHit(e){
       if(e.state==='slash'&&e.t>=e.wind&&e.t<=e.wind+.17/s)return{x:e.face>0?e.x-10:e.x-185,y:e.y-170,w:195,h:170,dmg:18};
       if(e.state==='dash'&&e.dashStarted&&e.t<.45)return{x:e.x-60,y:e.y-150,w:120,h:150,dmg:19};
       if(e.state==='leap'&&e.t>.15&&!e.landed)return{x:e.x-50,y:e.y-150,w:100,h:150,dmg:16};
+      if(e.state==='cleave'&&e.t>=e.wind+WOLF.cleaveLunge*.5&&e.t<=e.wind+WOLF.cleaveLunge+WOLF.cleaveOn)return{x:e.face>0?e.x-20:e.x-WOLF.cleaveR,y:e.y-270,w:WOLF.cleaveR+20,h:270,dmg:22};   // tall: a jump or 立棍 does not clear it
+      if(e.state==='fang'&&e.lunging)return{x:e.x-60,y:e.y-150,w:120,h:150,dmg:15};
       return null;
     case 'golem':
       if(e.state==='slam'&&e.t>=e.wind&&e.t<=e.wind+.18)return{x:e.face>0?e.x+10:e.x-190,y:e.y-190,w:180,h:190,dmg:26};
@@ -2422,6 +2428,9 @@ function bossAttack(e,name){
   if(name==='slash')e.wind=.52/e.spd;
   if(name==='arc'){e.wind=.74/e.spd;cue(e,'glint');}
   if(name==='leap'){e.lx=e.x;e.tx=clamp(P.x,arena.l+60,arena.r-60);}
+  if(name==='cleave'){const H=WOLF.cleaveW[e.phase===2?1:0];e.wind=H[e.forceV!==undefined?e.forceV:Math.random()<.5?0:1]/e.spd;e.glinted=0;}   // 沉月斬: a short or a long hold, the same release tell
+  if(name==='fang'){e.n=0;e.lunging=0;e.glinted=0;}                // 焚月連牙 (phase 2)
+  e.forceV=undefined;
 }
 function updateBoss(e,dt){
   e.anim+=dt;e.t+=dt;const dx=P.x-e.x,ad=Math.abs(dx),s=e.spd;
@@ -2439,6 +2448,8 @@ function updateBoss(e,dt){
         else if(ad<520)pick=Math.random()<.5?'dash':'leap';
         else pick=e.phase===2&&e.hasBlade&&Math.random()<.4?'throw':'dash';
         if(pick===e.lastAtk&&pick!=='slash'&&Math.random()<.6)pick=ad<210?'slash':'dash';
+        if(e.hasBlade&&e.lastAtk!=='cleave'&&ad<330&&Math.random()<(e.phase===2?.16:.2))pick='cleave';   // 沉月斬 (either phase)
+        else if(e.phase===2&&e.lastAtk!=='fang'&&ad>150&&ad<620&&Math.random()<.17)pick='fang';      // 焚月連牙 (phase 2)
         if(ngOn()&&e.hasBlade&&e.lastAtk!=='arc'&&ad>130&&ad<640&&Math.random()<(e.phase===2?.2:.15))pick='arc';   // 二周目: 回月斬
         bossAttack(e,pick);
       }
@@ -2479,22 +2490,41 @@ function updateBoss(e,dt){
       else{e.vx*=.8;if(e.hasBlade){e.state='recover';e.t=0;}else if(e.t>4){e.hasBlade=true;proj=proj.filter(p=>p.kind!=='blade');}}
       break;
     case 'arc':bossArc(e,dt,face);break;
+    case 'cleave':{const w=e.wind;   // 沉月斬: the glaive held straight up (a short or a long hold), a glint 0.22 s before it falls, a lunge into the chop
+      if(e.t<w*.6)face();
+      e.vx=e.t>=w&&e.t<w+WOLF.cleaveLunge?e.face*WOLF.cleaveV*s:0;
+      if(e.t>=w-.22&&!e.glinted){e.glinted=1;cue(e,'glint');}
+      if(e.t<w&&Math.random()<.5)parts.push({x:e.x+e.face*rnd(-6,14),y:e.y-rnd(230,290),vx:rnd(-20,20),vy:-rnd(10,50),life:.5,max:.5,col:e.phase===2?'#ffb46a':'#f3edd8',r:rnd(1.2,2.6),g:0});
+      if(e.t>=w+WOLF.cleaveLunge&&!e.landed){e.landed=true;sfx.boom();shake=Math.max(shake,11);const cx=e.x+e.face*170;burst(cx,GROUND,26,e.phase===2?'#f0a14a':'#c9c2b0',300,.7,650);ring(cx,GROUND,170,e.phase===2?'rgba(255,150,70,.9)':'rgba(240,236,220,.9)');inkSplat(cx,6,'40,8,6');}
+      if(e.t>=w+.95/s){e.state='idle';e.t=0;e.cd=rnd(.5,.9)/s;}
+      break;}
+    case 'fang':{const n=e.n,W=WOLF.fangW[n]/s,L=WOLF.fangL[n];   // 焚月連牙: three lunges, short – short – long hold before the last
+      if(!e.lunging){e.vx*=.7;if(e.t<W*.7)face();
+        if(e.t>=W-.2&&e.glinted<=n){e.glinted=n+1;cue(e,n===2?'glint':'growl');}
+        if(e.t>=W){e.lunging=1;e.t=0;sfx.dash();}}
+      else{e.vx=e.face*WOLF.fangV[n]*s;if(Math.random()<.8)parts.push({x:e.x-e.face*rnd(0,40),y:GROUND-rnd(0,24),vx:-e.vx*.15,vy:-rnd(30,120),life:.5,max:.5,col:Math.random()<.5?'#ff8a3a':'#c8452f',r:rnd(2,4),g:0});
+        if(e.t>=L||e.x<=arena.l+50||e.x>=arena.r-50){e.lunging=0;e.t=0;e.vx*=.3;e.n++;if(e.n>=3){e.state='recover';e.t=-.4/s;}}}
+      break;}
     case 'recover':e.vx*=.85;if(e.t>.6/s){e.state='idle';e.t=0;e.cd=rnd(.4,1)/s;}break;
     case 'stagger':e.vx*=.9;if(e.t>1.5){e.state='idle';e.t=0;e.cd=.3;}break;
     case 'roar':e.vx=0;if(e.t>.2&&e.t<1.3&&Math.random()<.5)burst(e.x,e.y-100,2,'#c8452f',260,.6);
-      if(e.t>1.4){e.state='idle';e.t=0;e.cd=.4;}break;
+      rageTick(e,dt);break;
     case 'dying':e.vx=0;if(Math.random()<.4)burst(e.x+rnd(-30,30),e.y-rnd(20,150),3,'#c8452f',150,.8);
       if(e.t>2.2&&!e.dead){e.dead=true;burst(e.x,e.y-80,80,'#d9a441',400,1.4,300);inkBurst(e.x,e.y-90,22,380,16);wisps(e.x,e.y,14,50);inkSplat(e.x,14,'40,8,6');sfx.boom();bossDefeated(e);}break;
   }
   if(e.state!=='leap')e.x+=e.vx*dt;
   if(arena)e.x=clamp(e.x,arena.l+40,arena.r-40);
   if(e.phase===1&&e.hp<e.maxHp*.5&&!['dying','leap','throw'].includes(e.state)){
-    e.phase=2;e.spd=1.15;e.state='roar';e.t=0;e.frozen=0;e.y=GROUND;sfx.roar();sfx.gong();shake=14;kickZoom(1.14,1.4,{x:e.x,y:GROUND-110});showBanner(CH[1].boss,CH[1].rage,2.2);}
+    bossRage(e,1.15);sfx.roar();sfx.gong();kickZoom(1.18,RAGE.dur,{x:e.x,y:GROUND-110});showBanner(CH[1].boss,CH[1].rage,2.2);}
   if(e.phase===2&&Math.random()<.25)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(10,150),vx:rnd(-10,10),vy:-rnd(40,100),life:.7,max:.7,col:Math.random()<.5?'#f0a14a':'#c8452f',r:rnd(1,2.5),g:0});
   e.poise=Math.min(100,e.poise+6*dt);
 }
 function craneAttack(e,name){cue(e,'tell',name);e.state=name;e.t=0;e.vx=0;e.combo=0;e.lastAtk=name;e.fired=0;e.downed=false;e.mirror=0;if(name==='peck')e.wind=.55/e.spd;}
-function craneDive(e){cue(e,'swoop');e.state='diveWind';e.t=0;e.tx=clamp(P.x,arena.l+50,arena.r-50);e.sx=e.x;e.sy=e.y;}
+function craneDive(e,again){cue(e,'swoop');e.state='diveWind';e.t=0;e.tx=clamp(P.x,arena.l+50,arena.r-50);e.sx=e.x;e.sy=e.y;
+  if(again!==undefined)e.redive=again;}   // 回翔 (phase 2): true = after this dive it springs up and dives once more
+// 霜環三疊: frost bursts around the crane (proj 'nova'); each ring shows up CRANE_RINGS.warn before it bursts
+function craneRing(e,i){const R=CRANE_RINGS,r=R.r[e.phase===2?1:0][i];proj.push({kind:'nova',x:e.x,y:GROUND-60,r,t:0,warn:R.warn,dmg:R.dmg[i],hit:false,life:1,big:i===2});
+  sfx.flap();if(i===2)sfx.screech();ring(e.x,GROUND,r*.6,'rgba(200,236,255,.6)');}
 function volley(e){const n=e.phase===2?5:3;for(let i=0;i<n;i++){const tx=P.x+(i-(n-1)/2)*70,dx=tx-e.x,dy=GROUND-(e.y-60),d=Math.hypot(dx,dy)||1;
   proj.push({kind:'feather',x:e.x,y:e.y-60,vx:dx/d*480,vy:dy/d*480,life:2,dmg:12,ice:e.phase===2});}sfx.arrow();}
 function updateCrane(e,dt){
@@ -2510,6 +2540,7 @@ function updateCrane(e,dt){
         else if(ad<240)pick=Math.random()<.6?'peck':'gust';
         else pick=Math.random()<.5?'rise':Math.random()<.6?'gust':'peck';
         if(pick===e.lastAtk&&Math.random()<.6)pick=pick==='rise'?'peck':'rise';
+        if(e.lastAtk!=='rings'&&ad<320&&Math.random()<(e.phase===2?.17:.2))pick='rings';   // 霜環三疊 (either phase)
         if(ngOn()&&e.lastAtk!=='mirror'&&Math.random()<(e.phase===2?.26:.2)){craneAttack(e,'rise');e.mirror=1;e.lastAtk='mirror';}   // 二周目: 霜鏡分身
         else craneAttack(e,pick);}
       break;}
@@ -2537,7 +2568,7 @@ function updateCrane(e,dt){
       e.y=GROUND-180+Math.sin(e.t*4)*10;
       if(e.mirror){if(!e.fired){e.fired=1;spawnMirror(e);}if(e.t>1.5)craneDive(e);break;}   // the mirror clone replaces the volleys
       const n=Math.floor(e.t/(.75/s));if(n>e.fired){e.fired=n;volley(e);}
-      if(e.t>(e.phase===2?3.2:2.6))craneDive(e);
+      if(e.t>(e.phase===2?3.2:2.6))craneDive(e,e.phase===2&&Math.random()<.5);
       break;}
     case 'diveWind':e.vx*=.8;e.face=e.tx>e.x?1:-1;e.y=e.sy-ease(e.t/(.5/s))*30;
       if(e.t>=.5/s){e.state='dive';e.t=0;e.sx=e.x;e.sy=e.y;sfx.screech();}break;
@@ -2545,25 +2576,34 @@ function updateCrane(e,dt){
       if(k>=1){e.y=GROUND;sfx.boom();shake=11;burst(e.x,GROUND,26,'#9fb4bc',300,.8,700);ring(e.x,GROUND,160,'rgba(180,220,240,.85)');
         proj.push({kind:'burst',x:e.x,life:.12,dmg:18});
         if(e.phase===2)[-1,1].forEach(d=>proj.push({kind:'feather',x:e.x+d*40,y:GROUND-26,vx:d*520,vy:0,life:1.4,dmg:12,ice:true}));
-        e.state='landed';e.t=0;}
+        if(e.redive){e.redive=false;e.state='rebound';e.t=0;e.sy=e.y;cue(e,'flap');}   // 回翔: springs straight back up for a second dive
+        else{e.state='landed';e.t=0;}}
       break;}
-    case 'landed':e.vx*=.85;e.y=Math.min(GROUND,e.y+600*dt);if(e.t>1.3/s+(e.mirror?.55:0)){e.state='idle';e.t=0;e.cd=rnd(.4,.9)/s;e.mirror=0;}break;
+    case 'rebound':{const k=clamp(e.t/(.42/s),0,1);e.vx=0;face();e.y=GROUND-ease(k)*170;   // up again (no hitbox), then the usual dive tell
+      if(Math.random()<.5)parts.push({x:e.x+rnd(-40,40),y:e.y-rnd(40,120),vx:rnd(-30,30),vy:rnd(20,80),life:.4,max:.4,col:'#d8f0ff',r:rnd(1.5,3),g:0});
+      if(k>=1){craneDive(e,false);e.again=1;}break;}
+    case 'rings':{e.vx=0;if(e.t<.3)face();   // 霜環三疊: wings spread, three frost bursts around it
+      const R=CRANE_RINGS;for(let i=e.fired;i<3&&e.t>=(R.at[i]-R.warn)/s;i=e.fired){e.fired++;craneRing(e,i);}
+      if(Math.random()<.5)parts.push({x:e.x+rnd(-80,80),y:GROUND-rnd(0,30),vx:rnd(-60,60),vy:-rnd(20,90),life:.6,max:.6,col:'#e8f8ff',r:rnd(1.5,3),g:0});
+      if(e.t>=R.at[2]/s+.7/s){e.state='idle';e.t=0;e.cd=rnd(.6,1)/s;}
+      break;}
+    case 'landed':e.vx*=.85;e.y=Math.min(GROUND,e.y+600*dt);if(e.t>1.3/s+(e.mirror?.55:0)+(e.again?.35:0)){e.state='idle';e.t=0;e.cd=rnd(.4,.9)/s;e.mirror=0;e.again=0;}break;
     case 'storm':
       if(e.t<.6){e.y=GROUND-ease(e.t/.6)*200;e.vx=((arena.l+arena.r)/2-e.x)*1.5;}
       else{e.vx*=.9;e.y=GROUND-200+Math.sin(e.t*4)*8;const n=Math.floor((e.t-.6)/.18);
         if(n>=e.fired&&e.t<3){e.fired=n+1;proj.push({kind:'rain',x:Math.random()<.4?P.x+rnd(-40,40):rnd(arena.l+40,arena.r-40),t:0,warn:.7,dmg:14,hit:false,life:1});}}
-      if(e.t>3.6)craneDive(e);
+      if(e.t>3.6)craneDive(e,Math.random()<.5);
       break;
     case 'stagger':e.vx*=.9;e.y=Math.min(GROUND,e.y+500*dt);if(e.t>1.5){e.state='idle';e.t=0;e.cd=.3;}break;
     case 'roar':e.vx=0;e.y=GROUND;if(e.t>.2&&e.t<1.3&&Math.random()<.6)burst(e.x,e.y-110,2,'#bfe6ff',280,.7);
-      if(e.t>1.4){e.state='idle';e.t=0;e.cd=.4;}break;
+      rageTick(e,dt);break;
     case 'dying':e.vx=0;e.y=Math.min(GROUND,e.y+400*dt);if(Math.random()<.4)burst(e.x+rnd(-30,30),e.y-rnd(20,150),3,'#dfe3e4',150,.8);
       if(e.t>2.2&&!e.dead){e.dead=true;burst(e.x,e.y-80,80,'#d9a441',400,1.4,300);inkBurst(e.x,e.y-90,22,380,16);wisps(e.x,e.y,14,50);inkSplat(e.x,12,'20,24,30');sfx.boom();bossDefeated(e);}break;
   }
   if(e.state!=='dive')e.x+=e.vx*dt;
   if(arena)e.x=clamp(e.x,arena.l+40,arena.r-40);
-  if(e.phase===1&&e.hp<e.maxHp*.5&&['idle','landed','peck','gust','stagger'].includes(e.state)){
-    e.phase=2;e.spd=1.2;e.state='roar';e.t=0;e.frozen=0;e.y=GROUND;sfx.screech();sfx.gong();shake=14;kickZoom(1.14,1.4,{x:e.x,y:GROUND-110});showBanner(CH[2].boss,CH[2].rage,2.2);}
+  if(e.phase===1&&e.hp<e.maxHp*.5&&['idle','landed','peck','gust','stagger','rings'].includes(e.state)){
+    bossRage(e,1.2);e.mirror=0;e.again=0;sfx.screech();sfx.gong();kickZoom(1.18,RAGE.dur,{x:e.x,y:GROUND-110});showBanner(CH[2].boss,CH[2].rage,2.2);}
   if(e.phase===2&&Math.random()<.25)parts.push({x:e.x+rnd(-40,40),y:e.y-rnd(10,160),vx:rnd(-10,10),vy:-rnd(30,80),life:.8,max:.8,col:'#bfe6ff',r:rnd(1,2.5),g:0});
   e.poise=Math.min(100,e.poise+6*dt);
 }
@@ -2852,6 +2892,34 @@ const XEN={ // per-type hooks for damageEnemy (mult: damage factor, read first; 
 // 精穿山甲 surfaces twice (updatePango), 精寒鈴僧 mirror wards that answer the first light blow with a frost nova (mirrorNova),
 // 精燼魂 splits into three (ashDie). Boss moves: 蒼牙狼王 回月斬 (bossArc -> arc), 玄鶴禪仙 霜鏡分身 (spawnMirror -> mirror),
 // 熔山魔君 熔海三湧 (magma). 定身術 on a boss also halts its 二周目 projection (arc / mirror / magma).
+// ---- the bosses' new moves (12c) and the staged phase change (怒變) ----
+// 蒼牙狼王: 沉月斬 cleave (hold short / long, glint 0.22 s before the fall, tall: jump does not clear it), 焚月連牙 fang (phase 2: three lunges)
+const WOLF={cleaveW:[[.62,1.02],[.55,.95]],cleaveLunge:.1,cleaveV:560,cleaveOn:.14,cleaveR:250,fangW:[.5,.3,.62],fangL:[.2,.2,.3],fangV:[820,820,950]};
+// 玄鶴禪仙: 霜環三疊 rings (three frost bursts around itself, short – short – long; radius grows), 回翔 redive (phase 2: a second dive)
+const CRANE_RINGS={at:[.75,1.25,2.05],r:[[110,175,250],[120,190,270]],warn:.55,dmg:[12,12,16]};
+// 熔山魔君: 三連崩拳 pound (three fist bursts in front, short – short – long), 熔心爆 core (phase 2: three heartbeats pull you in, then a blast)
+const POUND={at:[.8,1.25,2.05],dx:[120,230,175],r:[80,80,125],warn:.55,dmg:[18,18,24]};
+const CORE={beats:[.45,.9,1.35],at:1.85,warn:1.25,r:235,pull:95,pullR:540,dmg:26};
+// 心猿: 戳棍・旋棍 thrust (a level-1 or level-2 charge, glint 0.2 s before the thrust, then a low spin both ways), 立棍・墜 pole (phase 2)
+const SH_THR={lv:[.55,.95],reach:[240,285],dmg:[16,20],on:.12,spinAt:.42,spinOn:.12,spinR:135,spinDmg:10};
+const SH_POLE={up:.3,top:.55,lock:.9,drop:1.2,fall:.2,H:150,r:150,dmg:22};
+// 怒變: at half health the boss roars in place for RAGE.dur s, invulnerable while state==='roar' (damageEnemy turns blows aside, 定身術
+// passes over it); every hostile projectile / zone in the air is cleared; a shockwave at RAGE.push shoves the monkey back without damage;
+// the arena changes (rageFx, drawn by drawRageGround / drawRageSky). The player keeps full control, so there is nothing to skip.
+const RAGE={dur:1.5,push:.28,pushT:.4,pushR:470,pushV:640,cd:.95};
+let rageFx=null;
+function bossRage(e,spd){
+  e.phase=2;e.spd=spd;e.state='roar';e.t=0;e.frozen=0;e.y=GROUND;e.vx=0;e.pushed=0;e.rolling=false;e.hasBlade=true;e.lunging=0;
+  proj=proj.filter(p=>p.kind==='quake');   // nothing hostile still in the air may land during or right after the roar
+  shake=Math.max(shake,14);rageFx={k:BOSS_CH[e.type]||worldCh,x:e.x,t:0,wave:-1};
+}
+function rageTick(e,dt){
+  if(e.t>=RAGE.push&&!e.pushed){e.pushed=1;if(rageFx)rageFx.wave=0;sfx.boom();sfx.gust();shake=Math.max(shake,12);ring(e.x,GROUND,RAGE.pushR,'rgba(255,240,210,.85)');
+    burst(e.x,GROUND-10,34,['#c8452f','#bfe6ff','#ff8a3a','#17151b'][(rageFx?rageFx.k:1)-1]||'#c8452f',420,.7,300);}
+  if(e.pushed&&e.t<RAGE.push+RAGE.pushT&&P&&P.state!=='dead'&&P.y>GROUND-60){const d=P.x-e.x;
+    if(Math.abs(d)<RAGE.pushR){const k=1-(e.t-RAGE.push)/RAGE.pushT,L=arena?arena.l+20:0,R=arena?arena.r-20:WORLD;P.x=clamp(P.x+(Math.sign(d)||-e.face)*RAGE.pushV*k*dt,L,R);}}
+  if(e.t>=RAGE.dur){e.state='idle';e.t=0;e.cd=Math.max(e.cd||0,RAGE.cd);}
+}
 const ngOn=()=>ngLv()>0;                    // story 二周目+, or a Boss 挑戰 fight in its 二周目 form (run.rushNg)
 const ngPace=()=>1+.22*ngLv();   // the bosses pick their next move sooner in each cycle
 const ARROW_FAN=[-.24,0,.1];                       // slopes (vy/vx): the high arrow catches a jump, the low one skims the shins
@@ -2925,7 +2993,7 @@ function updateNg(dt){
     }
   }
 }
-function golemAttack(e,name){cue(e,'tell',name);e.state=name;e.t=0;e.vx=0;e.lastAtk=name;e.fired=0;e.rolling=false;e.landed=false;e.dashStarted=false;
+function golemAttack(e,name){cue(e,'tell',name);e.state=name;e.t=0;e.vx=0;e.lastAtk=name;e.fired=0;e.rolling=false;e.landed=name==='pound'?0:false;e.boomed=false;e.dashStarted=false;
   e.wind=name==='slam'?.85/e.spd:name==='sweep'?.7/e.spd:0;}
 function updateGolem(e,dt){
   e.anim+=dt;e.t+=dt;const dx=P.x-e.x,ad=Math.abs(dx),s=e.spd;
@@ -2942,6 +3010,8 @@ function updateGolem(e,dt){
         else if(r<.28)pick='geyser';
         else pick=Math.random()<.5?'slam':'sweep';
         if(pick===e.lastAtk&&Math.random()<.65)pick=ad<230?(pick==='slam'?'sweep':'slam'):'geyser';
+        if(e.lastAtk!=='pound'&&ad<300&&Math.random()<(e.phase===2?.16:.2))pick='pound';                       // 三連崩拳 (either phase)
+        else if(e.phase===2&&e.lastAtk!=='core'&&(e.coreCd||0)<=0&&ad<520&&Math.random()<.15)pick='core';  // 熔心爆 (phase 2)
         if(ngOn()&&e.lastAtk!=='magma'&&Math.random()<(e.phase===2?.2:.12))pick='magma';   // 二周目: 熔海三湧
         golemAttack(e,pick);}
       break;}
@@ -2968,6 +3038,20 @@ function updateGolem(e,dt){
       if(e.t>.5&&n>=e.fired&&e.t<2.5){e.fired=n+1;proj.push({kind:'rain',x:Math.random()<.45?P.x+rnd(-50,50):rnd(arena.l+40,arena.r-40),t:0,warn:.75,dmg:16,hit:false,fire:true,life:1});}}
       if(e.t>3.1){e.state='idle';e.t=0;e.cd=rnd(.5,1)/s;}
       break;
+    case 'pound':{e.vx=0;if(e.t<.3)face();   // 三連崩拳: fist – fist – (a longer wind-up) the big one; each fist point glows POUND.warn before it bursts
+      const Q=POUND;for(let i=e.fired;i<3&&e.t>=(Q.at[i]-Q.warn)/s;i=e.fired){e.fired++;const x=clamp(e.x+e.face*Q.dx[i],arena.l+40,arena.r-40);
+        proj.push({kind:'nova',fire:true,x,y:GROUND-40,r:Q.r[i],t:0,warn:Q.warn,dmg:Q.dmg[i],hit:false,life:1,big:i===2,waves:i===2&&e.phase===2?e.face:0});cue(e,'heave');}
+      if(e.fired&&e.landed<e.fired){for(const p of proj)if(p.kind==='nova'&&p.fire&&p.t>=p.warn&&!p.punched){p.punched=1;e.landed=e.fired;sfx.boom();shake=Math.max(shake,p.big?11:7);burst(p.x,GROUND,p.big?26:16,'#7a4a30',300,.7,700);
+        if(p.waves)[-1,1].forEach(d=>proj.push({kind:'wave',x:p.x+d*40,vx:d*400*s,life:1.2,dmg:12}));}}
+      if(e.t>=Q.at[2]/s+.9/s){e.state='idle';e.t=0;e.cd=rnd(.6,1.1)/s;}
+      break;}
+    case 'core':{e.vx=0;if(e.t<.3)face();   // 熔心爆: three heartbeats (the core pulls you in), then the blast around it; a long opening after
+      const C=CORE;for(let i=0;i<3;i++)if(e.t>=C.beats[i]&&e.fired<=i){e.fired=i+1;sfx.surge(i);shake=Math.max(shake,3+i*2);ring(e.x,GROUND-136,60+i*30,'rgba(255,200,110,.8)');}
+      if(!e.landed&&e.t>=C.at-C.warn){e.landed=true;proj.push({kind:'nova',fire:true,core:true,x:e.x,y:GROUND-90,r:C.r,t:0,warn:C.warn,dmg:C.dmg,hit:false,life:1,big:true});}
+      if(e.t<C.at&&P.state!=='dead'&&P.state!=='dodge'&&P.y>GROUND-40){const d=e.x-P.x;if(Math.abs(d)<C.pullR&&Math.abs(d)>70)P.x+=Math.sign(d)*C.pull*dt;}   // walk out of it (270 px/s beats the pull) or dodge
+      if(e.t>=C.at&&!e.boomed){e.boomed=true;sfx.erupt();sfx.boom();shake=Math.max(shake,14);burst(e.x,GROUND-120,40,'#ffb45a',420,.8,300);}
+      if(e.t>=C.at+.5){e.state='recover';e.t=-.65;e.coreCd=9;}
+      break;}
     case 'magma':e.vx=0;if(e.t<.3)face();
       if(!e.fired&&e.t>=.55){e.fired=1;sfx.roar();sfx.tremor();shake=9;ring(e.x,GROUND,220,'rgba(255,120,50,.85)');proj.push({kind:'magma',x:(arena.l+arena.r)/2,r:(arena.r-arena.l)/2,t:0,n:0,warn:MAGMA[0][0],h:MAGMA[0][1],dmg:16,hit:false,life:1});}
       if(e.fired&&!proj.some(p=>p.kind==='magma')){e.state='recover';e.t=-.25;}   // a longer opening once the lava sinks
@@ -2979,14 +3063,15 @@ function updateGolem(e,dt){
       break;
     case 'recover':e.vx*=.85;if(e.t>.95/s){e.state='idle';e.t=0;e.cd=rnd(.5,1)/s;}break;
     case 'stagger':e.vx*=.9;e.rolling=false;if(e.t>1.1){e.state='idle';e.t=0;e.cd=.4;}break;
-    case 'roar':e.vx=0;if(e.t>.2&&e.t<1.4&&Math.random()<.6)burst(e.x,e.y-150,2,'#ff8a3a',280,.7);if(e.t>1.6){e.state='idle';e.t=0;e.cd=.5;}break;
+    case 'roar':e.vx=0;if(e.t>.2&&e.t<1.4&&Math.random()<.6)burst(e.x,e.y-150,2,'#ff8a3a',280,.7);rageTick(e,dt);break;
     case 'dying':e.vx=0;if(Math.random()<.5)burst(e.x+rnd(-40,40),e.y-rnd(20,190),3,'#ff8a3a',170,.9);
       if(e.t>2.4&&!e.dead){e.dead=true;burst(e.x,e.y-100,100,'#ffb45a',420,1.5,300);inkBurst(e.x,e.y-110,24,400,18);wisps(e.x,e.y,16,60);inkSplat(e.x,16,'60,14,6');sfx.boom();bossDefeated(e);}break;
   }
   e.x+=e.vx*dt;
   if(arena)e.x=clamp(e.x,arena.l+55,arena.r-55);
-  if(e.phase===1&&e.hp<e.maxHp*.5&&['idle','recover','stagger'].includes(e.state)){
-    e.phase=2;e.spd=1.28;e.state='roar';e.t=0;e.frozen=0;e.rolling=false;sfx.roar();sfx.gong();shake=15;kickZoom(1.14,1.5,{x:e.x,y:GROUND-130});showBanner(CH[3].boss,CH[3].rage,2.2);}
+  if(e.phase===1&&e.hp<e.maxHp*.5&&['idle','recover','stagger','pound'].includes(e.state)){
+    bossRage(e,1.28);e.coreCd=2;sfx.roar();sfx.gong();kickZoom(1.18,RAGE.dur,{x:e.x,y:GROUND-130});showBanner(CH[3].boss,CH[3].rage,2.2);}
+  e.coreCd=Math.max(0,(e.coreCd||0)-dt);
   if(e.phase===2&&Math.random()<.35)parts.push({x:e.x+rnd(-50,50),y:e.y-rnd(20,200),vx:rnd(-10,10),vy:-rnd(40,110),life:.8,max:.8,col:Math.random()<.5?'#ff8a3a':'#ffd36b',r:rnd(1.5,3),g:0});
   e.poise=Math.min(100,e.poise+18*dt);
 }
@@ -3010,6 +3095,10 @@ function shadeHit(o){
   if(o.state==='combo'){const a=SH_ATK[o.combo];if(t>=o.wind&&t<=o.wind+.12)return{x:f>0?o.x-10:o.x-a.reach+10,y:o.y-128,w:a.reach,h:124,dmg:a.dmg};}
   if(o.state==='slam'&&t>=o.wind&&t<=o.wind+.12)return{x:f>0?o.x-20:o.x-170,y:o.y-175,w:190,h:178,dmg:20};
   if(o.state==='counter'&&o.thrust&&t<.16)return{x:f>0?o.x-10:o.x-180,y:o.y-112,w:190,h:62,dmg:15};
+  if(o.state==='thrust'){const lv=o.lv|0,r=SH_THR.reach[lv],w=o.wind;   // 戳棍 then 旋棍 (low, both sides)
+    if(t>=w&&t<=w+SH_THR.on)return{x:f>0?o.x-4:o.x-r+4,y:o.y-112,w:r,h:62,dmg:SH_THR.dmg[lv]};
+    const ts=w+SH_THR.spinAt;if(t>=ts&&t<=ts+SH_THR.spinOn)return{x:o.x-SH_THR.spinR,y:o.y-78,w:SH_THR.spinR*2,h:80,dmg:SH_THR.spinDmg};}
+  if(o.state==='pole'&&o.dropping&&!o.landed)return{x:o.x-40,y:o.y-120,w:80,h:120,dmg:16};   // the body coming down off the staff
   return null;
 }
 function shadeAttack(e,name){
@@ -3019,6 +3108,9 @@ function shadeAttack(e,name){
   else if(name==='slam'){e.wind=.72/e.spd*(easy?1.15:1);cue(e,'heave');sfx.inkCharge();}
   else if(name==='leap'){e.lx=e.x;e.tx=clamp(P.x+P.vx*.15,arena.l+60,arena.r-60);cue(e,'growl');}
   else if(name==='sigil'){e.sigilCd=6;sfx.spell();}
+  else if(name==='thrust'){e.lv=e.forceV!==undefined?e.forceV:Math.random()<.5?0:1;e.wind=SH_THR.lv[e.lv]/e.spd*(easy?1.2:1);e.thrCd=3.5;e.glinted=0;cue(e,'heave');}   // (not sfx.thrCharge: that voice slot is the player's own charge)
+  else if(name==='pole'){e.poleCd=8;e.lx=e.x;e.tx=e.x;e.dropping=false;e.glinted=0;sfx.pole();ripple(e.x,40,1);}
+  e.forceV=undefined;
 }
 function shadeEcho(ev,x,red){   // ground effects of a recorded attack, replayed by the echo
   if(ev==='waves'){[-1,1].forEach(d=>proj.push({kind:'wave',ink:true,red,x:x+d*40,vx:d*430*(boss?boss.spd:1),life:1.5,dmg:red?10:12}));}
@@ -3027,7 +3119,7 @@ function shadeEcho(ev,x,red){   // ground effects of a recorded attack, replayed
 function updateShade(e,dt){
   e.anim+=dt;e.t+=dt;const dx=P.x-e.x,ad=Math.abs(dx),s=e.spd,t=e.t,easy=run.diff===0;
   const face=()=>{e.face=dx>0?1:-1;};
-  e.dodgeCd-=dt*aggr();e.sigilCd-=dt;
+  e.dodgeCd-=dt*aggr();e.sigilCd-=dt;e.thrCd=(e.thrCd||0)-dt;e.poleCd=(e.poleCd||0)-dt;
   // 識破 reaction: a fresh player swing close in front of an idle / recovering shade may be read and side-stepped
   const pa=P.state==='attack'||P.state==='heavy'||P.state==='thrust'||P.state==='sweep'||(P.state==='air'&&P.y>GROUND-150);
   const fresh=pa&&(P.state!==e.pS||P.t<e.pT);e.pS=P.state;e.pT=P.t;
@@ -3042,6 +3134,8 @@ function updateShade(e,dt){
       if(ad>210)e.vx=e.face*150*s;else if(ad<85)e.vx=-e.face*90;else e.vx*=.85;
       if(e.cd<=0&&P.state!=='dead'){const r=Math.random();let pick;
         if(e.phase===2&&e.sigilCd<=0&&r<.24)pick='sigil';
+        else if(e.phase===2&&e.poleCd<=0&&ad>120&&ad<520&&r<.4)pick='pole';             // 立棍・墜 (phase 2)
+        else if(e.thrCd<=0&&ad<300&&r<.42)pick='thrust';                                // 戳棍・旋棍 (either phase)
         else if(ad<180)pick=r<.62?'combo':r<.84?'slam':'leap';
         else if(ad<460)pick=r<.42?'leap':r<.75?'slam':'combo';
         else pick=r<.62?'leap':'slam';
@@ -3085,6 +3179,25 @@ function updateShade(e,dt){
         shadeEcho('burst',e.x,false);(e.ev=e.ev||[]).push(['burst',e.x]);}
       else if(t>e.landT+.7/s){e.state='rest';e.t=0;}
       break;}
+    case 'thrust':{const w=e.wind,ts=w+SH_THR.spinAt;   // 戳棍・旋棍: low stance, one or two diamonds, a red glint 0.2 s before the thrust; the spin follows
+      if(t<w*.7)face();e.vx=t>=w&&t<w+.1?e.face*620*s:e.vx*.82;
+      if(t>=SH_THR.lv[0]*.62/s&&e.fired<1){e.fired=1;sfx.tick(1);}if(t>=SH_THR.lv[1]*.78/s&&e.lv&&e.fired<2){e.fired=2;sfx.tick(2);}
+      if(t>=w-.2&&!e.glinted){e.glinted=1;cue(e,'glint');}
+      if(t>=w&&!e.thrust){e.thrust=true;sfx.counter();ripple(e.x,40,.8);}
+      if(t>=ts-.2&&e.glinted<2){e.glinted=2;sfx.swing(2);}
+      if(t>=ts&&!e.swung){e.swung=1;sfx.sweep();ripple(e.x,70,1);}
+      if(t>=ts+.45/s){e.state='rest';e.t=0;}
+      break;}
+    case 'pole':{const Q=SH_POLE,u=Q.up/s,top=Q.top/s,lock=Q.lock/s,drop=Q.drop/s;e.vx=0;   // 立棍・墜: the staff planted, up to its top, a drop onto the marked spot
+      if(t<lock){e.tx=clamp(P.x,arena.l+60,arena.r-60);}
+      if(t<u){if(t<u*.5)face();}
+      else if(t<top){const k=(t-u)/(top-u);e.y=GROUND-Q.H*ease(k);if(!e.jumped){e.jumped=1;sfx.perch(1);}}
+      else if(t<drop){e.y=GROUND-Q.H+Math.sin(t*9)*2;e.face=e.tx>e.x?1:-1;if(t>=drop-.2&&!e.glinted){e.glinted=1;cue(e,'glint');}}
+      else if(!e.landed){e.dropping=true;const k=clamp((t-drop)/Q.fall,0,1);e.x=e.lx+(e.tx-e.lx)*k;e.y=GROUND-Q.H*(1-k*k);
+        if(k>=1){e.landed=true;e.landT=t;e.dropping=false;e.y=GROUND;e.x=e.tx;sfx.boom();shake=Math.max(shake,12);burst(e.x,GROUND,26,'#17151b',300,.8,700);ripple(e.x,150,1.4);
+          shadeEcho('burst',e.x,false);(e.ev=e.ev||[]).push(['burst',e.x]);shadeEcho('waves',e.x,false);(e.ev=e.ev||[]).push(['waves',e.x]);}}
+      else if(t>e.landT+.75/s){e.state='rest';e.t=0;e.lx=e.x;}
+      break;}
     case 'sigil':e.vx=0;if(t<.3)face();
       if(Math.random()<.5)parts.push({x:e.x+e.face*8+rnd(-6,6),y:e.y-150-rnd(0,30),vx:rnd(-20,20),vy:-rnd(20,60),life:.5,max:.5,col:'#c8382c',r:rnd(1.5,3),g:0});
       if(t>=.35&&!e.fired){e.fired=1;const n=e.hp<e.maxHp*.25?3:1;
@@ -3095,7 +3208,7 @@ function updateShade(e,dt){
     case 'rest':e.vx*=.85;e.y=Math.min(GROUND,e.y+600*dt);if(t>.62/s){e.state='idle';e.t=0;e.cd=rnd(.4,.9)/s;}break;
     case 'stagger':e.vx*=.9;e.y=Math.min(GROUND,e.y+600*dt);if(t>1.4){e.state='idle';e.t=0;e.cd=.3;}break;
     case 'roar':e.vx=0;if(t>.2&&t<1.3&&Math.random()<.5){burst(e.x,e.y-80,2,'#c8382c',260,.6);wisps(e.x,e.y,1,30);}
-      if(t>1.5){e.state='idle';e.t=0;e.cd=.4;}break;
+      rageTick(e,dt);break;
     case 'dying':e.vx=0;e.y=Math.min(GROUND,e.y+600*dt);e.snaps.length=0;e.echo=null;
       if(Math.random()<.6)parts.push({type:'wisp',x:e.x+rnd(-26,26),y:e.y-rnd(10,110),vx:rnd(-15,15),vy:-rnd(30,80),g:0,life:rnd(.8,1.3),max:1.3,r:rnd(8,16),col:'12,11,15'});
       if(t>2.2&&!e.dead){e.dead=true;burst(e.x,e.y-70,70,'#efe9dc',380,1.3,300);inkBurst(e.x,e.y-80,24,380,16);wisps(e.x,e.y,16,50);inkSplat(e.x,14,'12,11,15');ripple(e.x,160,1.8);sfx.boom();bossDefeated(e);}
@@ -3104,8 +3217,8 @@ function updateShade(e,dt){
   if(e.state!=='leap')e.x+=e.vx*dt;
   if(arena)e.x=clamp(e.x,arena.l+40,arena.r-40);
   if(e.phase===1&&e.hp<e.maxHp*.5&&['idle','recover','rest','stagger'].includes(e.state)){
-    e.phase=2;e.spd=1.18;e.state='roar';e.t=0;e.frozen=0;e.y=GROUND;e.sigilCd=1.5;e.snaps.length=0;sfx.roar();sfx.gong();shake=14;
-    kickZoom(1.14,1.4,{x:e.x,y:GROUND-90});showBanner(CH[4].boss,CH[4].rage,2.2);inkBurst(e.x,e.y-70,16,320,13);}
+    bossRage(e,1.18);e.sigilCd=1.5;e.poleCd=2.5;e.snaps.length=0;e.echo=null;sfx.roar();sfx.gong();
+    kickZoom(1.18,RAGE.dur,{x:e.x,y:GROUND-90});showBanner(CH[4].boss,CH[4].rage,2.2);inkBurst(e.x,e.y-70,16,320,13);}
   // ambient ink: drips falling off the body, smoke rising; red sparks once enraged
   if(e.state!=='intro'&&e.state!=='dying'){if(Math.random()<.18)parts.push({x:e.x+rnd(-16,16),y:e.y-rnd(30,100),vx:rnd(-8,8),vy:rnd(0,30),life:.7,max:.7,col:'#141217',r:rnd(1.5,3),g:420});
     if(Math.random()<.1)parts.push({type:'wisp',x:e.x-e.face*rnd(10,30),y:e.y-rnd(40,110),vx:-e.face*rnd(10,30),vy:-rnd(15,40),g:0,life:rnd(.7,1.1),max:1.1,r:rnd(6,11),col:'12,11,15'});
@@ -3114,7 +3227,7 @@ function updateShade(e,dt){
   // 心魔餘影: record, then replay what happened ECHO_D seconds ago
   if(e.phase===2&&e.state!=='dying'&&e.state!=='roar'){
     e.snaps.push({age:0,x:e.x,y:e.y,face:e.face,state:e.state,t:e.t,combo:e.combo,wind:e.wind,thrust:e.thrust,landed:e.landed,anim:e.anim,vx:e.vx,spd:e.spd,
-      atk:['combo','slam','counter','leap'].includes(e.state),hb:shadeHit(e),ev:e.ev||null});e.ev=null;}
+      atk:['combo','slam','counter','leap','thrust','pole'].includes(e.state),hb:shadeHit(e),ev:e.ev||null,lv:e.lv,dropping:e.dropping});e.ev=null;}
   for(const sn of e.snaps)sn.age+=dt;
   let cur=null;
   while(e.snaps.length&&e.snaps[0].age>=ECHO_D){cur=e.snaps.shift();if(cur.ev)for(const v of cur.ev)shadeEcho(v[0],v[1],true);}
@@ -3214,6 +3327,7 @@ function update(rdt){
   if(slowT>0){slowT-=rdt;if(slowT<=0)timeScale=1;}
   if(banner){banner.life-=rdt;if(banner.life<=0)banner=null;}
   if(cine){cine.t+=rdt;if(cine.t>=cine.dur)cine=null;}
+  if(rageFx){rageFx.t+=rdt;if(!boss||boss.dead||boss.state==='dying'){rageFx.out=(rageFx.out||0)+rdt;if(rageFx.out>1.2)rageFx=null;}}   // the changed arena fades once the boss falls
   hintTick(rdt);   // hints queue up behind banners, the 新手教學 cards and boss lines
   if(TUT||tutAfter>0)tutTick(rdt);
   fadeIn=Math.max(0,fadeIn-rdt*1.5);
@@ -3234,7 +3348,7 @@ function update(rdt){
         if(e.type==='crane'&&e.y>=GROUND&&!e.downed){e.downed=true;shake=9;sfx.boom();ring(e.x,GROUND,150);addText(e.x,e.y-200,'墜！','#ffd36b',32);achUnlock('crane');e.state='landed';e.t=-1.4;}}
       if(e.type==='parasol'&&(e.drop||e.y<GROUND-PARA_HOVER-12)){e.drop=1;e.y=Math.min(GROUND,e.y+560*dt);   // 紙傘妖 caught rising or diving: it drops out of the air
         if(e.y>=GROUND){e.drop=0;e.state='stagger';e.t=0;e.vx=0;shake=Math.max(shake,5);sfx.boom();ring(e.x,GROUND,80);addText(e.x,e.y-110,'墜！','#ffd36b',26);}}
-      if(e.type==='shade'){if(e.y<GROUND)e.y=Math.min(GROUND,e.y+560*dt);if(e.state==='leap'||e.state==='dodge'){e.state='rest';e.t=0;e.vx=0;}e.snaps.length=0;e.echo=null;}
+      if(e.type==='shade'){if(e.y<GROUND)e.y=Math.min(GROUND,e.y+560*dt);if(e.state==='leap'||e.state==='dodge'||e.state==='pole'){e.state='rest';e.t=0;e.vx=0;e.dropping=false;}e.snaps.length=0;e.echo=null;}
       if(Math.random()<.2)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(0,isBoss(e)?160:50),vx:0,vy:-30,life:.6,max:.6,col:'#ffd36b',r:1.5,g:0});continue;}
     UPDATERS[e.type](e,run.trial&&run.trial.haste&&isBoss(e)?dt*run.trial.haste:dt);   // 今日試煉 詞條 妖王加速
     if(run.ring)e.x=clamp(e.x,arena.l+10,arena.r-10);   // 百妖擂台: nobody leaves the ring
@@ -5944,6 +6058,34 @@ function drawProj(){
   }
 }
 
+// ---- 怒變: the arena changes at the phase change (rageFx {k: 1 wolf / 2 crane / 3 golem / 4 shade, x, t, wave}) ----
+// cracks spread from the boss across the floor in ~0.8 s and stay (fire, frost, lava, ink); the roar's shockwave is a ring + dome
+const RAGE_COL={1:['40,10,6','255,120,40','255,214,140'],2:['30,50,70','170,220,250','245,252,255'],3:['36,8,4','255,96,28','255,230,150'],4:['10,9,12','184,40,32','240,90,70']};
+function rageCracks(f){if(f.cr)return f.cr;const R=vrng(f.k*31+7),L=arena?arena.l:f.x-640,Rr=arena?arena.r:f.x+640,cr=[];
+  for(let j=0;j<14;j++){const dir=j%2?1:-1;let x=f.x+dir*R()*24,y=GROUND+2+R()*5,d=0;const seg=[[x,y,0]],len=(Rr-L)*(.2+R()*.5);
+    while(d<len){const st=24+R()*38;x+=dir*st;y=clamp(y+(R()-.5)*12,GROUND+1,GROUND+30);d+=st;seg.push([x,y,d]);if(x<L||x>Rr)break;}
+    cr.push(seg);}
+  return f.cr=cr;}
+function drawRageGround(f){
+  const C=RAGE_COL[f.k]||RAGE_COL[1],sp=ease(clamp(f.t/.8,0,1))*1400,fade=f.out?clamp(1-f.out/1.2,0,1):1,br=.75+.25*Math.sin(clock*(f.k===3?5:3)),L=arena?arena.l:f.x-700,R=arena?arena.r:f.x+700;
+  ctx.save();ctx.globalAlpha=fade;
+  const l0=Math.max(L,f.x-sp),r0=Math.min(R,f.x+sp);
+  if(f.k===4){ctx.fillStyle='rgba(10,9,12,.5)';ctx.beginPath();ctx.ellipse(f.x,GROUND+12,Math.max(1,(r0-l0)/2),20,0,0,Math.PI*2);ctx.fill();}   // 心猿: an ink pool spreads over the white floor
+  else{const g=ctx.createLinearGradient(0,GROUND,0,GROUND+34);g.addColorStop(0,`rgba(${C[1]},${(f.k===2?.26:.16)*br})`);g.addColorStop(1,`rgba(${C[1]},0)`);ctx.fillStyle=g;ctx.fillRect(l0,GROUND,r0-l0,34);}
+  const cr=rageCracks(f);
+  for(let pass=0;pass<3;pass++){ctx.strokeStyle=pass===0?`rgba(${C[0]},.85)`:pass===1?`rgba(${C[1]},${.55+.4*br})`:`rgba(${C[2]},${.35+.5*br})`;ctx.lineWidth=[4,2.2,.9][pass];ctx.beginPath();
+    for(const seg of cr){ctx.moveTo(seg[0][0],seg[0][1]);for(let q=1;q<seg.length&&seg[q][2]<=sp;q++)ctx.lineTo(seg[q][0],seg[q][1]);}ctx.stroke();}
+  if(f.k===2){ctx.fillStyle='rgba(235,248,255,.85)';ctx.beginPath();for(const seg of cr)for(let q=2;q<seg.length&&seg[q][2]<=sp;q+=3){const[x,y]=seg[q],h=8+((q*13)%9);ctx.moveTo(x-4,y);ctx.lineTo(x,y-h);ctx.lineTo(x+4,y);}ctx.fill();}   // frost spikes
+  else if(f.k!==4&&SET.fx){ctx.fillStyle=`rgba(${C[2]},.8)`;for(const seg of cr)for(let q=3;q<seg.length&&seg[q][2]<=sp;q+=4){const[x,y]=seg[q],ph=(clock*1.6+q*.37)%1;ctx.globalAlpha=fade*(1-ph);ctx.fillRect(x-1,y-6-ph*28,2,3);}ctx.globalAlpha=fade;}   // embers rising off the cracks
+  const w=f.wave>=0?f.t-RAGE.push:-1;   // the roar's shockwave
+  if(w>=0&&w<.6){const k=w/.6,r=60+k*RAGE.pushR*1.05;ctx.globalAlpha=fade*(1-k);
+    ctx.strokeStyle=`rgba(${C[2]},.95)`;ctx.lineWidth=7*(1-k)+2;ctx.beginPath();ctx.ellipse(f.x,GROUND+3,r,16+k*8,0,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle=`rgba(${C[1]},.5)`;ctx.lineWidth=16*(1-k)+2;ctx.beginPath();ctx.ellipse(f.x,GROUND,r*.96,150+k*60,0,Math.PI*1.02,Math.PI*1.98);ctx.stroke();
+    ctx.fillStyle=`rgba(${C[2]},.9)`;for(let i=0;i<14;i++){const a=i/14*Math.PI*2,x=f.x+Math.cos(a)*r,y=GROUND-Math.abs(Math.sin(a))*(150+k*60)*.96;ctx.fillRect(x-1.5,y-10,3,20);}}
+  ctx.restore();}
+// screen space: the light drops for a beat, then the boss's colour flares at the edges (the cine bars and the 怒 vignette ride on top)
+function drawRageSky(f){const t=f.t,k=t<.25?t/.25:Math.max(0,1-(t-.25)/1.05),C=RAGE_COL[f.k]||RAGE_COL[1],a=(SET.flash?.22:.42)*k;if(a<=.005)return;
+  ctx.fillStyle=f.k===4?`rgba(20,16,22,${a*.9})`:`rgba(${C[0]},${a})`;ctx.fillRect(0,0,W,H);}
 // ---- 預兆高對比 (設定 › 預兆高對比): over the projectiles, every ground warning also gets a thick black ring with a dashed yellow one,
 // a white ring that grows to the full reach, and a yellow「!」plate, so it reads by brightness and shape alone (red, blue and orange
 // warnings all look the same). Glints switch to a white diamond in a black / yellow ring inside glint(). Drawing only.
@@ -9680,7 +9822,7 @@ function render(){
   drawBackdrop(camX,p2);drawGround(camX);
   if(SET.fx)drawMist(camX);
   ctx.save();ctx.translate(-Math.round(camX),0);
-  drawProps();drawDecals();drawSkids();envBack();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();
+  drawProps();drawDecals();if(rageFx)drawRageGround(rageFx);drawSkids();envBack();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();
   if(worldCh===4)drawMindPool();
   if(arena&&(bossStarted||run.ring)){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
   drawImpactBack();
@@ -9715,6 +9857,7 @@ function render(){
   drawAmbient(p2);envWeather();
   ctx.restore();
   vignette(H*.35,H*.9,.55);
+  if(rageFx&&rageFx.t<1.3)drawRageSky(rageFx);
   if(run.trial&&run.trial.fog){trialFog();   // 今日試煉 詞條 霧鎖
     if(SET.hc){ctx.save();ctx.translate(sx,sy);if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;ctx.translate(fx,fy);ctx.scale(zoom,zoom);ctx.translate(-fx,-fy);}ctx.translate(-Math.round(camX),0);drawHC();ctx.restore();}}   // 預兆高對比 stays readable through the fog
   postFx();
