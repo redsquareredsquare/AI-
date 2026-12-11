@@ -103,12 +103,11 @@ H.test(async t=>{
   // ---------------- phone: touch
   {const pg=await page(Object.assign({},H.devices['iPhone 13 landscape']),false,'phone');
     await t.shot(pg,'p_title');
-    let r=await findRect(pg,"h.y>380&&h.y<420");   // the 4th row (百妖擂台) in the 7-row layout
     const lab=await G(pg,()=>__game.mainLabels);
-    const rr=await G(pg,()=>__game.hitRects.map(h=>[Math.round(h.x),Math.round(h.y),Math.round(h.w),Math.round(h.h)]));
-    // touch 7-row layout: y0=262, gap 34, rows 30 tall (top yy-22) → row 3 centre y = 262+3*34-7
-    t.ok(rr.length>=7&&rr.slice(0,7).every(h=>h[3]>=30),'touch title rows are at least 30 tall '+JSON.stringify(rr.slice(0,7)));
-    await tapGame(pg,500,262+3*34-7);
+    const rr=await t.hitRects(pg,"/^title\\d+$/.test(h.tag||'')");   // touch title rows carry tags title0, title1, …
+    t.ok(rr.length===lab.length&&rr.every(h=>h.h>=30),'touch title rows are at least 30 tall '+JSON.stringify(rr.map(h=>[h.tag,Math.round(h.y),Math.round(h.h)])));
+    const ri=lab.findIndex(l=>l.startsWith('百妖擂台'));const row=rr.find(h=>h.tag==='title'+ri);
+    await tapGame(pg,row.x+row.w/2,row.y+row.h/2);
     t.ok(await G(pg,()=>__game.titleSub==='ring'),'tap on the row opens the arena menu');
     await t.shot(pg,'p_ringmenu');
     await tapGame(pg,W0(2),240);t.ok(await G(pg,()=>__game.diffSel===2&&__game.mode==='title'),'tap selects 渡劫');
@@ -123,7 +122,7 @@ H.test(async t=>{
     await until(pg,()=>{const g=__game;if(g.mode==='play'&&g.P.hp>1)g.P.hp=1;return g.mode==='dead';},30000);
     await pg.waitForTimeout(400);await tapGame(pg,480,200);t.ok(await G(pg,()=>__game.mode==='dead'),'tap before 1.2 s does not skip');
     await pg.waitForTimeout(1500);await t.shot(pg,'p_result');
-    r=await findRect(pg,"h.y>420");t.ok(!!r,'返回擂台選單 panel is tappable');
+    const r=await findRect(pg,"h.y>420");t.ok(!!r,'返回擂台選單 panel is tappable');
     if(r){await tapGame(pg,r.x,r.y);t.ok(await G(pg,()=>__game.mode==='title'&&__game.titleSub==='ring'),'tap → arena menu');}
     await t.shot(pg,'p_ringmenu_rec');}
 },{timeout:480000});

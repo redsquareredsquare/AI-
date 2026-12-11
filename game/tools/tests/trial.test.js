@@ -161,12 +161,12 @@ H.test(async t=>{
  t.section('touch');
  {const pg=await page(H.TOUCH,'touch');
   const tapAt=async(gx,gy)=>{const r=await pg.evaluate(()=>{const c=document.getElementById('c').getBoundingClientRect();return{l:c.left,t:c.top,w:c.width,h:c.height};});await pg.touchscreen.tap(r.l+gx/960*r.w,r.t+gy/540*r.h);await pg.evaluate(()=>__game.render());};
-  const rect=f=>pg.evaluate(src=>{__game.render();const R=__game.hitRects.filter(h=>new Function('h','return '+src)(h));return R.map(h=>({x:h.x,y:h.y,w:h.w,h:h.h}));},f);
+  const rect=f=>pg.evaluate(src=>{__game.render();const R=__game.hitRects.filter(h=>new Function('h','return '+src)(h));return R.map(h=>({x:h.x,y:h.y,w:h.w,h:h.h,tag:h.tag}));},f);
   await pg.evaluate(()=>{__game.trialDate='2026-12-08';__game.render();});
   // title → Boss 挑戰 by tapping its row
   const labels=await pg.evaluate(()=>__game.mainLabels);const ri=labels.findIndex(l=>l.startsWith('Boss'));
-  const rows=await rect('h.w===360');t.ok(rows.length===labels.length,'touch title rows '+rows.length);
-  await tapAt(rows[ri].x+180,rows[ri].y+10);t.ok(await pg.evaluate(()=>__game.titleSub)==='rush','tap → Boss 挑戰 menu');
+  const rows=await rect("/^title\\d+$/.test(h.tag||'')");t.ok(rows.length===labels.length,'touch title rows '+rows.length);
+  const row=rows.find(h=>h.tag==='title'+ri);await tapAt(row.x+row.w/2,row.y+row.h/2);t.ok(await pg.evaluate(()=>__game.titleSub)==='rush','tap → Boss 挑戰 menu');
   const tb=(await rect('h.w===244&&h.h===40'))[0];t.ok(!!tb,'trial box hit rect');
   await tapAt(tb.x+120,tb.y+20);t.ok(await pg.evaluate(()=>__game.rushSel)===5,'tap selects 今日試煉');
   await shot(pg,'touch_menu');

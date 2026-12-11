@@ -25,8 +25,15 @@ class T{
   constructor(name){
     this.name=name;this.checks=0;this.fails=[];this.errs=[];this.contexts=[];this.browsers=[];
     this.out=path.join(OUT_ROOT,name);fs.mkdirSync(this.out,{recursive:true});
-    this.URL=URL;this.GAME=GAME;this.sleep=sleep;
+    this.URL=URL;this.GAME=GAME;this.sleep=sleep;this.servers=[];
   }
+  // serve this checkout's game folder over http and make boot() use it (headless Chromium can lose file:// localStorage
+  // written just before a reload); returns the page URL
+  serve(){const http=require('http'),dir=path.dirname(GAME),base=path.basename(GAME);
+    return new Promise(res=>{const s=http.createServer((q,r)=>{let u=decodeURIComponent(q.url.split('?')[0]);if(u==='/')u='/'+base;const f=path.join(dir,u);
+      if(!f.startsWith(dir+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){r.writeHead(404);r.end();return;}
+      r.writeHead(200,{'Content-Type':f.endsWith('.html')?'text/html; charset=utf-8':'application/octet-stream'});fs.createReadStream(f).pipe(r);});
+      s.listen(0,'127.0.0.1',()=>{this.servers.push(s);this.URL='http://127.0.0.1:'+s.address().port+'/'+base;res(this.URL);});});}
   log(...a){console.log(...a);}
   section(s){console.log('\n== '+s);}
   ok(c,msg){this.checks++;if(c)console.log('  ok   '+msg);else{this.fails.push(msg);console.log('  FAIL '+msg);}return !!c;}
@@ -52,7 +59,7 @@ class T{
   }
   // load the game with exactly this localStorage (values that are not strings are JSON.stringified), wait for it, optionally halt the rAF loop
   async boot(pg,store,o={}){
-    await pg.goto(URL);
+    await pg.goto(this.URL);
     await pg.evaluate(st=>{localStorage.clear();for(const k in st)localStorage.setItem(k,typeof st[k]==='string'?st[k]:JSON.stringify(st[k]));},store||{});
     await pg.reload();
     await pg.waitForFunction(()=>window.__game&&window.__game.mode,null,{timeout:15000});
@@ -74,7 +81,7 @@ class T{
   hitRects(pg,pred){return pg.evaluate(src=>{__game.render();const f=new Function('h','return '+src);return __game.hitRects.filter(h=>f(h)).map(h=>({x:h.x,y:h.y,w:h.w,h:h.h,tag:h.tag}));},pred);}
   async tapRect(pg,pred,which=0,wait=150){const R=await this.hitRects(pg,pred);const h=which<0?R[R.length+which]:R[which];if(!h)return false;await this.tapGame(pg,h.x+h.w/2,h.y+h.h/2,wait);return true;}
   async shot(pg,name){if(process.env.TEST_SHOTS==='0')return;try{await pg.screenshot({path:path.join(this.out,name+'.png')});}catch(e){console.log('  (screenshot '+name+' failed: '+e.message+')');}}
-  async close(){for(const c of this.contexts)await c.close().catch(()=>{});for(const b of this.browsers)await b.b.close().catch(()=>{});this.contexts=[];this.browsers=[];}
+  async close(){for(const c of this.contexts)await c.close().catch(()=>{});for(const b of this.browsers)await b.b.close().catch(()=>{});for(const s of this.servers)s.close();this.contexts=[];this.browsers=[];this.servers=[];}
 }
 
 // run one test body. o.timeout (ms, default 10 min; env TEST_TIMEOUT overrides), o.allowErrors to not fail on page errors

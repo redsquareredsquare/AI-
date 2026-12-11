@@ -15,7 +15,7 @@ const DIR=__dirname,OUT=path.join(DIR,'out'),TOOLS=path.resolve(DIR,'..');
 const BOTS=[['3','0,1,2','1'],['2','2','1','rush=1,2,3,4,g'],['2','2','1','rush=1,2,3,4,g','rushng=1'],['2','0,1,2','1','arena=1','waves=12'],
   ['2','1,2','1','ng=1'],['6','0,1,2','5','miss=0.3'],['2','1','1','trial=2026-12-08,2026-12-09,2026-12-10']];
 // rough single-run seconds, so the slowest start first and the jobs finish together
-const WEIGHT={audio:190,arena:120,map:110,'map-skip':100,saves:100,long:60,tutorial:50,'audio-mix':45,relics:32,rush:28,trial:20,visibility:15,dojo:13,qa:10};
+const WEIGHT={audio:190,arena:120,map:110,'map-skip':100,saves:100,'touch-layout':65,long:60,tutorial:50,'audio-mix':45,ending:42,relics:32,rush:28,trial:20,newcomer:19,visibility:15,dojo:13,'touch-tour':10,qa:10,summary:8,desktop:5};
 
 const argv=process.argv.slice(2),opt={jobs:3,filters:[],retry:true,tests:true,bots:false,env:{}};
 for(let i=0;i<argv.length;i++){const a=argv[i];

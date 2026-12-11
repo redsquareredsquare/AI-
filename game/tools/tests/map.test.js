@@ -88,7 +88,7 @@ H.test(async t=>{
   {const pg=await t.page(H.PHONE,{tag:'map phone'});
     for(const name of ['mid','shade']){
       await t.boot(pg,withTut(STATES[name]),{wait:900});
-      await pg.evaluate(()=>{const i=__game.mainLabels.findIndex(l=>l.startsWith('百妖錄'));__game.render();const h=__game.hitRects.filter(h=>h.w===360)[i];h.act();});
+      await pg.evaluate(()=>{const i=__game.mainLabels.findIndex(l=>l.startsWith('百妖錄'));__game.render();const h=__game.hitRects.find(h=>h.tag==='title'+i);h.act();});
       await pg.waitForTimeout(200);
       const tab=(await t.hitRects(pg,'h.y===28&&h.x>600'))[0];t.ok(!!tab,name+': the 山河圖 tab is tappable');
       if(tab)await t.tapGame(pg,tab.x+tab.w/2,tab.y+tab.h/2,1200);

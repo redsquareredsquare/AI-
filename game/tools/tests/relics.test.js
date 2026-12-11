@@ -219,7 +219,7 @@ H.test(async t=>{
         const c=document.getElementById('c').getBoundingClientRect();return{x:c.left+(h.x+h.w/2)/960*c.width,y:c.top+(h.y+h.h/2)/540*c.height};},pred);
       if(!r)return false;await pg.touchscreen.tap(r.x,r.y);await step(pg,2);return true;};
     t.ok(await G(pg,()=>matchMedia('(pointer: coarse)').matches),'D: touch UI on the phone');
-    await tapRect("h.w===360&&h.y<260");await step(pg,10);   // 繼續旅程 (first title item; touch 7-row layout starts at y 240)
+    await tapRect("h.tag==='title0'");await step(pg,10);   // 繼續旅程 (first title item)
     t.ok(await G(pg,()=>__game.mode==='play'),'D: tapping 繼續旅程 starts the journey');
     await step(pg,270);await holdAll(pg);await place(pg,100);await step(pg,2);
     t.ok(await tapRect("h.y>440&&h.y<460"),'D: tap the shrine prompt');
