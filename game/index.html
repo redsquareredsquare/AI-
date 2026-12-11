@@ -9811,7 +9811,8 @@ function resJudge(now){
   const n=RC.iv.length,s=RC.iv.slice().sort((a,b)=>a-b),k=Math.max(1,n-Math.ceil(n*.05));let sum=0;for(let i=0;i<k;i++)sum+=s[i];
   const mean=sum/k,p90=s[Math.floor(n*.9)],wk=RC.wk.reduce((a,b)=>a+b,0)/RC.wk.length,L=resLevels(),i=RS.ai;
   RC.iv.length=RC.wk.length=0;RC.acc=0;RC.last={mean,p90,wk};RC.log.push([Math.round(now),RS.ai,+mean.toFixed(1),+p90.toFixed(1),+wk.toFixed(1)]);if(RC.log.length>40)RC.log.shift();
-  if(RC.lastDrop){const d=RC.lastDrop;if(mean<d.mean*.97||mean<=21)RC.lastDrop=null;else if(--d.n<=0){RC.lastDrop=null;RC.hold=now+30000;RC.slow=0;return;}}   // going down did not help (two windows)
+  if(RC.lastDrop){const d=RC.lastDrop;if(mean<d.mean*.97||mean<=21)RC.lastDrop=null;   // the step helped (or was enough): judge on as usual
+    else{if(--d.n<=0){RC.lastDrop=null;RC.hold=now+30000;RC.slow=0;}return;}}   // no faster yet: look once more, then stop going down for 30 s
   if(mean>21){RC.good=0;RC.slow+=mean>28?2:1;
     if(RC.slow>=2&&i<L.length-1&&now>=RC.hold){const m=mean;if(now-RC.lastUp<10000)RC.need=Math.min(RC.need*2,80);if(resSet(i+1,now))RC.lastDrop={mean:m,n:2};}
     else if(RC.slow>=2)RC.slow=2;
@@ -9845,7 +9846,7 @@ function loop(now){
   resTick(ms,lastWork,now);
   const dt=Math.min(.033,(now-last)/1000);last=now;
   update(dt);render();
-  if(RC.burn>0){const e=performance.now()+RC.burn;while(performance.now()<e);}   // test hook: a slower machine
+  if(RC.burn>0){const e=performance.now()+RC.burn*cv.width*cv.height/1e6;while(performance.now()<e);}   // test hook: a fill-rate-bound machine (ms per million canvas pixels)
   lastWork=performance.now()-t0;
   requestAnimationFrame(loop);
 }
@@ -9876,9 +9877,10 @@ Object.defineProperties(window.__game,{trial:{get:()=>run&&run.trial||trialDef()
   trialRec:{get:()=>DREC},trialDays:{value:()=>trialDays()},trialStreak:{value:()=>trialStreak()},startTrial:{value:startTrial},TRIAL_MODS:{value:TRIAL_MODS}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
 // 解析度 hooks: res (mode, the level index and its dpr, the levels, the canvas size, the controller's state), resFeed(ms, work, n)
-// judges n synthetic frames as if they had been measured, resBurn = ms of busy work added to every real frame, resReset()
-Object.defineProperties(window.__game,{res:{get:()=>({mode:RS.mode,ai:RS.ai,level:dpr,levels:resLevels(),cw:cv.width,ch:cv.height,cache:cacheRes(),need:RC.need,good:RC.good,slow:RC.slow,hold:RC.hold>performance.now(),changes:RC.changes,last:RC.last||null,log:RC.log.slice(),readout:fpsEl.classList.contains('on')?fpsEl.textContent:null})},
+// judges n synthetic frames as if they had been measured, resForce(i) sets the 自動 level index now, resBurn = ms of busy work per million canvas pixels added to every real frame (a fill-rate-bound phone), resReset()
+Object.defineProperties(window.__game,{res:{get:()=>({mode:RS.mode,ai:RS.ai,level:dpr,levels:resLevels(),cw:cv.width,ch:cv.height,cache:cacheRes(),need:RC.need,good:RC.good,slow:RC.slow,hold:RC.hold>performance.now(),changes:RC.changes,last:RC.last||null,log:RC.log.slice(),stale:(()=>{const r='|'+cacheRes().toFixed(4);let n=0;for(const k in VIS)if(k.includes('|')&&!k.endsWith(r))n++;return n;})(),readout:fpsEl.classList.contains('on')?fpsEl.textContent:null})},
   resFeed:{value:(ms,work,n)=>{for(let i=0;i<(n||1);i++){if(RS.mode!=='auto')return;RC.settle=0;RC.iv.push(ms);RC.wk.push(work||0);if((RC.acc+=ms)>=1000&&RC.iv.length>=20)resJudge(performance.now());}}},
+  resForce:{value:i=>{RS.mode==='auto'&&resSet(i,performance.now());return dpr;}},
   resBurn:{get:()=>RC.burn,set:v=>{RC.burn=Math.max(0,+v||0);}},
   resReset:{value:()=>{RC.iv.length=RC.wk.length=0;RC.acc=RC.slow=RC.good=0;RC.need=5;RC.settle=0;RC.lastUp=-1e9;RC.lastDrop=null;RC.hold=0;}}});
 Object.defineProperties(window.__game,{perf:{get:()=>({parts:parts.length,texts:texts.length,decals:decals.length,spiritFx:spiritFx.length,ripples:ripples.length,clones:clones.length,vis:Object.keys(VIS).length,achQ:achQ.length,env:ENV?['shards','dust','sparks','ripples','leaves','ash'].map(k=>ENV[k]?ENV[k].length:0):[]})}});   // test hook: effect-list sizes for the long-session test
