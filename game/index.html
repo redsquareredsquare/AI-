@@ -9923,9 +9923,10 @@ function loreDraw(id,cx,by,th){
 function drawLore(){
   drawLoreTabs();if(loreTab===1){drawAch();return;}if(loreTab===2){drawStats();return;}if(loreTab===3){drawRelicBook();return;}if(loreTab===4){drawMapBook(false);return;}
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已錄 '+loreCount()+' / '+LORE.length+'　擊敗妖怪即可收錄',W/2,98);
-  // the list fits the 372px panel height (17 pages -> 21px rows); on a touch screen it runs in two columns of finger-sized rows
-  const cols=touchUI&&LORE.length>9?2:1,per=Math.ceil(LORE.length/cols),rh=Math.min(cols>1?42:37,Math.floor(372/per)),fs=rh<24?14:rh<30?15:16,cw=Math.floor(256/cols);
-  LORE.forEach((l,i)=>{const c=Math.floor(i/per),x0=28+c*cw,y=114+(i%per)*rh,sel=i===loreSel,has=loreHas(l.id),lx=cols>1?x0+12:40,rx=cols>1?x0+cw-8:262;
+  // the list fits the 372px panel height (20 pages -> 18px rows); on a touch screen it runs in two columns of finger-sized rows,
+  // which start a little higher and run a little lower than the panel (10 rows of 40px: 27 css px on a 360px-tall phone)
+  const cols=touchUI&&LORE.length>9?2:1,per=Math.ceil(LORE.length/cols),y0=cols>1?104:114,rh=Math.min(cols>1?42:37,Math.floor((cols>1?400:372)/per)),fs=rh<24?14:rh<30?15:16,cw=Math.floor(256/cols);
+  LORE.forEach((l,i)=>{const c=Math.floor(i/per),x0=28+c*cw,y=y0+(i%per)*rh,sel=i===loreSel,has=loreHas(l.id),lx=cols>1?x0+12:40,rx=cols>1?x0+cw-8:262;
     if(sel){ctx.fillStyle='rgba(217,164,65,.16)';ctx.fillRect(lx,y,rx-lx+10,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(lx,y,3,rh-4);}
     ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#e9dfc8'):'rgba(201,191,168,.4)';ctx.font=(sel?'900':'500')+' '+fs+'px '+FONT;ctx.fillText(has?l.name:'？？？',lx+(cols>1?10:18),y+rh/2+3+fs*.13);
     if(l.where){ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 11px '+FONT;ctx.fillText(l.where===4&&!has?'？？？':CH[l.where].name,rx,y+rh/2+4);}
