@@ -7,7 +7,7 @@
 const H=require('./harness');
 const JSONK=['gunpo-save','gunpo-rush','gunpo-stats','gunpo-arena','gunpo-relics','gunpo-ach','gunpo-lore','gunpo-keys','gunpo-pad','gunpo-daily'];
 const SIMPLEK=['gunpo-diff','gunpo-mute','gunpo-shake','gunpo-shake-lv','gunpo-vol-music','gunpo-vol-sfx','gunpo-dmgnum','gunpo-padsize','gunpo-fx','gunpo-flash','gunpo-bigtext','gunpo-hold','gunpo-rumble',
-  'gunpo-buzz','gunpo-speed','gunpo-hitstop','gunpo-hc','gunpo-tutorial','gunpo-best-0','gunpo-best-1','gunpo-best-2','gunpo-rush-1-1','gunpo-rushnh-1-1','gunpo-rush-g-2'];
+  'gunpo-buzz','gunpo-speed','gunpo-hitstop','gunpo-hc','gunpo-res','gunpo-fps','gunpo-tutorial','gunpo-best-0','gunpo-best-1','gunpo-best-2','gunpo-rush-1-1','gunpo-rushnh-1-1','gunpo-rush-g-2'];
 const GENERIC=['{not json','null','[]','"str"','1e400','{}','{"__proto__":{"x":1}}'];
 // malformed shapes, each aimed at the key whose loader it attacks
 const SHAPED={
@@ -63,7 +63,7 @@ async function scene(t,b,ls,throwLS){
       if(go('百妖錄')){for(let t=0;t<6;t++){tap('right');fr(3);}tap('dodge');}
       if(go('Boss')){for(let t=0;t<6;t++){tap('right');}tap('heavy');fr(3);tap('dodge');}
       if(go('百妖擂台')){fr(3);tap('dodge');}
-      if(go('設定')){for(let t=0;t<20;t++)tap('down');tap('dodge');}
+      if(go('設定')){for(let k=0;k<3;k++){for(let t=0;t<20;t++)tap('down');tap('spell');}tap('dodge');}   // every tab
       if(!go('繼續旅程')){go('開始旅程')||go('新的旅程');tap('start');for(let i=0;i<40&&g.mode==='story';i++)tap('start');}
       fr(30);st.push('mode:'+g.mode);
       if(g.mode==='play'){for(let i=0;i<240;i++){if(i%20===0)g.press('attack');if(i%20===3)g.release('attack');if(i<120)g.press('right');g.step(1/60);if(i%8===0)g.render();}g.release('right');
