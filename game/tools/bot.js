@@ -60,6 +60,8 @@ function installBot(opts){
  const sgn=v=>v>0?1:v<0?-1:0,clamp=(v,a,b)=>v<a?a:v>b?b:v;
  const ov=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
  const ag=()=>1/([1.4,1,.88][g.run?g.run.diff:1]||1); // mirrors DIFF[].cd in index.html
+ const M12=g.MOVES12||null; // 12c boss moves: WOLF (沉月斬 / 焚月連牙), CRANE_RINGS (霜環三疊), POUND (三連崩拳), CORE (熔心爆), SH_THR (戳棍・旋棍), SH_POLE (立棍・墜)
+ const ECHO_D=.4; // mirrors ECHO_D in index.html (心猿's 心魔餘影 replays its attacks this much later in phase 2)
  const BOSS_PACE={boss:.85,crane:1.1,golem:1.35}; // mirrors the per-boss idle cooldown factors in update{Boss,Crane,Golem}
  const ngPace=()=>{const r=g.run;if(!r||r.dojo)return 1;const n=r.rush?(r.rushNg?1:0):(r.ng|0);return 1+.22*n;}; // mirrors ngPace() / ngLv() (二周目 bosses act sooner, also a Boss 挑戰 二周目 form)
  const isBossy=e=>!!BOSSY[e.type]||(!!g.boss&&e===g.boss);
@@ -128,7 +130,15 @@ function installBot(opts){
      else T(list,'archer>arrow',e.x+tw*34-14,e.y-68,28,8,.9-t,2.5-t,{vx:tw*640});}
     break;
    case 'boss':{
-    if(e.state==='slash'){const w=e.wind;
+    if(e.state==='cleave'&&M12){const w=e.wind,W=M12.WOLF,on=w+W.cleaveLunge*.5,off=w+W.cleaveLunge+W.cleaveOn; // 沉月斬: tall, so jumping does not clear it
+     if(t<off){const f=t<w*.6-.03?0:e.face;const [x,ww]=front(e,f,-20,W.cleaveR+W.cleaveV*s*W.cleaveLunge);T(list,src,x,e.y-270,ww,270,on-t,off-t,M);}}
+    else if(e.state==='fang'&&M12){const W=M12.WOLF,n=e.n|0;let x0=e.x,acc=0; // 焚月連牙: this lunge, then the next one (either way: it turns to the monkey in between)
+     for(let k=n;k<Math.min(3,n+2);k++){const V=W.fangV[k]*s,L=W.fangL[k];let t0,t1,fs;
+      if(k===n&&e.lunging){t0=0;t1=Math.max(0,L-t);fs=[e.face];}
+      else{t0=acc+W.fangW[k]/s-(k===n?t:0);t1=t0+L;fs=k===n&&t>=W.fangW[k]/s*.7-.03?[e.face]:[-1,1];}
+      for(const ff of fs)T(list,src,x0-60,e.y-150,120,150,Math.max(0,t0),t1,{melee:true,once:true,vx:ff*V});
+      acc=Math.max(0,t1);if(fs.length===1)x0+=fs[0]*V*Math.max(0,t1-Math.max(0,t0));}}
+    else if(e.state==='slash'){const w=e.wind;
      if(t<w+.17/s){const f=t<w*.8-.03?0:e.face;const [x,ww]=front(e,f,-10,185+280*s*.22);T(list,src,x,e.y-170,ww,170,w-t,w+.17/s-t,M);}
      else if((e.combo||0)<(e.phase===2?2:1)){const t0=(w+.5/s-t)+.3/s;const [x,ww]=front(e,0,-10,185+280*s*.22);T(list,src+'+',x,e.y-170,ww,170,t0,t0+.17/s,M);}}
     else if(e.state==='dash'){
@@ -150,11 +160,19 @@ function installBot(opts){
     else if(e.state==='roll'){
      if(!e.rolling)for(const ff of [-1,1])T(list,src,e.x-68,e.y-120,136,120,.7/s-t,.7/s-t+.9,{melee:true,once:true,vx:ff*640*s});
      else T(list,src,e.x-68,e.y-120,136,120,0,.9-t,{melee:true,once:true,vx:e.face*640*s});}
+    else if(e.state==='pound'&&M12){const Q=M12.POUND,f=t<.3?tw:e.face,ar=g.arena; // 三連崩拳: the fists not out yet
+     for(let i=e.fired|0;i<3;i++){const x=clamp(e.x+f*Q.dx[i],ar?ar.l+40:0,ar?ar.r-40:WORLD),t0=(Q.at[i]-Q.warn)/s+Q.warn-t;T(list,src+'>nova',x-Q.r[i],GR-150,2*Q.r[i],150,t0,t0+.14,{once:true});
+      if(i===2&&e.phase===2)for(const d of [-1,1])T(list,src+'>wave',x+d*40-18,GR-42,36,42,t0,t0+1.2,{vx:d*400*s});}}
+    else if(e.state==='core'&&M12&&!e.landed){const C=M12.CORE,t0=C.at-t;T(list,src+'>nova',e.x-C.r,GR-150,2*C.r,150,t0,t0+.14,{once:true});} // 熔心爆 (once spawned, the nova itself)
     else if(e.state==='geyser'&&!e.fired){const f=t<.35?tw:e.face,n=e.phase===2?6:5;
      for(let i=0;i<n;i++){const px=clamp(e.x+f*(110+i*125),g.arena?g.arena.l+40:0,g.arena?g.arena.r-40:WORLD);const t0=(.45-t)+.8+i*.2;T(list,src+'>pillar',px-32,GR-230,64,230,t0,t0+.45,{once:true});}}
     break;}
    case 'crane':{
-    if(e.state==='peck'){const w=e.wind;
+    if(e.state==='rings'&&M12){const R=M12.CRANE_RINGS,rr=R.r[e.phase===2?1:0]; // 霜環三疊: the bursts not out yet
+     for(let i=e.fired|0;i<3;i++){const t0=(R.at[i]-R.warn)/s+R.warn-t;T(list,src+'>nova',e.x-rr[i],GR-150,2*rr[i],150,t0,t0+.14,{once:true});}}
+    else if(e.state==='rebound'){const t0=(.42/s-t)+.5/s+.32/s,tx=clamp(P.x,g.arena?g.arena.l+50:0,g.arena?g.arena.r-50:WORLD); // 回翔: up again, then a dive at the monkey
+     T(list,src+'>burst',tx-130,GR-80,260,80,t0,t0+.12,{once:true});T(list,src+'>body',tx-45,GR-125,90,125,t0-.1,t0+.02,M);}
+    else if(e.state==='peck'){const w=e.wind;
      if(t<w+.2){const f=t<w*.8-.03?0:e.face;const [x,ww]=front(e,f,-10,230+520*s*.18);T(list,src,x,e.y-140,ww,62,w-t,w+.2-t,M);}
      else if(e.phase===2&&(e.combo||0)<1){const t0=(w+.55/s-t)+.32/s;const [x,ww]=front(e,0,-10,230+520*s*.18);T(list,src+'+',x,e.y-140,ww,62,t0,t0+.2,M);}}
     else if(e.state==='gust'){const f=t<.5/s?tw:e.face,max=e.phase===2?5:3;
@@ -183,14 +201,27 @@ function installBot(opts){
     else if(e.state==='roll'&&t<.85)T(list,src,e.x-32,GR-56,64,56,0,.85-t,{melee:true,once:true,vx:e.vx||e.face*560});
     else if(e.state==='vent')T(list,src+'>burst',e.x-92,GR-80,184,80,.65-t,.65-t+.14,{once:true});
     break;}
-   default:{ // unknown enemy type: learned hit timings, then guesses from its state name and speed
-    const hw=halfW(e),L=b.learn[e.type+':'+e.state];
+   case 'shade':{ // 心猿 is read like an unknown enemy (learned timings), except its two 12c moves
+    const echo=e.phase===2?[0,ECHO_D]:[0]; // phase 2: 心魔餘影 replays the same blow ECHO_D later
+    if(e.state==='thrust'&&M12){const Q=M12.SH_THR,w=e.wind,lv=e.lv|0,ts=w+Q.spinAt; // 戳棍 (front, low) then 旋棍 (both sides, low)
+     for(const d of echo){
+      if(t<w+Q.on){const f=t<w*.7-.03?0:e.face;const [x,ww]=front(e,f,-4,Q.reach[lv]+62*s);T(list,src,x,e.y-112,ww,62,w-t+d,w+Q.on-t+d,M);}
+      if(t<ts+Q.spinOn){const R=Q.spinR+(t<w+.1?62*s:0);T(list,src+'>spin',e.x-R,e.y-78,2*R,80,ts-t+d,ts+Q.spinOn-t+d,M);}}
+     break;}
+    if(e.state==='pole'&&M12&&!e.landed){const Q=M12.SH_POLE,ar=g.arena,tx=t<Q.lock/s?clamp(P.x,ar?ar.l+60:0,ar?ar.r-60:WORLD):e.tx,t1=Q.drop/s+Q.fall-t; // 立棍・墜: lands on the marked spot
+     for(const d of echo){T(list,src+'>body',tx-60,GR-120,120,120,Math.max(0,t1-.08)+d,t1+.02+d,M);T(list,src+'>burst',tx-115,GR-80,230,80,t1+d,t1+.12+d,{once:true});
+      for(const dd of [-1,1])T(list,src+'>wave',tx+dd*40-18,GR-42,36,42,t1+d,t1+d+1.5,{vx:dd*430*s});}
+     break;}
+    generic(b,e,list,tw,src,M);break;}
+   default:generic(b,e,list,tw,src,M);
+  }
+ }
+ function generic(b,e,list,tw,src,M){ // unknown enemy type: learned hit timings, then guesses from its state name and speed
+    const t=e.t,hw=halfW(e),L=b.learn[e.type+':'+e.state];
     if(L){const t0=L.t-t;if(t0>-.3){const [x,w]=front(e,tw,-hw,L.d+30);T(list,src+'?',x,GR-230,w,230,Math.max(0,t0),Math.max(0,t0)+.3,M);}}
     else if(RX_WIND.test(e.state)){const t0=Math.max(.06,.45-t);const [x,w]=front(e,tw,-hw,200);T(list,src+'?',x,GR-200,w,200,t0,t0+.25,M);}
     else if(RX_ATK.test(e.state)&&t<.6&&!RX_REC.test(e.state)){const [x,w]=front(e,e.face||tw,-hw,190);T(list,src+'?',x,GR-200,w,200,0,.25,M);}
     if(Math.abs(e.vx||0)>300)T(list,src+'?',e.x-hw,GR-160,hw*2,160,0,.35,{melee:true,once:true,vx:e.vx});
-   }
-  }
  }
  function projThreats(b,list){
   const P=g.P,react=.08*b.SKILL;
@@ -238,6 +269,8 @@ function installBot(opts){
   try{projThreats(b,list);}catch(err){b.errs.add('proj: '+err.message);}
   return list;
  }
+ // a three-beat string (霜環三疊 / 三連崩拳): time until the next beat lands, else until the move ends (+ after)
+ function beat(Q,s,t,after){for(let i=0;i<3;i++){const h=(Q.at[i]-Q.warn)/s+Q.warn;if(h+.1>t)return Math.max(0,h-t);}return Math.max(0,Q.at[2]/s-t)+after;}
  // ---- earliest time an enemy could hurt the player in melee (for deciding whether it is safe to commit)
  function pn(b,e){
   const s=e.spd||1,t=e.t,A=ag()*(BOSS_PACE[e.type]?BOSS_PACE[e.type]*ngPace():1),st=e.state,fz=e.frozen>0?e.frozen:0;let r=1;
@@ -246,15 +279,19 @@ function installBot(opts){
     r=st==='intro'?(1.6-t)+e.cd/A+nx:st==='idle'?Math.max(0,e.cd)/A+nx:
      st==='slash'?(t<e.wind+.17/s?Math.max(0,e.wind-t):(e.wind+.5/s-t)+((e.combo||0)<(e.phase===2?2:1)?.3/s:.6/s/A+nx)):
      st==='dash'?(e.dashStarted?0:.55/s-t):st==='leap'?(e.landed?(1.85/s-t)+.5/s/A+nx:0):st==='howl'?(1.6-t)+.4/A+nx:
+     st==='cleave'?(t<e.wind+.24?Math.max(0,e.wind+.05-t):(e.wind+.95/s-t)+.5/s/A+nx):st==='fang'?(e.lunging?0:Math.max(0,(M12?M12.WOLF.fangW[e.n|0]:.5)/s-t)):
      st==='throw'?(e.thrown?1:.55/s-t+.4):st==='recover'?(.6/s-t)+.4/s/A+nx:st==='stagger'?(1.5-t)+.3/A+nx:st==='roar'?(1.4-t)+.4/A+nx:9;break;}
    case 'crane':{const nx=.5/s;
     r=st==='intro'?(1.6-t)+e.cd/A+nx:st==='idle'?Math.max(0,e.cd)/A+nx:
      st==='peck'?(t<e.wind+.2?Math.max(0,e.wind-t):(e.wind+.55/s-t)+(e.phase===2&&(e.combo||0)<1?.32/s:.6/s/A+nx)):
      st==='gust'?(1.8/s-t)+.5/s/A+nx:st==='landed'?(1.3/s-t)+.4/s/A+nx:st==='stagger'?(1.5-t)+.3/A+nx:st==='roar'?(1.4-t)+.4/A+nx:
-     (st==='diveWind'||st==='dive')?0:1;break;}
+     st==='rings'&&M12?beat(M12.CRANE_RINGS,s,t,.7/s+.6/s/A+nx):
+     st==='rebound'?Math.max(0,(.42/s-t)+.5/s):(st==='diveWind'||st==='dive')?0:1;break;}
    case 'golem':{const nx=.7/s;
     r=st==='intro'?(1.8-t)+1.6/A+nx:st==='idle'?Math.max(0,e.cd)/A+nx:
      st==='slam'?(t<e.wind+.18?Math.max(0,e.wind-t):(e.wind+.95/s-t)+.7/s/A+nx):st==='sweep'?(t<e.wind+.26?Math.max(0,e.wind-t):(e.wind+.85/s-t)+.6/s/A+nx):
+     st==='pound'&&M12?beat(M12.POUND,s,t,.9/s+.6/s/A+nx):
+     st==='core'&&M12?(t<M12.CORE.at+.1?Math.max(0,M12.CORE.at-t):(M12.CORE.at+.5-t)+.65+.5/s/A+nx):
      st==='geyser'?(2.4/s-t)+.6/s/A+nx:st==='meteor'?(3.1-t)+.5/s/A+nx:st==='roll'?0:st==='recover'?(.95/s-t)+.5/s/A+nx:
      st==='stagger'?(1.8-t)+.4/A+nx:st==='roar'?(1.6-t)+.5/A+nx:1;break;}
    case 'brute':r=st==='walk'?Math.max(0,e.cd)/A+.9:st==='raise'?.9-t:st==='slam'?(.3-t)+1.1+1/A+.9:st==='recover'?(1.1-t)+1/A+.9:st==='stagger'?(1.3-t)+.6/A+.9:1;break;
@@ -270,6 +307,9 @@ function installBot(opts){
      st==='spin'?(1.4-t)+Math.min(Math.max(0,e.cd),.6)/A+1.09:st==='hurt'?(e.stun-t)+.5/A+1.09:st==='stagger'?(1.6-t)+.45+1.09:1;break;
    case 'beetle':r=st==='crawl'?Math.max(0,e.cd)/A+.65:st==='curl'?.7-t:st==='roll'?0:st==='skid'?(.95/A-t)+1.2/A+.65:st==='vent'?.65-t:st==='venting'?(.5-t)+1.3/A+.65:
      st==='hurt'?(e.stun-t)+.4/A+.65:st==='stagger'?(1.3-t)+.5/A+.65:1;break;
+   case 'shade':if(st==='thrust'&&M12){r=t<e.wind+.12?Math.max(0,e.wind-t):Math.max(0,e.wind+M12.SH_THR.spinAt-t);break;}
+    if(st==='pole'&&M12){r=e.landed?.3:Math.max(0,M12.SH_POLE.drop/s+M12.SH_POLE.fall-t-.1);break;}
+    // falls through to the learned / guessed timing
    default:{const L=b.learn[e.type+':'+st];r=L?Math.max(0,L.t-t):RX_REC.test(st)?.7:RX_ATK.test(st)?0:RX_WIND.test(st)?Math.max(0,.45-t):.45;}
   }
   r=Math.max(0,r)+fz;return isFinite(r)?r:.45;
@@ -350,6 +390,7 @@ function observe(b){
   const ar=g.arena,L=ar?ar.l+20:30,R=ar?ar.r-20:WORLD-30;
   const E=g.enemies.filter(alive);
   let drift=0;for(const e of E)if(e.type==='crane'&&e.state==='gust'&&e.frozen<=0){const s=e.spd||1;if(e.t>.5/s&&e.t<1.4/s)drift+=e.face*150;}
+  for(const e of E)if(M12&&e.type==='golem'&&e.state==='core'&&e.frozen<=0&&e.t<M12.CORE.at){const d=e.x-P.x;if(Math.abs(d)<M12.CORE.pullR&&Math.abs(d)>70)drift+=sgn(d)*M12.CORE.pull;} // 熔心爆 pulls the monkey in
   const ths=buildThreats(b);
   const ctx={busy:busy(P),L,R,spirit:curSpirit(),drift,E};
   const pl=plan(b,ctx,adv);
@@ -382,6 +423,7 @@ function observe(b){
   let move=pl.move,act=null,adir=pl.dir||P.face;
   if(def){move=def.move;act=def.act||null;if(def.act)adir=def.dir||adir;}
   else if(!wait||pl.act==='counter')act=pl.act;
+  if(act==='counter'&&((r0.hit>.08&&r0.hit<.5)||ths.some(th=>th.t0>.08&&th.t0<.5&&th.bx<P.x+110&&th.bx+th.w>P.x-110&&th.by+th.h>GR-90)))act=null; // the next beat of a string (霜環三疊, 三連崩拳, ...) lands before the 0.46 s counter ends
   if(act&&pl.need&&act===pl.act&&!def){const rs=sim(b,ths,{move:act==='attack'||act==='heavy'?(pl.dir||0)*.25:0,pad:8},ctx);if(rs.contact<pl.need)act=null;} // swings lunge forward
   if(act==='jump'&&pl.jumpCheck&&!def&&sim(b,ths,{move:0,act:'jump',dir:0},ctx).hit!==Infinity)act=null;
   if(b.H.heavy){b.heavyT-=dt;if(b.heavyT<=0||def||(P.state!=='charge'&&P.state!=='idle'&&P.state!=='run'))b.set('heavy',false);}

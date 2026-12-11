@@ -27,6 +27,7 @@ H.test(async t=>{
     await title('百妖擂台');await S('ring_menu');await back();
     await title('百妖錄');for(let k=0;k<5;k++){await st(3);await S('lore'+k);await P('right');}await back();
     await title('設定');await S('settings0');await P('spell');await st(2);await S('settings1');
+    await P('spell');await st(2);await S('settings2');await P('clone');await st(2);   // 效能 (畫面效果 · 解析度 · 顯示幀率), then back to 操作與輔助
     await pg.evaluate(()=>{const g=__game;const n=g.setRows().length;while(g.setSel!==n-1){g.press('down');g.release('down');}g.press('attack');g.release('attack');});await st(3);await S('settings_keys');
     await back();await back();await st(2);
     await title('修行場');await st(60);await S('dojo');
@@ -63,5 +64,5 @@ H.test(async t=>{
     const min=DENSE.test(r.label)?26:30,bad=[],near=[];
     for(const i of r.issues){const m=/^small hit (\d+)x(\d+)/.exec(i);if(m&&Math.min(+m[1],+m[2])>=min)near.push(i);else bad.push(i);}
     t.ok(!bad.length,r.size+' '+r.label.padEnd(15)+' '+r.mode+(bad.length?' '+bad.join(' | '):'')+(near.length?'  (note: '+near.length+' targets '+min+'–29 px)':''));}
-  t.ok(report.length===SIZES.length*29,'all '+SIZES.length*29+' screens visited ('+report.length+')');
+  t.ok(report.length===SIZES.length*30,'all '+SIZES.length*30+' screens visited ('+report.length+')');
 },{timeout:300000});
