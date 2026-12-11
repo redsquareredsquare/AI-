@@ -79,7 +79,10 @@ canvas{display:block;background:var(--ink)}
 'use strict';
 const W=960,H=540,GROUND=452,WORLD=3700;
 const ARENA={l:2520,r:3620},SHRINE_X=2420,GATE_X=2580,BOSS_TRIGGER=2700,PROP_X=1900;
-const SHRINES=[{x:80,id:'start'},{x:SHRINE_X,id:'shrine'}];
+// 頭目 ground (the same in every chapter of the journey): its 土地祠 (the 'mid' checkpoint), the arena walls, the trigger line and
+// where it waits. SHRINES[2] is that shrine, present only where a 頭目 is (subHere); [0] / [1] keep their indices for old callers.
+const SUB_AT={shrine:1470,l:1555,r:2155,trig:1615,lair:1945};
+const SHRINES=[{x:80,id:'start'},{x:SHRINE_X,id:'shrine'},{id:'mid',get x(){return subHere()?SUB_AT.shrine:-1e5;}}];
 const FONT='"Noto Serif TC","Songti TC","PMingLiU",serif';
 const DIFF=[
   {name:'遊歷',desc:['敵人較弱','適合體驗劇情'],dmg:.6,hp:.7,cd:1.4,gourd:5,ess:1,pw:0},
@@ -102,7 +105,7 @@ const UPG=[
   {id:'quake',name:'裂地',desc:'新招：消耗棍勢的重棍送出裂地衝擊',max:1,cost:150},
   {id:'pole',name:'立棍',desc:'新招：蓄力時立棍登高，避開地波與橫掃，放開自棍頂砸下',max:1,cost:120},
   {id:'thrust',name:'戳棍',desc:'新招：下 + 重棍擺出戳式，蓄力後貫穿敵陣，可接旋棍',max:1,cost:100}];
-const ESS={wolf:10,shield:20,archer:15,bat:8,brute:30,imp:12,pango:18,bell:22,ash:20,cinder:5,pine:22,parasol:18,beetle:26,boss:200,crane:300,golem:420,shade:500};
+const ESS={wolf:10,shield:20,archer:15,bat:8,brute:30,imp:12,pango:18,bell:22,ash:20,cinder:5,pine:22,parasol:18,beetle:26,axeman:110,toad:150,hanba:190,boss:200,crane:300,golem:420,shade:500};
 const upgCost=(it,lv)=>Math.round(it.cost*(1+lv*.8));
 // ---------- story text (original) ----------
 const PROLOGUE=['山河失序之年','天上三盞明燈，墜落人間','月燈落入黑松嶺','霜燈沉進竹海寒寺','火燈陷入焚天谷底','得燈之妖，各自稱王','四季停轉，土地祠一座座冷了','崩山之下，一隻石猿睜開了眼','不記來處，只握著一根鐵棍','棍上刻著四字：【棍破山河】'];
@@ -118,10 +121,13 @@ Object.assign(CH[1],{verse:'松濤如墨夜如鐵，狼牙咬碎半輪月。',sa
       '土地：地上鼓起土堆，就是穿山甲鑽過來了。往旁閃開，等牠鑽出來發暈再打。','土地：盾兵只顧得了前面。重棍、落棍砸得開那面盾，繞到背後更省事。',
       '土地：弓手放箭前會瞄上好一陣，那道紅線就是箭路。輕棍也打得落箭。',
       '土地：嶺上那株老松醒了。地上裂開一道亮痕，就是它的根要竄出來；跳過去、立棍，或繞到它背後。','土地：老朽這座祠小，香火斷了好些年。你肯進來坐坐，就算是客了。'],
+    mid:['土地：前頭那片空地是老樵夫的柴場。他的斧頭斷在老松上之後，人就沒再下山。','土地：樵鬼把斧頭舉過頭頂，就是要劈了。斧頭砍進土裡會卡一下，那一下最好打。',
+      '土地：他壓低身子、把斧往後拖，是要掄一圈；跳起來，或閃過去。','土地：他扛起木頭就要往地上滾，跳過去就是；肩膀一沉是要撞過來，那只能閃。'],
     shrine:['土地：前頭就是蒼牙嶺。狼王的刀有時會停一下再落，別急著閃。','土地：狼王跳起砸地，兩側都會掀起地波。學了立棍，站上棍頂就讓它過去。',
       '土地：牠半血之後會把刀擲出來，那刀還會飛回去，回程一樣要躲。','土地：牠最怕黑，被逼急了會放火燒嶺。腳下亮起火圈，就快走開。'],
     die:['土地：又倒下了？不打緊，靈蘊還在你身上。先修習幾樣，再上路不遲。','土地：急不得。看清楚牠出手前的樣子，閃得晚一點，反而躲得過。'],
     ng:{start:['土地：咦，月燈不是回天上去了嗎？……這嶺上的狼，怎麼又醒了。'],
+      mid:['土地：那樵夫又回柴場去了。斧頭還是斷的，掄得倒比上回快。'],
       shrine:['土地：這一回，狼王的刀更快、更重。老朽能說的，你大概都知道了。','土地：你身上帶著三道精魄。命中與識破都能積魄，魄滿了就放出來。']}}});
 Object.assign(CH[2],{verse:'萬竿翠影藏古寺，一聲寒鐘落白霜。',say:['三百年經聲都度不了我，憑你一根棍？','下雪吧。讓這座寺，永遠停在冬天。'],
   last:'飛了三百年……原來落地是這種感覺。',epi:'霜燈回到天上。寒鐘停了，竹葉上的雪開始融化。',
@@ -129,10 +135,13 @@ Object.assign(CH[2],{verse:'萬竿翠影藏古寺，一聲寒鐘落白霜。',sa
       '土地：那個搖鈴的老和尚，三聲鈴響完，身邊的妖就罩上一層霜。趁他搖鈴時打斷他。','土地：飛蝠在半空打不著。跳起來迴旋一棍，或等牠撲下來再打。',
       '土地：山門外那把紙傘，挨一棍就撐開轉個不停，輕棍敲不進去，得用重棍把傘打破。牠收傘升空，就是要刺下來了。',
       '土地：狼王的魄跟著你了。命中、識破都能積魄，魄滿了就放出來。','土地：老朽年輕時也在寺裡聽過經。聽懂了沒有？……不好說。'],
+    mid:['土地：寺後那口放生池結冰三百年了。池裡那隻老蟾，長得比寺裡的鐘還大。','土地：老蟾鼓起兩腮，舌頭就要甩出來，又長又快；跳起來，舌頭就從腳下過了。',
+      '土地：牠蹲低身子是要跳。地上那個圈就是落點，落地還會掀起冰浪。','土地：牠的肚子鼓得越來越大，就快離牠遠一點，那一聲叫能把人震飛。'],
     shrine:['土地：那隻鶴在天上待不久，等牠俯衝落地，就是你的機會。','土地：牠俯衝之前，會先畫下一道虛線，那就是牠要落下的地方。',
       '土地：鶴在天上時，用定身術定住牠，牠就直接摔下來。','土地：牠搧風時會把你往後推，羽毛一高一低飛來，看準了跳或閃。'],
     die:['土地：寒氣傷身。葫蘆在祠裡都補滿了，喝一口，暖暖再去。','土地：倒下幾回也無妨。那隻鶴聽了三百年經都沒悟，你急什麼。'],
     ng:{start:['土地：雪又下了。……石猿，這條路，你是不是走過一回？'],
+      mid:['土地：老蟾又醒了。池裡的冰比上回厚，牠也比上回兇。'],
       shrine:['土地：鶴魄的霜羽定得住小妖，也打得碎霜罩；對付那隻鶴，還是得靠你的棍。']}}});
 Object.assign(CH[3],{verse:'谷底熔漿千年沸，岩中一顆不冷心。',say:['冷……還是好冷。把你也燒進來吧。','再旺一點……就快暖了……'],
   last:'心……終於涼了。',epi:'火燈回到天上。焚天谷的火，終於肯睡了。',
@@ -140,10 +149,12 @@ Object.assign(CH[3],{verse:'谷底熔漿千年沸，岩中一顆不冷心。',sa
       '土地：燼魂被輕棍打散，會分成兩團燼星。用重棍收尾，就散得乾乾淨淨。','土地：燼魂在遠處吸氣，就是要吐灰了。那團灰飄得慢，跳過去或閃過去。',
       '土地：熔甲蟲的殼燙得很，輕輕敲只聽個響。重棍敲兩下，殼碎了，牠就軟了。',
       '土地：戳棍蓄足了力，一口氣能貫穿整排妖怪，盾牌也擋不住。','土地：谷裡太熱，老朽祠裡的香，都不用點，自己就著了。'],
+    mid:['土地：谷裡那條河不是燒乾的，是被一隻旱魃一口一口喝乾的。','土地：涸河魃伏低身子、爪子一亮，就要撲過來。往後退沒用，閃過去，從牠背後打。',
+      '土地：牠兩手往地上一跺，就有一道火縫沿著地面衝來，跳過去。牠躍上天時，地上會亮起落點。','土地：牠吸氣吸得胸口發紅，就快離開牠身邊，那口熱氣燙得很。'],
     shrine:['土地：魔君胸口那團火就是牠的心，打到牠站不穩，心就露出來了。','土地：牠橫掃時要跳，砸地時要閃；火柱一根接一根往前噴，別站著等。',
       '土地：橫掃、翻滾都貼著地走，立棍站上棍頂就過去了；天上落的火石可不行。','土地：牠原本只是一座冷山。老朽常想，牠吞下火燈，也許只是想暖一暖。'],
     die:['土地：熱昏頭了吧？歇一歇，葫蘆已經裝滿了。','土地：別跟牠比力氣。等牠出完招，再一棍一棍敲。'],
-    ng:{start:['土地：火又燒起來了。……這一趟，你走得比上回還穩。'],shrine:['土地：牠的心還是那麼燙。打完這一回，你也該歇歇了。']}}});
+    ng:{start:['土地：火又燒起來了。……這一趟，你走得比上回還穩。'],mid:['土地：那魃還在乾河床上。牠喝不夠的，你也打不累嗎？'],shrine:['土地：牠的心還是那麼燙。打完這一回，你也該歇歇了。']}}});
 Object.assign(CH[4],{verse:'心猿不定意馬馳，墨池一照影難欺。',say:['三盞燈都還了。你還要往哪裡去？','停不下來的，從來不是我。'],
   last:'跑了這麼久……原來我只想停下來。',epi:'心猿歸位。石猿合上眼，第一次睡得很沉。',
   talk:{start:['土地：心猿學的是你的棍法，你出手越急，牠越看得透。'],shrine:['土地：牠也會識破。別一味搶攻，等牠出完招再還手。']}}); // 心境 has no shrine yet
@@ -164,6 +175,9 @@ const LORE=[
   {id:'pine',name:'松鬼',title:'老根纏足',where:1,poem:['百年老松不見天','月燈一照醒成仙','根鬚暗走三丈地','專纏過客腳跟前'],
    lore:'嶺上最老的一株黑松。月燈墜嶺之後，它夜夜被照著，竟睜開了眼。它走不了，只把根鬚伸得越來越遠，誰從樹下經過，便纏誰的腳。',
    tip:'地上亮起裂痕，根鞭就沿線竄出：跳起、立棍或閃避識破，繞到背後最安全。貼身橫掃跳不過，要閃。輕棍打不斷牠出招，重棍才能。'},
+  {id:'axeman',name:'斷斧樵',title:'伐松未歸',where:1,poem:['一生伐盡嶺頭松','斧斷老根人未歸','月下柴扉空自掩','夜深猶聽斫聲回'],
+   lore:'黑松嶺下的老樵夫，一輩子砍松換米。月燈墜嶺那夜，他上山去砍最老的那株黑松，斧頭砍進樹心便斷了半截，人也沒再下山。如今他守著柴場，見人就掄斧，好像誰都是那棵砍不倒的樹。',
+   tip:'嶺上頭目。舉斧過頂是劈山，斧頭卡進土裡時最好打；壓低拖斧是橫掄，跳起或閃避；扛木是滾木，跳過去；沉肩是衝撞，只能閃。半血後會連劈兩斧，第二斧有時慢一拍。'},
   {id:'boss',name:'蒼牙狼王',title:'嶺上妖王',where:1,poem:['披甲持刀鎮嶺頭','偷來月色刃中留','平生怕黑貪燈火','一嶺狼嚎不肯休'],
    lore:'狼群裡最怕黑的那一隻。得了月燈，便把它掛在嶺上，從此夜裡也亮如白晝。',tip:'連斬有時停頓再落刀；跳斬落地會向兩側掀起地波。半血後擲出回旋刀，回程也要躲。'},
   {id:'bat',name:'寒寺飛蝠',title:'鐘下黑影',where:2,poem:['寒鐘一響萬蝠驚','倒掛梁間聽佛經','聽了千年不成佛','反把鐘聲當獵聲'],
@@ -175,6 +189,9 @@ const LORE=[
   {id:'parasol',name:'紙傘妖',title:'雪中傘客',where:2,poem:['一把油傘落山門','三百年來等一人','傘下不知誰家影','收傘一刺雪無痕'],
    lore:'香客遺在寒寺山門的一把油紙傘，在雪裡撐了三百年，等一個不會再來的人。等得久了，傘下便多了一道影子。',
    tip:'挨一記輕棍便撐傘旋轉，再打都被擋開，改用重棍、反擊或蓄力戳棍破傘。升空時地上的圈是落點，閃開後牠拔不出來正好痛打；空中定身會墜地。'},
+  {id:'toad',name:'寒潭蟾',title:'放生池主',where:2,poem:['放生池冷三百年','一聲蟾唱裂冰天','香客不來鐘不響','舌捲殘霜作晚煙'],
+   lore:'三百年前香客放生的一隻小蟾，在寒鐘寺後的池子裡住了下來。霜燈沉寺之後池水結冰，牠在冰下吞了一整池寒氣，越長越大，比寺裡的鐘還重。牠不恨誰，只是再也找不到一處暖的地方。',
+   tip:'寺中頭目。鼓腮甩舌，跳起或閃避；蹲低躍起時地上的圈是落點，落地還有冰浪；仰頭吐霜，頭頂落冰，看地上的圈；肚子鼓到最大就快走開。半血後會貼地滑撞，跳過去。'},
   {id:'crane',name:'玄鶴禪仙',title:'寒寺妖仙',where:2,poem:['聽經三百年未悟','銜燈飛上最高樓','羽落如刀霜滿地','一聲長唳竹林秋'],
    lore:'在寒鐘寺聽經三百年仍未開悟，索性叼走霜燈，自封為仙。',tip:'升空時跳起迴旋可以打中，定身術能讓牠直接墜地；俯衝落地後是還手的好時機。'},
   {id:'imp',name:'炎靈',title:'谷底火種',where:3,poem:['熔漿濺起一星火','化作頑童滿谷飄','見人便要撲懷抱','抱完只剩一縷焦'],
@@ -184,6 +201,9 @@ const LORE=[
   {id:'beetle',name:'熔甲蟲',title:'谷底熔殼',where:3,poem:['背負熔岩當甲胄','一身赤殼似爐紅','輕敲只聽叮噹響','重棍一聲碎火中'],
    lore:'在熔漿裡泡大的甲蟲，殼是一層冷了又熱、熱了又冷的岩。牠不怕火，只怕有人一棍敲在殼上。',
    tip:'熔殼擋得住輕棍，重棍、反擊或蓄力戳棍敲兩下就碎。蜷起發光會滾過來，跳過、立棍或閃避識破；貼身時殼縫噴火，往外閃開。'},
+  {id:'hanba',name:'涸河魃',title:'一口飲河',where:3,poem:['谷底當年水自流','魃來一飲斷源頭','火燈墜處渴還在','焦爪猶尋舊石溝'],
+   lore:'焚天谷原本有一條河，就是土地說的那條。火燈落谷以前，河就已經乾了：不是燒乾的，是一隻旱魃一口一口喝乾的。喝完了河，牠還是渴，便守在乾河床上，誰帶著一點水氣經過，牠就撲誰。',
+   tip:'谷中頭目。伏低亮爪是撲擊，閃過去從背後打，半血後連撲兩次；兩手一跺是裂地火縫，跳過去；揮臂撒火是焦雨，看地上的圈；躍上天會畫出落點，往旁閃；半血後吸氣發熱，快離開牠身邊。'},
   {id:'golem',name:'熔山魔君',title:'焚天谷主',where:3,poem:['熔山千丈臥谷深','吞下火燈當作心','燒了千年燒不暖','一身岩骨冷森森'],
    lore:'原本只是谷底一座冷山，羨慕火的溫暖，便吞下火燈當作心臟。從此燒了千年，停不下來，也從沒暖過。',tip:'橫掃要跳起，火柱會沿著地面一路噴發，半血後還會天降火石。打到破勢時核心外露。'},
   {id:'shade',name:'心猿',title:'石猿之影',where:4,poem:['墨池照影影成形','學盡猿棍不學停','急招一出先遭破','心猿歸處自然寧'],
@@ -208,6 +228,8 @@ const clamp=(v,a,b)=>v<a?a:v>b?b:v, rnd=(a,b)=>a+Math.random()*(b-a);
 const overlap=(a,b)=>a&&b&&a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 const ease=t=>1-Math.pow(1-clamp(t,0,1),3);
 const isBoss=e=>e.type==='boss'||e.type==='crane'||e.type==='golem'||e.type==='shade';
+const isSub=e=>e.type==='axeman'||e.type==='toad'||e.type==='hanba';   // 頭目 (see the 頭目 section)
+const isBig=e=>isBoss(e)||isSub(e);   // shares the bosses' poise / 破勢, hit recoil, cue priority and death into ink
 const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
 
 // ---------- audio ----------
@@ -353,7 +375,7 @@ const PR=[1,1.2,1.335,1.5,1.8,2,2.4,2.67];
 // tremor = under the ground, swoop = a dive from the air)
 const TELL={slash:'glint',throw:'glint',peck:'glint',leap:'growl',dash:'growl',rise:'flap',gust:'gust',storm:'gust',slam:'heave',sweep:'heave',meteor:'rumble'};
 // an enemy's wind-up cue, panned toward it (screen x); minions share a ceiling of 3 cues per 0.3 s so a crowd never smears the tells
-function cue(e,name,a){if(!ac||!e||!sfx[name])return;if(!isBoss(e)&&!canPlay('cue',3,.3))return;
+function cue(e,name,a){if(!ac||!e||!sfx[name])return;if(!isBig(e)&&!canPlay('cue',3,.3))return;
   const k=clamp((e.x-camX)/W,0,1);sfxOut=sfxP[Math.round(k*4)]||null;try{sfx[name](a);}finally{sfxOut=null;}}
 // the music and the ambience bed (both on musicBus; not the sfx) dip by `d` and comes back over `len` s: room for a 識破 or a heavy blow
 function duck(d,len){if(!mDuck)return;const p=mDuck.gain,t=ac.currentTime;
@@ -861,6 +883,7 @@ let run=null,ST={},shopOpen=false,shopSel=0,shopSoon=0,paused=false,worldCh=1,cl
 let P=null,enemies=[],proj=[],parts=[],texts=[],decals=[],clones=[];
 let camX=0,shake=0,hitstop=0,timeScale=1,slowT=0,zoom=1,zoomT=1,zoomTimer=0,zoomFocus=null;
 let arena=null,bossStarted=false,banner=null,boss=null,deadT=0,winT=0,checkpoint='start',fadeIn=0,clock=0,shrineLit=false;
+let subE=null,subOn=false,subHeld=[],midLit=false,subWall=0;   // 頭目: the one on this stage, its fight, who it holds, its shrine lit, the walls' fade
 let flashFx=0,speedLines=0;
 // 畫面震動 0 關 / 1 弱 / 2 標準 (gunpo-shake-lv; the older on/off gunpo-shake still reads as 關 / 標準)
 const SHAKE_N=['關','弱','標準'],SHAKE_K=[0,.45,1];
@@ -912,7 +935,7 @@ function loadSave(){try{const s=JSON.parse(store.get('gunpo-save')||'null');
   for(const u of UPG){const v=s.up[u.id];if(Number.isInteger(v)&&v>0)up[u.id]=Math.min(v,u.max);}
   const st=s.stats&&typeof s.stats==='object'&&!Array.isArray(s.stats)?s.stats:{},stats={};
   for(const k in st)if(typeof st[k]==='number'&&isFinite(st[k]))stats[k]=k==='slow'?clamp(st[k],1,100):Math.max(0,Math.min(Math.floor(st[k]),1e7));
-  const o=Object.assign({},s,{ch,diff,up,stats,ng:Math.floor(fin(s.ng,99)),ess:Math.floor(fin(s.ess,1e7)),elapsed:fin(s.elapsed,36e4),cp:s.cp==='shrine'?'shrine':'start'});
+  const o=Object.assign({},s,{ch,diff,up,stats,ng:Math.floor(fin(s.ng,99)),ess:Math.floor(fin(s.ess,1e7)),elapsed:fin(s.elapsed,36e4),cp:s.cp==='shrine'||s.cp==='mid'?s.cp:'start',subs:Number.isInteger(s.subs)?s.subs&14:0});   // subs: the 頭目 beaten this cycle (bit per chapter)
   for(const k of ['rush','rushNg','gauntlet','ring','dojo','carry','bossTaken0','trial','timeUp'])delete o[k];
   if(o.tut!==1)delete o.tut;return o;}catch(e){return null;}}
 function saveRun(cp){if(!run||run.rush||run.dojo||run.ring)return;run.cp=cp;store.set('gunpo-save',JSON.stringify(run));}
@@ -1063,6 +1086,7 @@ const ACH=[
   {id:'craft',name:'技藝圓滿',cond:'任一項技藝修習至圓滿'},
   {id:'lore',name:'百妖齊錄',cond:'百妖錄收齊全部 '+LORE.length+' 頁',goal:LORE.length,prog:()=>loreCount()},
   {id:'crane',name:'定身墜鶴',cond:'以定身術將空中的玄鶴打落'},
+  {id:'subs',name:'斬將奪關',cond:'旅程中擊敗三回的三位頭目',goal:3,prog:()=>subCount()},   // 頭目: see the 頭目 section
   {id:'spirit',name:'魄動',cond:'首次施展精魄'},
   {id:'spirits',name:'三魄歸一',cond:'狼、鶴、岩三種精魄都施展過',goal:3,prog:()=>[2,4,8].filter(b=>achData.s&b).length},
   {id:'spiritkill',name:'魄滅群妖',cond:'一次精魄擊倒三隻以上的妖怪'},
@@ -1084,6 +1108,7 @@ function achUnlock(id){const A=ACH.find(a=>a.id===id);if(!A||achSet.has(id)||(ru
 const shadeOpen=()=>achSet.has('journey')||achSet.has('gauntlet');
 function achCounter(){if(run&&run.dojo)return;achData.c++;if(achData.c>=10)achUnlock('counter');else achSave();}
 function achLore(){if(loreCount()>=LORE.length)achUnlock('lore');}
+const SUB_IDS=['axeman','toad','hanba'],subCount=()=>SUB_IDS.filter(id=>loreSet.has(id)).length;   // a 頭目's page is only earned by beating it on a journey
 function achBoss(e){
   if(run.rush){if(run.trial)return;/* 今日試煉: only its own 日日精進 (trialFinish) */if((run.stats.taken||0)===(run.bossTaken0||0)&&!(run.stats.slow<100))achUnlock('nohit');if(run.gauntlet&&run.ch>=3)achUnlock('gauntlet');if(e.type==='shade')achUnlock('shade');return;}
   if(!bossSip)achUnlock('nosip');
@@ -1180,7 +1205,7 @@ function statBoss(e){if(!statOn())return;
 // what dealt the last blow: anything in a boss arena is the boss; melee passes the attacker's x, projectiles where they came from
 const PROJ_SRC={arrow:'archer',ashcloud:'ash',burst:'imp',wave:'brute',roots:'pine'};
 function statDeath(fromX){if(!statOn())return;stats.deaths++;
-  let src=bossStarted&&boss&&enemies.includes(boss)?boss.type:null;
+  let src=bossStarted&&boss&&enemies.includes(boss)?boss.type:subOn&&subE?subE.type:null;
   if(!src){let bd=1;for(const e of enemies){const d=Math.abs(e.x-fromX);if(d<bd){bd=d;src=e.type;}}}
   if(!src)for(const p of proj)if(PROJ_SRC[p.kind]&&(Math.abs(p.x-fromX)<1||Math.abs(p.x-(p.vx||0)-fromX)<1)){src=PROJ_SRC[p.kind];break;}
   if(src&&ESS[src])statBump(stats.deathBy,src);
@@ -1840,7 +1865,7 @@ function shrineTalk(sh){
   const ng=run.ng&&T.ng&&T.ng[sh.id],L=ng?ng.concat(T[sh.id].slice(1)):T[sh.id],k=worldCh+sh.id,n=s.n[k]=(s.n[k]||0)+1;
   return L[(n-1)%L.length];}
 function openShop(sh){
-  if(!sh)return;shopTalk=shrineTalk(sh);{const rt=relicTalk(sh,shopTalk);if(rt)shopTalk=rt;}shopTab=0;relicSel=0;P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;P.exhaust=false;checkpoint=sh.id;if(sh.id==='shrine')shrineLit=true;
+  if(!sh)return;shopTalk=shrineTalk(sh);{const rt=relicTalk(sh,shopTalk);if(rt)shopTalk=rt;}shopTab=0;relicSel=0;P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;P.exhaust=false;checkpoint=sh.id;if(sh.id==='shrine')shrineLit=true;if(sh.id==='mid')midLit=true;
   shopOpen=true;shopSel=0;sfx.shrine();saveRun(sh.id);setP('idle');P.vx=0;for(const k in held)held[k]=false;clearBuf();
 }
 function closeShop(){shopOpen=false;clearBuf();toast('已歇息，進度已存');}
@@ -1876,9 +1901,9 @@ function applyStats(){
 function newPlayer(x){return{x,y:GROUND,vx:0,vy:0,face:1,hp:ST.maxHp,maxHp:ST.maxHp,st:ST.maxSt,maxSt:ST.maxSt,exhaust:false,focus:0,gourd:ST.maxGourd,maxGourd:ST.maxGourd,
   state:'idle',t:0,combo:0,queued:false,inv:0,charge:0,hitSet:new Set(),atkId:0,spellCd:0,cloneCd:0,cloneT:0,anim:0,ground:true,
   healed:false,perfect:false,counterT:0,lastAtkX:0,airUsed:false,heavyDmg:0,spent:0,boomed:false,midDone:false,trail:[],dodgeDir:1,soul:0};}
-// base(): 二周目+ scales health +40% per cycle (the bosses +110%: a carried-over build with all three spirits hits much harder); hurtPlayer scales damage +25% per cycle
+// base(): 二周目+ scales health +40% per cycle (the bosses +110%, the 頭目 +70%: a carried-over build with all three spirits hits much harder); hurtPlayer scales damage +25% per cycle
 // (ngLv(): the journey's cycle, or 1 for a Boss 挑戰 fight in its 二周目 form)
-function base(type,x,hp,extra){hp=Math.round(hp*DIFF[run.diff].hp*(1+(BOSS_CH[type]?1.1:.4)*ngLv()));return Object.assign({type,x,y:GROUND,vx:0,vy:0,face:-1,hp,maxHp:hp,state:'idle',t:0,frozen:0,stun:0,
+function base(type,x,hp,extra){hp=Math.round(hp*DIFF[run.diff].hp*(1+(BOSS_CH[type]?1.1:SUB_DEF[type]?.7:.4)*ngLv()));return Object.assign({type,x,y:GROUND,vx:0,vy:0,face:-1,hp,maxHp:hp,state:'idle',t:0,frozen:0,stun:0,
   anim:rnd(0,6),dead:false,alpha:1,flash:0,guardFlash:0,home:x,cd:rnd(.5,1.5),poise:100},extra||{});}
 const wolf=x=>base('wolf',x,48);
 const shieldWolf=x=>base('shield',x,80);
@@ -1897,16 +1922,17 @@ const cinder=(x,d)=>base('cinder',x,16,{state:'spawn',vx:d*250,face:d,cd:rnd(.5,
 const pineGhoul=x=>base('pine',x,90,{cd:rnd(.4,.9),acd:0});
 const parasol=x=>base('parasol',x,52,{y:GROUND-PARA_HOVER,cd:rnd(1,1.6),spin:0});
 const lavaBeetle=x=>base('beetle',x,70,{cd:rnd(.8,1.4),shell:2});
-// the new road enemies are appended after each chapter's original list, so NG_ELITE's indices for the others stay put
+// the road enemies of each chapter. The middle of the stage (SUB_AT: the 頭目's shrine and arena) is kept clear, so the ones that
+// stood there walk the road before the shrine or after the arena now, and a few gave way to the 頭目. NG_ELITE indexes these lists.
 function spawnChapter(c){
-  if(c===3)return ngRemix(c,[imp(560),imp(640),ashWraith(860),imp(1010),shieldWolf(1180),imp(1250),imp(1310),brute(1480),archer(1660),ashWraith(1760),shieldWolf(1930),brute(2080),archer(2240),imp(2290),lavaBeetle(1580),lavaBeetle(2150)]);
-  if(c===1)return ngRemix(c,[wolf(700),wolf(960),wolf(1040),pango(1320),shieldWolf(1620),archer(1830),pango(1980),shieldWolf(2100),archer(2250),pineGhoul(1740)]);
-  return ngRemix(c,[bat(560),wolf(780),bat(900),wolf(1080),bellMonk(1250),bat(1340),brute(1650),bellMonk(1820),archer(1960),brute(2160),bat(2260),parasol(1560),parasol(2060)]);
+  if(c===3)return ngRemix(c,[imp(560),imp(640),ashWraith(860),imp(1010),shieldWolf(1180),imp(1250),imp(1310),brute(1420),archer(2330),ashWraith(2260),lavaBeetle(1100),lavaBeetle(2200)]);
+  if(c===1)return ngRemix(c,[wolf(700),wolf(960),wolf(1040),pango(1330),shieldWolf(2220),archer(2330),shieldWolf(1420),pineGhoul(1150)]);
+  return ngRemix(c,[bat(560),wolf(780),bat(900),wolf(1080),bellMonk(1230),bat(1320),brute(1410),archer(2340),brute(2220),bat(2290),parasol(1010)]);
 }
 // ---- 二周目 (NG+, story only: rush and the dojo keep run.ng=0): 精英 elites and one guest from another chapter per stage.
 // NG_ELITE[c] = [spawn indices that turn elite from 2周目, extra ones from 3周目]; NG_GUEST[c] = extra placements (2周目+).
-const NG_ELITE={1:[[2,3,5,6,7,9],[0,4]],2:[[3,4,6,8,9,11],[1,7,12]],3:[[1,2,4,7,9,12,14],[6,10,11,15]]},ELITE_HP=1.5;
-const NG_GUEST={1:()=>[bellMonk(2190)],2:()=>[pango(1500)],3:()=>[bat(1400)]};
+const NG_ELITE={1:[[2,3,5,6,7],[0,4]],2:[[3,4,6,7,8,10],[1,9]],3:[[1,2,4,7,9,10],[6,8,11]]},ELITE_HP=1.5;
+const NG_GUEST={1:()=>[bellMonk(2280)],2:()=>[pango(1180)],3:()=>[bat(1400)]};
 function makeElite(e){e.elite=1;e.hp=e.maxHp=Math.round(e.maxHp*ELITE_HP);return e;}
 function ngRemix(c,L){
   const ng=run.ng||0;if(!ng||run.rush||run.dojo)return L;
@@ -1914,15 +1940,209 @@ function ngRemix(c,L){
   if(NG_GUEST[c])L.push(...NG_GUEST[c]());
   return L;
 }
+// ---------- 頭目 (one mid-stage sub-boss per chapter of the journey) ----------
+// Partway through 黑松嶺, 竹海寒寺 and 焚天谷 a 頭目 waits in its 'lair' (SUB_AT: the same ground in every chapter). A 土地祠
+// stands just before it (SHRINES[2], the 'mid' checkpoint: passing it lights it, heals and saves, like the boss shrine; a fall
+// later restarts there with the enemies past it laid out again). Walking past SUB_AT.trig starts the fight: the arena closes
+// (arena = the sub arena, so the camera locks and the monkey stays inside), everything else on the stage holds still
+// (e.held, pushed out past the walls), and a smaller name card plays. The win opens the walls, gives 靈蘊 and its 百妖錄 page,
+// and sets the chapter's bit in run.subs (saved with the journey), so it stays beaten for the rest of that chapter.
+// It is never in Boss 挑戰, 百妖擂台, the 修行場 or 心境. Health scales like the other enemies (DIFF[].hp, base(): +70% per 周目),
+// damage in hurtPlayer; the 二周目 頭目 also picks its moves sooner (ngPace).
+// SUBM: per move w = wind-up (s, ÷ e.spd), on = how long the hitbox is out, rec = recovery, box = [front from, front to,
+// height from, height to] around the feet (front = the way it faces), dmg. Every move has a pose, a cue sound and, with
+// 預兆高對比, a ring on the ground where it lands (drawHC); perfect dodges (識破) work as on any hit (hurtPlayer).
+const SUB_DEF={
+  axeman:{ch:1,name:'斷斧樵',sub:'伐松未歸 · 嶺上頭目',seal:'樵',hp:420,stag:1.3,mass:.95,last:'……這棵，砍不倒啊。'},
+  toad:{ch:2,name:'寒潭蟾',sub:'放生池主 · 寺中頭目',seal:'蟾',hp:520,stag:1.3,mass:.8,last:'……池子，終於要化了。'},
+  hanba:{ch:3,name:'涸河魃',sub:'一口飲河 · 谷中頭目',seal:'魃',hp:600,stag:1.2,mass:1.2,last:'……水……原來是這個味道。'}};
+const SUB_OF={1:'axeman',2:'toad',3:'hanba'};
+const SUBM={
+  axeman:{chop:{w:.62,on:.14,rec:.85,dmg:20,box:[-10,150,0,170],cue:'glint'},sweep:{w:.55,on:.2,rec:.5,dmg:16,box:[-40,190,0,64],cue:'heave'},
+    log:{w:.75,rec:.55,dmg:14,v:430,cue:'creak'},charge:{w:.5,on:.42,rec:.6,dmg:17,box:[-30,46,0,140],v:620,cue:'growl'},
+    rush:{w:.45,w2:.38,w2d:.62,on:.12,rec:.95,dmg:18,box:[-10,150,0,170],step:90,cue:'glint'}},
+  toad:{tongue:{w:.5,on:.18,rec:.55,dmg:14,box:[40,340,38,72],cue:'glint'},leap:{w:.45,air:.72,rec:.7,dmg:16,h:220,r:120,bdmg:18,wdmg:12,wv:340,cue:'heave'},
+    spit:{w:.6,rec:.5,dmg:13,warn:.8,gap:.15,spread:110,cue:'hiss'},croak:{w:.8,rec:1,dmg:16,r:150,cue:'ashIn'},slide:{w:.45,on:.6,rec:.6,dmg:15,box:[-60,84,0,70],v:560,cue:'swoop'}},
+  hanba:{claw:{w:.42,w2:.3,on:.3,rec:.5,dmg:15,box:[0,92,20,120],v:950,cue:'growl'},fissure:{w:.6,rec:.55,dmg:15,v:480,life:1.25,cue:'heave'},
+    embers:{w:.7,rec:.6,dmg:13,warn:.75,gap:.12,spread:[-150,-50,50,150],cue:'fuse'},dive:{w:.35,rise:.4,hang:.35,on:.2,rec:.75,dmg:18,r:90,bdmg:16,h:260,cue:'swoop'},
+    drain:{w:.9,rec:.9,dmg:18,r:150,cue:'ashIn'}}};
+const subHere=()=>!!run&&!run.rush&&!run.dojo&&!run.ring&&!!SUB_OF[worldCh];
+const subBeaten=c=>(((run&&run.subs)|0)>>c&1)===1;
+const makeSub=c=>{const type=SUB_OF[c],D=SUB_DEF[type];return base(type,SUB_AT.lair,D.hp,{state:'lair',phase:1,spd:1,cd:1,lastAtk:'',air:0,hitN:0,w:.5,rec:.5,face:-1,poise:100});};
+function subSpawn(){if(subHere()&&!subBeaten(worldCh)){subE=makeSub(worldCh);enemies.push(subE);}}
+function subStart(){
+  const e=subE;if(!e||e.state!=='lair'||subOn)return;
+  subOn=true;subWall=0;arena={l:SUB_AT.l,r:SUB_AT.r,sub:true};subHeld=[];hintMsg=null;hintQueue=[];
+  for(const o of enemies){if(o===e||o.dead||o.held)continue;o.held=1;subHeld.push(o);   // the rest of the stage waits beyond the walls
+    if(o.x>arena.l-280&&o.x<arena.r+280)o.x=o.x<(arena.l+arena.r)/2?arena.l-280-rnd(0,30):arena.r+280+rnd(0,30);}   // out of sight: the camera shows the whole arena
+  proj=proj.filter(p=>p.kind==='quake'||(p.x>arena.l-40&&p.x<arena.r+40));
+  e.state='intro';e.t=0;e.face=P.x<e.x?-1:1;if(run)run.subTaken0=run.stats.taken||0;
+  const D=SUB_DEF[e.type];startCine(D.name,D.sub,worldCh,{small:true,seal:D.seal});
+  sfx.gong();cue(e,e.type==='toad'?'tremor':'roar');shake=7;kickZoom(1.08,1.3,{x:e.x,y:GROUND-90});
+  burst(arena.l,GROUND-60,16,'#3c3f44',140,.8);burst(arena.r,GROUND-60,16,'#3c3f44',140,.8);
+}
+function subDefeated(e){
+  if(mode!=='play')return;
+  subOn=false;arena=null;for(const o of subHeld)o.held=0;subHeld=[];
+  run.subs=(run.subs|0)|1<<worldCh;
+  gainEss(e);unlockLore(e.type);statKill(e.type);if(subCount()>=3)achUnlock('subs');
+  showBanner(SUB_DEF[e.type].name+' 伏誅','前路已開',2.2);sfx.gong();
+  saveRun(checkpoint==='shrine'?'shrine':midLit?'mid':'start');
+}
+const subFace=e=>{e.face=P.x>e.x?1:-1;};
+// a move's hitbox in world space: box [front from, front to, height from, height to]
+const subBox=(e,b,dmg)=>({x:e.face>0?e.x+b[0]:e.x-b[1],y:e.y-b[3],w:b[1]-b[0],h:b[3]-b[2],dmg});
+function subGo(e,name){const M=SUBM[e.type][name];e.state=name;e.t=0;e.vx=0;e.hitN=0;e.did=0;e.landed=0;e.air=0;e.tx=undefined;e.lastAtk=name;e.w=M.w/e.spd;cue(e,M.cue);}
+function subEnd(e,rec){e.state='recover';e.t=0;e.rec=rec/e.spd;e.air=0;e.did=0;}
+function subPick(e,opts){let k=opts[0][0],r=Math.random()*opts.reduce((a,o)=>a+o[1],0);for(const o of opts){if((r-=o[1])<0){k=o[0];break;}}
+  if(k===e.lastAtk&&opts.length>1&&Math.random()<.6)k=opts.find(o=>o[0]!==k)[0];return k;}
+// idle: keep about `near` px away (walk in at `v`, step back when crowded); true when the next move is due
+function subIdle(e,dt,near,v){subFace(e);const ad=Math.abs(P.x-e.x);e.cd-=dt*aggr()*ngPace();
+  if(ad>near+40)e.vx=e.face*v*e.spd;else if(ad<near-60)e.vx=-e.face*v*.55;else e.vx*=.85;
+  return e.cd<=0&&P.state!=='dead';}
+// the states every 頭目 shares; true when handled
+function subCommon(e,dt){
+  switch(e.state){
+    case 'lair':e.vx=0;return true;
+    case 'intro':e.vx=0;subFace(e);if(e.t>1.5){e.state='idle';e.t=0;e.cd=.45;}return true;
+    case 'recover':e.vx*=.85;if(e.t>e.rec){e.state='idle';e.t=0;e.cd=rnd(.35,.8)/e.spd;}return true;
+    case 'stagger':e.vx*=.9;if(e.t>SUB_DEF[e.type].stag){e.state='idle';e.t=0;e.cd=.35;}return true;
+    case 'roar':e.vx=0;if(e.t>1.2){e.state='idle';e.t=0;e.cd=.3;}return true;
+    case 'dying':e.vx=0;e.air=0;if(e.y<GROUND)e.y=Math.min(GROUND,e.y+600*dt);if(Math.random()<.4)burst(e.x+rnd(-26,26),e.y-rnd(20,120),3,worldCh===2?'#9fd3ff':'#c8452f',150,.8);
+      if(e.t>2.2&&!e.dead){e.dead=true;e.t=0;const b=enemyBox(e);burst(e.x,b.y+b.h*.5,60,'#d9a441',360,1.2,300);inkBurst(e.x,b.y+b.h*.5,16,320,14);wisps(e.x,e.y,10,40);inkSplat(e.x,12,'40,8,6');sfx.boom();subDefeated(e);}
+      return true;}
+  return false;}
+function subPost(e,dt){
+  if(!e.pinned)e.x+=e.vx*dt;
+  if(arena&&arena.sub)e.x=clamp(e.x,arena.l+40,arena.r-40);
+  if(e.phase===1&&e.hp<e.maxHp*.5&&!e.air&&!['dying','lair','intro','stagger'].includes(e.state)){
+    e.phase=2;e.spd=1.12;e.state='roar';e.t=0;e.vx=0;e.frozen=0;e.y=GROUND;cue(e,e.type==='toad'?'tremor':'roar');shake=9;kickZoom(1.1,1,{x:e.x,y:GROUND-90});
+    addText(e.x,enemyBox(e).y-40,'怒','#e0614f',34);}
+  e.poise=Math.min(100,e.poise+5*dt);
+  if(e.hpLag===undefined)e.hpLag=e.hp;e.lagHold=Math.max(0,(e.lagHold||0)-dt);if(e.hp>=e.hpLag)e.hpLag=e.hp;else if(e.lagHold<=0)e.hpLag=Math.max(e.hp,e.hpLag-e.maxHp*.3*dt);
+}
+// 斷斧樵: chop (劈山, the axe sticks in the ground), sweep (橫掄, low: jump it), log (滾木, a rolling log: jump it),
+// charge (衝撞: dodge through), rush (連劈, phase 2: two chops stepping in, the second sometimes late)
+function updateAxeman(e,dt){
+  e.anim+=dt*(Math.abs(e.vx)>10?1:.4);e.t+=dt;
+  if(subCommon(e,dt)){subPost(e,dt);return;}
+  const M=SUBM.axeman,ad=Math.abs(P.x-e.x),s=e.spd,w=e.w,m=M[e.state];
+  switch(e.state){
+    case 'idle':if(subIdle(e,dt,140,80))subGo(e,ad<210?subPick(e,e.phase===2?[['rush',3],['chop',3],['sweep',3]]:[['chop',5],['sweep',4]]):ad<430?subPick(e,[['charge',4],['log',3],['sweep',1]]):subPick(e,[['log',5],['charge',4]]));break;
+    case 'chop':case 'rush':{
+      if(e.t<w*.8)subFace(e);
+      e.vx=e.t>w-.12&&e.t<w?e.face*(e.state==='rush'?m.step/.12:220):e.vx*.8;
+      if(e.t>=w&&!e.did){e.did=1;sfx.boom();shake=Math.max(shake,7);const ax=e.x+e.face*128;dust(ax,10);inkBurst(ax,GROUND-6,4,200,8);ring(ax,GROUND,70,'rgba(120,100,80,.7)');}
+      if(e.t>=w+m.on){if(e.state==='rush'&&e.hitN<1){e.hitN=1;e.t=0;e.did=0;e.w=(Math.random()<.35?m.w2d:m.w2)/s;subFace(e);cue(e,'glint');}else subEnd(e,m.rec);}
+      break;}
+    case 'sweep':if(e.t<w*.85)subFace(e);e.vx=e.t>w-.08&&e.t<w+.1?e.face*160:e.vx*.8;
+      if(e.t>=w&&!e.did){e.did=1;sfx.swing(5);dust(e.x+e.face*120,8);}
+      if(e.t>=w+m.on)subEnd(e,m.rec);break;
+    case 'log':if(e.t<w*.8)subFace(e);e.vx=0;
+      if(e.t>=w&&!e.did){e.did=1;sfx.swing(6);shake=Math.max(shake,4);proj.push({kind:'log',sub:1,x:e.x+e.face*50,vx:e.face*m.v*s,dmg:m.dmg,life:2.6,rot:0,hit:false});}
+      if(e.t>=w+.15)subEnd(e,m.rec);break;
+    case 'charge':
+      if(e.t<w){e.vx=0;subFace(e);}
+      else if(e.t<w+m.on){if(!e.did){e.did=1;sfx.dash();}e.vx=e.face*m.v*s;if(Math.random()<.6)parts.push({x:e.x,y:GROUND-rnd(0,20),vx:-e.vx*.2,vy:-rnd(10,60),life:.5,max:.5,col:'#6b6458',r:rnd(2,4),g:0});
+        if((e.face<0&&e.x<=arena.l+46)||(e.face>0&&e.x>=arena.r-46)){e.t=w+m.on;sfx.boom();shake=Math.max(shake,6);}}
+      else subEnd(e,m.rec);break;
+  }
+  subPost(e,dt);
+}
+// 寒潭蟾: tongue (舌鞭, long and chest-high: jump or dodge), leap (躍壓: a ring marks the landing, ice waves run out),
+// spit (吐霜: hail falls on three rings), croak (鳴腹: a frost burst all round it), slide (冰滑, phase 2, low: jump it)
+function updateToad(e,dt){
+  e.anim+=dt*(Math.abs(e.vx)>10?1:.4);e.t+=dt;e.pinned=0;
+  if(subCommon(e,dt)){subPost(e,dt);return;}
+  const M=SUBM.toad,ad=Math.abs(P.x-e.x),s=e.spd,w=e.w,m=M[e.state];
+  switch(e.state){
+    case 'idle':if(subIdle(e,dt,200,55))subGo(e,ad<190?subPick(e,e.phase===2?[['croak',3],['tongue',2],['leap',2],['slide',2]]:[['croak',3],['tongue',3],['leap',2]]):
+      ad<380?subPick(e,e.phase===2?[['tongue',4],['leap',3],['spit',3],['slide',2]]:[['tongue',4],['leap',3],['spit',3]]):subPick(e,e.phase===2?[['spit',3],['leap',3],['slide',3]]:[['spit',4],['leap',4],['tongue',1]]));break;
+    case 'tongue':if(e.t<w*.8)subFace(e);e.vx=0;
+      if(e.t>=w&&!e.did){e.did=1;sfx.claw(1);}
+      if(e.t>=w+m.on)subEnd(e,m.rec);break;
+    case 'leap':{e.vx=0;
+      if(e.t<w){subFace(e);if(e.t>=w*.7&&e.tx===undefined){e.lx=e.x;e.tx=clamp(P.x+P.vx*.15,arena.l+70,arena.r-70);}}
+      else if(e.t<w+m.air){if(e.tx===undefined){e.lx=e.x;e.tx=clamp(P.x,arena.l+70,arena.r-70);}const k=(e.t-w)/m.air;e.air=1;e.pinned=1;e.x=e.lx+(e.tx-e.lx)*k;e.y=GROUND-Math.sin(k*Math.PI)*m.h;}
+      else if(!e.landed){e.landed=1;e.air=0;e.y=GROUND;e.x=e.tx;sfx.boom();sfx.shard();shake=Math.max(shake,10);burst(e.x,GROUND,26,'#bfe6ff',300,.8,700);ring(e.x,GROUND,m.r,'rgba(170,220,255,.85)');
+        proj.push({kind:'burst',sub:1,x:e.x,r:m.r,life:.12,dmg:m.bdmg});
+        proj.push({kind:'wave',sub:1,ice:true,x:e.x+30,vx:m.wv*s,life:1,dmg:m.wdmg});proj.push({kind:'wave',sub:1,ice:true,x:e.x-30,vx:-m.wv*s,life:1,dmg:m.wdmg});}
+      else if(e.t>w+m.air+.1)subEnd(e,m.rec);
+      break;}
+    case 'spit':if(e.t<w*.8)subFace(e);e.vx=0;
+      if(e.t>=w&&!e.did){e.did=1;sfx.shard();for(let i=0;i<3;i++)proj.push({kind:'rain',sub:1,x:clamp(P.x+(i-1)*m.spread+P.vx*.2,arena.l+40,arena.r-40),t:-i*m.gap,warn:m.warn,dmg:m.dmg,hit:false,life:1});}
+      if(e.t>=w+.2)subEnd(e,m.rec);break;
+    case 'croak':e.vx=0;
+      if(e.t>=w&&!e.did){e.did=1;sfx.erupt();sfx.shard();shake=Math.max(shake,8);proj.push({kind:'burst',sub:1,x:e.x,r:m.r,life:.12,dmg:m.dmg});
+        ring(e.x,GROUND-40,m.r,'rgba(190,235,255,.9)');ring(e.x,GROUND,m.r*1.1,'rgba(170,220,255,.8)');burst(e.x,GROUND-40,30,'#dff4ff',380,.6);}
+      if(e.t>=w+.15)subEnd(e,m.rec);break;
+    case 'slide':
+      if(e.t<w){e.vx=0;subFace(e);}
+      else if(e.t<w+m.on){if(!e.did){e.did=1;sfx.iceDive();}e.vx=e.face*m.v*s;if(Math.random()<.7)parts.push({x:e.x-e.face*30,y:GROUND-rnd(0,8),vx:-e.vx*.15,vy:-rnd(10,50),life:.5,max:.5,col:'#dff4ff',r:rnd(2,3.5),g:0});
+        if((e.face<0&&e.x<=arena.l+46)||(e.face>0&&e.x>=arena.r-46)){e.t=w+m.on;sfx.boom();shake=Math.max(shake,5);}}
+      else subEnd(e,m.rec);break;
+  }
+  subPost(e,dt);
+}
+// 涸河魃: claw (撲爪, a fast lunge; phase 2 lunges twice), fissure (裂地: a fire crack runs along the ground, both ways in
+// phase 2: jump it), embers (焦雨: fire falls on four rings), dive (天墜: leaps out of sight, a ring follows the monkey, then it
+// drops on it), drain (吸乾, phase 2: breathes in the heat, then a burst all round it)
+function updateHanba(e,dt){
+  e.anim+=dt*(Math.abs(e.vx)>10?1.2:.5);e.t+=dt;e.pinned=0;
+  if(subCommon(e,dt)){subPost(e,dt);return;}
+  const M=SUBM.hanba,ad=Math.abs(P.x-e.x),s=e.spd,w=e.w,m=M[e.state];
+  switch(e.state){
+    case 'idle':if(subIdle(e,dt,170,110))subGo(e,ad<180?subPick(e,e.phase===2?[['claw',3],['drain',3],['fissure',2],['dive',2]]:[['claw',4],['fissure',3],['dive',2]]):
+      ad<420?subPick(e,[['claw',3],['fissure',3],['embers',2],['dive',2]]):subPick(e,[['embers',4],['dive',3],['fissure',3]]));break;
+    case 'claw':
+      if(e.t<w){e.vx=0;if(e.t<w*.85)subFace(e);}
+      else if(e.t<w+m.on){if(!e.did){e.did=1;sfx.claw(e.hitN);}e.vx=e.face*m.v*s*(1-.6*(e.t-w)/m.on);
+        if(Math.random()<.5)parts.push({x:e.x,y:GROUND-rnd(0,16),vx:-e.vx*.15,vy:-rnd(10,60),life:.4,max:.4,col:'#c8752f',r:rnd(2,3.5),g:0});}
+      else if(e.phase===2&&e.hitN<1&&Math.random()<.75){e.hitN=1;e.t=0;e.did=0;e.w=m.w2/s;e.vx=0;subFace(e);cue(e,'growl');}
+      else subEnd(e,m.rec);break;
+    case 'fissure':if(e.t<w*.8)subFace(e);e.vx=0;
+      if(e.t>=w&&!e.did){e.did=1;sfx.erupt();shake=Math.max(shake,6);burst(e.x,GROUND,20,'#ff8a3a',260,.6,600);
+        for(const d of e.phase===2?[e.face,-e.face]:[e.face])proj.push({kind:'wave',sub:1,x:e.x+d*40,vx:d*m.v*s,life:m.life,dmg:m.dmg});}
+      if(e.t>=w+.2)subEnd(e,m.rec);break;
+    case 'embers':if(e.t<w*.8)subFace(e);e.vx=0;
+      if(e.t>=w&&!e.did){e.did=1;sfx.fan&&sfx.fan();m.spread.forEach((o,i)=>proj.push({kind:'rain',sub:1,fire:true,x:clamp(P.x+o,arena.l+40,arena.r-40),t:-i*m.gap,warn:m.warn,dmg:m.dmg,hit:false,life:1}));}
+      if(e.t>=w+.2)subEnd(e,m.rec);break;
+    case 'dive':{const t1=w+m.rise/s,t2=t1+m.hang/s,t3=t2+m.on/s;e.vx=0;
+      if(e.t<w)subFace(e);
+      else if(e.t<t1){if(!e.did){e.did=1;sfx.swoop();burst(e.x,GROUND,16,'#8a6a4a',200,.6);}e.air=1;e.pinned=1;e.y=GROUND-ease((e.t-w)/(t1-w))*m.h;e.x+=(clamp(P.x,arena.l+50,arena.r-50)-e.x)*Math.min(1,dt*3);e.tx=clamp(P.x,arena.l+50,arena.r-50);}
+      else if(e.t<t2){e.air=1;e.pinned=1;e.y=GROUND-m.h;if(e.t<t2-.08)e.tx=clamp(P.x+P.vx*.1,arena.l+50,arena.r-50);e.x+=(e.tx-e.x)*Math.min(1,dt*6);e.face=P.x>e.x?1:-1;e.sx=e.x;}
+      else if(e.t<t3){e.air=1;e.pinned=1;const k=(e.t-t2)/(t3-t2);e.x=e.sx+(e.tx-e.sx)*k;e.y=GROUND-m.h*(1-k*k);}
+      else if(!e.landed){e.landed=1;e.air=0;e.y=GROUND;e.x=e.tx;sfx.boom();sfx.erupt();shake=Math.max(shake,10);burst(e.x,GROUND,30,'#ff9a4a',300,.8,700);inkBurst(e.x,GROUND-10,6,240,9);
+        ring(e.x,GROUND,m.r,'rgba(255,150,70,.85)');proj.push({kind:'burst',sub:1,x:e.x,r:m.r,life:.12,dmg:m.bdmg});}
+      else if(e.t>t3+.1)subEnd(e,m.rec);
+      break;}
+    case 'drain':e.vx=0;
+      if(e.t<w&&Math.random()<.8){const a=rnd(0,Math.PI*2),r=rnd(120,190);parts.push({x:e.x+Math.cos(a)*r,y:e.y-70+Math.sin(a)*r*.6,vx:-Math.cos(a)*r*2.2,vy:-Math.sin(a)*r*1.3,life:.42,max:.42,col:Math.random()<.5?'#ff9a4a':'#ffd36b',r:rnd(1.5,3),g:0});}
+      if(e.t>=w&&!e.did){e.did=1;sfx.erupt();sfx.blast&&sfx.blast();shake=Math.max(shake,9);proj.push({kind:'burst',sub:1,x:e.x,r:m.r,life:.12,dmg:m.dmg});
+        ring(e.x,GROUND-50,m.r,'rgba(255,170,80,.9)');ring(e.x,GROUND,m.r*1.1,'rgba(255,120,50,.8)');burst(e.x,GROUND-60,34,'#ffb060',400,.6);}
+      if(e.t>=w+.15)subEnd(e,m.rec);break;
+  }
+  subPost(e,dt);
+}
+// the active hitbox of a 頭目's melee move (enemyHit); projectiles and ground bursts are in proj
+function subHit(e){
+  if(e.state==='lair'||e.state==='dying')return null;
+  const m=SUBM[e.type][e.state];if(!m)return null;
+  if(e.type==='toad'&&e.state==='leap'){if(e.t<e.w||e.landed)return null;const k=(e.t-e.w)/m.air;return k>.55?{x:e.x-70,y:e.y-110,w:140,h:110,dmg:m.dmg}:null;}
+  if(e.type==='hanba'&&e.state==='dive'){const t2=e.w+(m.rise+m.hang)/e.spd;return e.t>=t2&&!e.landed?{x:e.x-30,y:e.y-120,w:60,h:120,dmg:m.dmg}:null;}
+  if(!m.box||!m.on)return null;
+  return e.t>=e.w&&e.t<e.w+m.on?subBox(e,m.box,m.dmg):null;
+}
 function resetWorld(cp){
   proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;
-  arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;
+  arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;subE=null;subOn=false;subHeld=[];midLit=false;subWall=0;
   applyStats();relicReset();impact=null;
   if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;if(run.trial&&run.trial.nogourd)P.gourd=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
   if(cp==='dojo'){dojoReset();return;}
   if(cp==='ring'){ringReset();return;}
-  if(cp==='shrine'){P=newPlayer(SHRINE_X+30);enemies=[];shrineLit=true;}
-  else{P=newPlayer(150);shrineLit=false;enemies=spawnChapter(run.ch);showBanner(CH[run.ch].name,CH[run.ch].place,4.2,CH[run.ch].verse);if(ngOn())banner.ng=ngName(run.ng);
+  if(cp==='shrine'){P=newPlayer(SHRINE_X+30);enemies=[];shrineLit=true;midLit=true;}
+  else if(cp==='mid'&&subHere()){P=newPlayer(SUB_AT.shrine+30);shrineLit=false;midLit=true;enemies=spawnChapter(run.ch).filter(e=>e.x>SUB_AT.shrine+60);subSpawn();}   // 頭目's 土地祠: the road past it again, and the 頭目 unless beaten
+  else{P=newPlayer(150);shrineLit=false;enemies=spawnChapter(run.ch);subSpawn();showBanner(CH[run.ch].name,CH[run.ch].place,4.2,CH[run.ch].verse);if(ngOn())banner.ng=ngName(run.ng);
     if(run.tut&&run.ch===1&&!run.ng&&!run.rush&&!run.dojo&&tutPending())tutStart();}
   camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;
 }
@@ -2258,10 +2478,10 @@ function applyHits(hb,set,mult,ox,main){
 function castSpell(){
   if(run.trial&&run.trial.nospell){addText(P.x,P.y-120,'定身術已封','#9aa3a8',15);return;}   // 今日試煉 詞條 無定身術
   if(P.spellCd>0){addText(P.x,P.y-120,'定身術尚在冷卻','#9aa3a8',15);return;}
-  let best=null,bd=520;for(const e of enemies){if(e.dead||e.state==='dying'||e.held||e.under)continue;const d=Math.abs(e.x-P.x);if(d<bd){bd=d;best=e;}}
+  let best=null,bd=520;for(const e of enemies){if(e.dead||e.state==='dying'||e.held||e.under||e.state==='lair')continue;const d=Math.abs(e.x-P.x);if(d<bd){bd=d;best=e;}}
   if(!best){addText(P.x,P.y-120,'無目標','#9aa3a8',16);return;}
-  P.spellCd=ST.spellCd;best.frozen=(isBoss(best)?2.8:4)+ST.freeze;best.stun=0;best.downed=false;sfx.spell();
-  burst(best.x,best.y-60,40,'#ffd36b',220,1);{const gb=enemyBox(best);glyphFx(best.x,gb.y-10,'定',isBoss(best)?110:66);}
+  P.spellCd=ST.spellCd;best.frozen=(isBig(best)?2.8:4)+ST.freeze;best.stun=0;best.downed=false;sfx.spell();
+  burst(best.x,best.y-60,40,'#ffd36b',220,1);{const gb=enemyBox(best);glyphFx(best.x,gb.y-10,'定',isBig(best)?110:66);}
 }
 function castClone(){
   if(P.cloneCd>0){addText(P.x,P.y-120,'分身術尚在冷卻','#9aa3a8',15);return;}
@@ -2270,7 +2490,7 @@ function castClone(){
 }
 function endClones(){clones.forEach(c=>burst(c.x,c.y-50,18,'#d9a441',140,.6));clones=[];if(P)P.cloneT=0;}
 function damageEnemy(e,hb,mult,ox,main){
-  if(e.held)return;   // frozen until its 法寶 trial wave starts
+  if(e.held||e.state==='lair')return;   // frozen until its 法寶 trial wave starts; a 頭目 before its fight
   if(e.state==='dying'||e.dead)return;
   if(e.type==='shade'){if(e.state==='dodge'&&e.t<SHADE_INV){if(!e.evaded){e.evaded=true;addText(e.x,e.y-150,'識破','#c8382c',26);}return;}e.struck=true;}
   const xk=XEN[e.type]&&XEN[e.type].mult?XEN[e.type].mult(e,hb):1;   // 熔甲蟲: its shell (read before beetlePre cracks a plate)
@@ -2282,7 +2502,7 @@ function damageEnemy(e,hb,mult,ox,main){
   }
   let dmg=hb.dmg*mult*ST.dmg*xk;if(hb.counter)dmg*=ST.counter;if(e.frozen>0)dmg*=1.2;if(e.state==='stagger'||e.state==='landed')dmg*=1.4;if(e.state==='broken')dmg*=1.4;if(run.ring)dmg*=ringVs(e);
   dmg=Math.max(1,Math.round(dmg));if(run.ring&&hb.heavy&&main)ringDrink(dmg);   // 加持 破甲 / 飲刃
-  e.hp-=dmg;e.flash=.12;if(isBoss(e))e.lagHold=.55;run.stats.hits++;
+  e.hp-=dmg;e.flash=.12;if(isBig(e))e.lagHold=.55;run.stats.hits++;
   e.hitK=1;e.hitD=Math.sign(e.x-ox)||P.face;e.hitH=hb.heavy?1:0;   // presentation: hit reaction pose (drawEnemy)
   if(!hb.heavy)P.focus=Math.min(3,P.focus+.13*mult*ST.focus);
   if(hb.gain&&main)P.focus=Math.min(3,P.focus+hb.gain*ST.focus);   // 撩雲 builds 棍勢
@@ -2295,15 +2515,15 @@ function damageEnemy(e,hb,mult,ox,main){
   hitSpark(e.x-Math.sign(e.x-ox)*14,bx.y+bx.h*.45,e.hitD,hb.heavy);
   hitInk(e.x-e.hitD*10,bx.y+bx.h*.45,e.hitD,!main?'light':hb.counter?'counter':hb.fin!=null?FIN[hb.fin].id:hb.heavy?'heavy':'light');
   if(main&&lv)heavyFeel(e,e.x-e.hitD*12,bx.y+bx.h*.45,e.hitD,lv);
-  if(isBoss(e))bossRecoilHit(e,hb,main,bx);   // presentation only: lean-back, shudder, local flash (drawEnemy)
+  if(isBig(e))bossRecoilHit(e,hb,main,bx);   // presentation only: lean-back, shudder, local flash (drawEnemy)
   if(main&&(hb.counter||((P.state==='heavy'||P.state==='vaultLand')&&P.charge>=1)))impactFx(e.x-e.hitD*12,bx.y+bx.h*.45,hb.counter?'counter':'heavy',e.hitD);
   sparks(e.x-Math.sign(e.x-ox)*14,bx.y+bx.h*.45,hb.heavy?14:6,hb.heavy?'#ffd36b':'#efe6d2');
   slashMark(e.x-Math.sign(e.x-ox)*8,bx.y+bx.h*.45,Math.sign(e.x-ox)||1,hb.heavy);if(hb.heavy)inkBurst(e.x,bx.y+bx.h*.5,5,220,9);
   const dir=Math.sign(e.x-ox)||P.face;
-  if(isBoss(e)){
+  if(isBig(e)){
     e.poise-=hb.poise!=null?hb.poise:hb.heavy?40:9*mult;
     if(Math.random()<.3)inkSplat(e.x+rnd(-20,20),2,'40,8,6');
-    if(e.poise<=0&&!['stagger','roar','dying','leap','dive','rise','diveWind'].includes(e.state)){e.state='stagger';e.t=0;e.vx=dir*120;e.poise=100;e.stD=dir;sfx.stagger();addText(e.x,bx.y-40,'破勢','#ffd36b',28);flashFx=.1;kickZoom(1.08,.4);
+    if(e.poise<=0&&!e.air&&!['stagger','roar','dying','leap','dive','rise','diveWind','intro'].includes(e.state)){e.state='stagger';e.t=0;e.vx=dir*120;e.poise=100;e.stD=dir;sfx.stagger();addText(e.x,bx.y-40,'破勢','#ffd36b',28);flashFx=.1;kickZoom(1.08,.4);
       impactFx(e.x,bx.y+bx.h*.42,'break',dir);inkBurst(e.x,bx.y+bx.h*.42,8,300,12);}
   }else if(e.frozen<=0){
     if(e.type==='shield'){
@@ -2321,6 +2541,8 @@ function damageEnemy(e,hb,mult,ox,main){
   if(e.hp<=0){e.hp=0;killEnemy(e);}
 }
 function killEnemy(e){
+  if(isSub(e)){const D=SUB_DEF[e.type];subtitle={text:D.name+'：「'+D.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;e.air=0;timeScale=.35;slowT=.9;buzz('kill');cue(e,e.type==='toad'?'tremor':'roar');shake=12;
+    kickZoom(1.14,1.6,{x:e.x,y:GROUND-90});flashFx=.2;proj=proj.filter(p=>!p.sub);{const kb=enemyBox(e);impactFx(e.x,kb.y+kb.h*.45,'kill',e.x>P.x?1:-1);}return;}   // the 頭目 sinks into ink (subCommon 'dying'), then subDefeated
   if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];if(!run.ring)subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.3;slowT=1.2;buzz('kill');if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
     kickZoom(1.18,2,{x:e.x,y:GROUND-100});flashFx=.24;proj=proj.filter(p=>p.kind==='quake');e.hasBlade=true;e.rolling=false;
     {const kb=enemyBox(e);impactFx(e.x,kb.y+kb.h*.45,'kill',e.x>P.x?1:-1);}return;}
@@ -2339,7 +2561,7 @@ function bossDefeated(e){
   if(worldCh<3){mode='clear';winT=0;step=0;clearedCh=worldCh;run.ch=worldCh+1;saveRun('start');}
   else{mode='win';winT=0;step=0;newRecord=false;const b=getBest(run.diff);
     if(!run.ng&&!(run.stats&&run.stats.slow<100)&&(!b||run.elapsed<b)){newRecord=true;store.set('gunpo-best-'+run.diff,String(run.elapsed));}
-    store.set('gunpo-save',JSON.stringify(Object.assign({},run,{ch:1,ng:(run.ng||0)+1,cp:'start',elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0}})));
+    store.set('gunpo-save',JSON.stringify(Object.assign({},run,{ch:1,ng:(run.ng||0)+1,cp:'start',subs:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0}})));
     startEnding(()=>{mode='win';winT=0;step=0;journeyStart();});}
 }
 
@@ -2363,6 +2585,9 @@ function enemyBox(e){
     case 'pine':return{x:e.x-28,y:e.y-150,w:56,h:150};
     case 'parasol':return e.state==='stagger'?{x:e.x-34,y:e.y-58,w:68,h:58}:{x:e.x-26,y:e.y-104,w:52,h:104};
     case 'beetle':return e.rolling?{x:e.x-30,y:e.y-58,w:60,h:58}:{x:e.x-40,y:e.y-60,w:80,h:60};
+    case 'axeman':return{x:e.x-32,y:e.y-150,w:64,h:150};
+    case 'toad':return e.state==='slide'&&e.t>=e.w?{x:e.x-80,y:e.y-78,w:160,h:78}:{x:e.x-76,y:e.y-118,w:152,h:118};
+    case 'hanba':return{x:e.x-27,y:e.y-150,w:54,h:150};
     default:return{x:e.x-38,y:e.y-50,w:76,h:50};
   }
 }
@@ -2392,6 +2617,7 @@ function enemyHit(e){
       if(e.state==='roll'&&e.rolling)return{x:e.x-68,y:e.y-120,w:136,h:120,dmg:24};
       return null;
     case 'shade':return shadeHit(e);
+    case 'axeman':case 'toad':case 'hanba':return subHit(e);
     case 'dummy':return dummyHit(e);
     case 'crane':
       if(e.state==='peck'&&e.t>=e.wind&&e.t<=e.wind+.2)return{x:e.face>0?e.x-10:e.x-230,y:e.y-140,w:240,h:62,dmg:20};
@@ -2401,7 +2627,7 @@ function enemyHit(e){
   return null;
 }
 function turnSlow(e,dx,dt,delay){const want=dx>0?1:-1;if(want!==e.face){e.turnT=(e.turnT||0)+dt;if(e.turnT>delay){e.face=want;e.turnT=0;}}else e.turnT=0;}
-function separate(e,dt){for(const o of enemies)if(o!==e&&!o.dead&&!isBoss(o)&&o.type!=='bat'&&Math.abs(o.x-e.x)<50)e.x+=(e.x<o.x?-1:1)*40*dt;}
+function separate(e,dt){for(const o of enemies)if(o!==e&&!o.dead&&!isBig(o)&&o.type!=='bat'&&Math.abs(o.x-e.x)<50)e.x+=(e.x<o.x?-1:1)*40*dt;}
 function updateWolf(e,dt){
   e.anim+=dt*(Math.abs(e.vx)>10?1:.3);e.t+=dt;
   const dx=P.x-e.x,ad=Math.abs(dx);
@@ -2682,7 +2908,7 @@ function pangoReact(e,hb,dir){if(e.state==='stagger'){e.vx=dir*80;return;}e.stun
 // ---- 寒鈴僧 (ch2): keeps behind its allies and rings a hand bell to cover them in 霜罩 (frost wards that soak light blows).
 // Hitting him mid-chant breaks the spell; killing him shatters every ward he keeps. Strikes the bell (shockwave) when crowded.
 const WARD_R=420;
-function wardTargets(e){const t=enemies.filter(o=>o!==e&&!o.dead&&o.state!=='dying'&&!isBoss(o)&&o.type!=='bell'&&!(o.ward>0)&&!o.under&&!o.held&&Math.abs(o.x-e.x)<WARD_R);return t.length?t.slice(0,3):e.ward>0?[]:[e];}
+function wardTargets(e){const t=enemies.filter(o=>o!==e&&!o.dead&&o.state!=='dying'&&!isBig(o)&&o.type!=='bell'&&!(o.ward>0)&&!o.under&&!o.held&&Math.abs(o.x-e.x)<WARD_R);return t.length?t.slice(0,3):e.ward>0?[]:[e];}
 function giveWard(o,by){o.ward=o.wardMax=Math.round(34*DIFF[run.diff].hp*(1+.4*ngLv()));o.wardT=9;o.wardBy=by;o.wardAt=clock;o.mirror=by.elite?1:0;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,14,'#bfe6ff',160,.6);}
 function shatterWard(o,loud){if(!(o.ward>0))return;o.ward=0;o.wardBy=null;o.mirror=0;const b=enemyBox(o);burst(o.x,b.y+b.h*.5,loud?22:10,'#d8f0ff',loud?260:140,.6,loud?500:0);
   if(loud){sfx.wardBreak();addText(o.x,b.y-22,'破罩','#9fd3ff',22);}}
@@ -2700,7 +2926,7 @@ function updateBell(e,dt){
   switch(e.state){
     case 'idle':e.vx*=.8;if(ad<640&&!pd){e.state='keep';e.t=0;}break;
     case 'keep':{e.face=dx>0?1:-1;let tx=P.x-e.face*300,al=null,bd=520;
-      for(const o of enemies)if(o!==e&&!o.dead&&o.state!=='dying'&&!isBoss(o)&&o.type!=='bell'&&!o.under){const d=Math.abs(o.x-e.x);if(d<bd&&Math.abs(o.x-P.x)<ad+60){bd=d;al=o;}}
+      for(const o of enemies)if(o!==e&&!o.dead&&o.state!=='dying'&&!isBig(o)&&o.type!=='bell'&&!o.under){const d=Math.abs(o.x-e.x);if(d<bd&&Math.abs(o.x-P.x)<ad+60){bd=d;al=o;}}
       if(al)tx=al.x-e.face*110;
       if((tx-P.x)*-e.face<210)tx=P.x-e.face*210;
       const gap=tx-e.x;e.vx+=((Math.abs(gap)>16?Math.sign(gap)*(ad<170?110:72):0)-e.vx)*Math.min(1,dt*4);
@@ -3187,7 +3413,7 @@ function updateShade(e,dt){
     else{e.ewhiff=false;e.ehb=0;}}
   else if(!e.snaps.length)e.echo=null;
 }
-const UPDATERS={wolf:updateWolf,shield:updateShield,archer:updateArcher,bat:updateBat,brute:updateBrute,imp:updateImp,golem:updateGolem,boss:updateBoss,crane:updateCrane,shade:updateShade,pango:updatePango,bell:updateBell,ash:updateAsh,cinder:updateCinder,pine:updatePine,parasol:updateParasol,beetle:updateBeetle};
+const UPDATERS={wolf:updateWolf,shield:updateShield,archer:updateArcher,bat:updateBat,brute:updateBrute,imp:updateImp,golem:updateGolem,boss:updateBoss,crane:updateCrane,shade:updateShade,pango:updatePango,bell:updateBell,ash:updateAsh,cinder:updateCinder,pine:updatePine,parasol:updateParasol,beetle:updateBeetle,axeman:updateAxeman,toad:updateToad,hanba:updateHanba};
 function hurtPlayer(dmg,fromX){
   if(P.state==='dead'||mode!=='play')return false;
   const dodging=P.state==='dodge'&&P.t<.28;
@@ -3239,6 +3465,11 @@ function updateProj(dt){
           if(p.t>=t0&&p.t<t0+.16&&!p['h'+k]&&overlap(pb,{x:p.x-66,y:GROUND-160,w:132,h:160})){if(hurtPlayer(Math.round(p.dmg*(k?.8:1)),p.x)||(P.state==='dodge'&&P.t<.28))p['h'+k]=1;}}
         if(p.t>(p.echo?T+.75:T+.4))p.life=0;break;}
       case 'roots':updateRoots(p,dt,pb);break;
+      case 'log':p.life-=dt;p.x+=p.vx*dt;p.rot+=p.vx*dt/23;   // 斷斧樵's 滾木: rolls along the ground (jump it, 立棍, or dodge)
+        if(Math.random()<.45)parts.push({x:p.x-Math.sign(p.vx)*20,y:GROUND-rnd(0,6),vx:-p.vx*.1,vy:-rnd(20,70),life:.4,max:.4,col:'#6b6458',r:rnd(2,4),g:300});
+        if(!p.hit&&overlap(pb,{x:p.x-28,y:GROUND-46,w:56,h:46})&&(hurtPlayer(p.dmg,p.x-p.vx)||(P.state==='dodge'&&P.t<.28)))p.hit=true;
+        if(arena&&(p.x<arena.l+22||p.x>arena.r-22)){p.life=0;sfx.boom();shake=Math.max(shake,4);burst(p.x,GROUND-24,18,'#7a5a3a',220,.7,600);inkBurst(p.x,GROUND-20,4,200,8);}
+        break;
       case 'ashcloud':p.t+=dt;p.life-=dt;p.x+=p.vx*dt;p.vx*=Math.pow(.7,dt);p.y=p.y0+Math.sin(p.t*4)*5;if(!p.hit&&p.life>.3&&overlap(pb,{x:p.x-p.r,y:p.y-p.r,w:p.r*2,h:p.r*2})&&(hurtPlayer(p.dmg,p.x-p.vx)||(P.state==='dodge'&&P.t<.28))){p.hit=true;p.life=Math.min(p.life,.3);}break;
       case 'quake':{p.life-=dt;p.x+=p.vx*dt;
         if(Math.random()<.9)parts.push({x:p.x+rnd(-10,10),y:GROUND,vx:rnd(-30,30),vy:-rnd(120,320),life:.45,max:.45,col:Math.random()<.5?'#ffd36b':'#8a7a5a',r:rnd(2,4),g:900});
@@ -3298,8 +3529,9 @@ function update(rdt){
         if(e.type==='crane'&&e.y>=GROUND&&!e.downed){e.downed=true;shake=9;sfx.boom();ring(e.x,GROUND,150);addText(e.x,e.y-200,'墜！','#ffd36b',32);achUnlock('crane');e.state='landed';e.t=-1.4;}}
       if(e.type==='parasol'&&(e.drop||e.y<GROUND-PARA_HOVER-12)){e.drop=1;e.y=Math.min(GROUND,e.y+560*dt);   // 紙傘妖 caught rising or diving: it drops out of the air
         if(e.y>=GROUND){e.drop=0;e.state='stagger';e.t=0;e.vx=0;shake=Math.max(shake,5);sfx.boom();ring(e.x,GROUND,80);addText(e.x,e.y-110,'墜！','#ffd36b',26);}}
+      if(isSub(e)&&(e.air||e.y<GROUND)){e.y=Math.min(GROUND,e.y+560*dt);if(e.y>=GROUND){e.air=0;e.landed=1;e.state='stagger';e.t=0;e.vx=0;shake=Math.max(shake,7);sfx.boom();ring(e.x,GROUND,110);addText(e.x,e.y-150,'墜！','#ffd36b',30);}}   // a 頭目 held in the air by 定身 drops and reels
       if(e.type==='shade'){if(e.y<GROUND)e.y=Math.min(GROUND,e.y+560*dt);if(e.state==='leap'||e.state==='dodge'){e.state='rest';e.t=0;e.vx=0;}e.snaps.length=0;e.echo=null;}
-      if(Math.random()<.2)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(0,isBoss(e)?160:50),vx:0,vy:-30,life:.6,max:.6,col:'#ffd36b',r:1.5,g:0});continue;}
+      if(Math.random()<.2)parts.push({x:e.x+rnd(-30,30),y:e.y-rnd(0,isBig(e)?160:50),vx:0,vy:-30,life:.6,max:.6,col:'#ffd36b',r:1.5,g:0});continue;}
     UPDATERS[e.type](e,run.trial&&run.trial.haste&&isBoss(e)?dt*run.trial.haste:dt);   // 今日試煉 詞條 妖王加速
     if(run.ring)e.x=clamp(e.x,arena.l+10,arena.r-10);   // 百妖擂台: nobody leaves the ring
     const hb=enemyHit(e);
@@ -3326,13 +3558,17 @@ function update(rdt){
   if(mode==='play'){
     if(!shrineLit&&P.x>SHRINE_X-20){shrineLit=true;checkpoint='shrine';P.hp=P.maxHp;P.gourd=P.maxGourd;sfx.shrine();saveRun('shrine');
       burst(SHRINE_X,GROUND-40,40,'#ffd36b',160,1.2);showBanner('土地祠','歇息片刻 · 氣血與葫蘆已補滿',2.4);}
+    if(!midLit&&subHere()&&P.x>SUB_AT.shrine-20){midLit=true;if(checkpoint!=='shrine')checkpoint='mid';P.hp=P.maxHp;P.gourd=P.maxGourd;sfx.shrine();saveRun(checkpoint);   // the 頭目's 土地祠
+      burst(SUB_AT.shrine,GROUND-40,40,'#ffd36b',160,1.2);showBanner('土地祠','歇息片刻 · 氣血與葫蘆已補滿',2.4);}
+    if(subE&&!subOn&&subE.state==='lair'&&!bossStarted&&P.x>SUB_AT.trig&&P.state!=='dead')subStart();
+    subWall=subOn?Math.min(1,subWall+rdt*3):Math.max(0,subWall-rdt*.8);
     if(!bossStarted&&P.x>BOSS_TRIGGER)startBoss();
     for(const e of enemies){if(e.dead)continue;const F=HINT_FOE[e.type];   // an enemy's first appearance
       if(F&&!hintKnown(e.type)&&Math.abs(e.x-P.x)<F[0])hint(e.type,F[1],{pri:2,ok:()=>enemies.some(f=>f.type===e.type&&!f.dead&&Math.abs(f.x-P.x)<F[0]+260)});}
     if(!tutBusy())hintVerbs();
   }
   const tx=P.x-W*.4+P.face*40,cl=arena?arena.l-20:0,cr=arena?arena.r+20-W:WORLD-W;
-  camX+=(clamp(tx,cl,cr)-camX)*Math.min(1,rdt*5);
+  camX+=((cr<cl?(cl+cr)/2:clamp(tx,cl,cr))-camX)*Math.min(1,rdt*5);   // an arena narrower than the screen (頭目) holds the camera on its middle
   shake*=Math.pow(.02,rdt);
 }
 
@@ -3735,7 +3971,7 @@ function drawShrine(sx,lit){
 }
 function drawProps(){
   if(worldCh===1)drawCamp();else if(worldCh===2)drawTemple();else if(worldCh===3)drawForge();
-  if(worldCh!==4){drawShrine(SHRINES[0].x,checkpoint==='start'||!shrineLit);drawShrine(SHRINE_X,shrineLit);}
+  if(worldCh!==4){drawShrine(SHRINES[0].x,checkpoint==='start'||!shrineLit);drawShrine(SHRINE_X,shrineLit);if(subHere())drawShrine(SUB_AT.shrine,midLit);}
   drawGate();
 }
 function drawGate(){
@@ -5944,7 +6180,271 @@ function drawBeetle(e){
   hpBar(e,e.y-(flip?78:72));
   if(fz)drawSeal(e.x,e.y-30,32);
 }
-const DRAWERS={wolf:drawWolf,shield:drawShield,archer:drawArcher,bat:drawBat,brute:drawBrute,imp:drawImp,golem:drawGolem,boss:drawBoss,crane:drawCrane,shade:drawShade,pango:drawPango,bell:drawBell,ash:drawAsh,cinder:drawCinder,pine:drawPineGhoul,parasol:drawParasol,beetle:drawBeetle};
+// ---- 頭目 drawers (斷斧樵 / 寒潭蟾 / 涸河魃): ink figures posed from the move's state and time, like the bosses ----
+const subTint=(fl,fz)=>(n,f)=>fl?enShade(n,.7):fz?(f||'#c9a85a'):n;
+// where a leaping 頭目 will come down: a shadow that darkens as the landing nears (the HC ring sits on top of it in 預兆高對比)
+function subLandMark(x,k,r,col){ctx.save();ctx.globalAlpha=.25+.45*k;ctx.fillStyle='rgba(10,8,8,.55)';ctx.beginPath();ctx.ellipse(x,GROUND+3,r*(.45+.55*k),r*.09*(.6+.4*k)+3,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle=col;ctx.lineWidth=2;ctx.setLineDash([10,7]);ctx.lineDashOffset=-clock*30;ctx.beginPath();ctx.ellipse(x,GROUND+3,r,r*.1+3,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.restore();}
+function axePose(e){
+  const st=e.state,t=e.t,w=e.w,E=ease(clamp(t/w,0,1)),o={a:-2.05,fs:1,hx:12,hy:-46,lean:0,cr:0,lift:-1,hold:1};
+  if(st==='lair'){o.a=1.45;o.hx=18;o.hy=-30;o.lean=.1;o.cr=4;}
+  else if(st==='intro'){const u=ease(clamp(t/1,0,1));o.a=1.45-3.5*u;o.hx=18-6*u;o.hy=-30-16*u;}
+  else if(st==='chop'||st==='rush'){if(t<w){o.a=-2.05-.8*E;o.lean=-.14*E;o.hx=6;o.hy=-50-12*E;}
+    else{const u=ease(clamp((t-w)/.07,0,1));o.a=-2.85+3.3*u;o.lean=-.14+.4*u;o.cr=18*u;o.hx=6+18*u;o.hy=-62+34*u;}}
+  else if(st==='recover'&&(e.lastAtk==='chop'||e.lastAtk==='rush')){const u=ease(clamp((t/e.rec-.5)/.5,0,1));o.a=.45-2.5*u;o.lean=.26*(1-u);o.cr=18*(1-u);o.hx=24-12*u;o.hy=-28-18*u;}
+  else if(st==='sweep'){o.cr=12;o.hy=-28;if(t<w){o.fs=-1;o.a=.25;o.hx=-18-12*E;o.lean=-.12*E;}
+    else{const u=clamp((t-w)/.14,0,1);o.fs=Math.cos(Math.PI*(1-u)+.3*u);o.a=.25;o.hx=-30+62*ease(u);o.lean=-.12+.26*u;}}
+  else if(st==='recover'&&e.lastAtk==='sweep'){const u=ease(clamp(t/e.rec,0,1));o.fs=.95;o.a=.25-2.3*u;o.hx=32-20*u;o.hy=-28-18*u;o.lean=.14*(1-u);o.cr=12*(1-u);}
+  else if(st==='log'){o.hold=0;if(t<w){o.lift=E;o.lean=-.1*E;}else{o.lean=.18;o.lift=-2;}}
+  else if(st==='charge'){o.a=.08;o.hx=28;o.hy=-36;o.cr=20;o.lean=t<w?.32*E:.46;}
+  else if(st==='stagger'){o.a=-1.1;o.lean=-.22;o.hx=0;o.hy=-40;}
+  else if(st==='roar'){o.a=-2.5;o.lean=-.18;o.hy=-62;o.hx=8;}
+  else if(st==='dying'){o.a=1.2;o.lean=.3*clamp(t,0,1);o.cr=26*clamp(t,0,1);o.hx=20;o.hy=-26;}
+  return o;}
+function drawAxeman(e){
+  enDet=ctx.getTransform().a>=1.9;
+  const fz=e.frozen>0,fl=e.flash>0,st=e.state,t=e.t,C=subTint(fl,fz);
+  const skin=C('#8e9886','#dcc47c'),skinD=C('#5c6658','#a8904a'),coat=C('#5d5446','#9a7a3a'),coatD=C('#39332b','#6a5428'),coatL=C('#776c5a','#c0a060'),
+    straw=C('#a48c58','#e6c878'),strawD=C('#6b5934','#b0904a'),ink=fl?'#b8b0a8':'#1c1916',wood=C('#5c3f28','#a07838'),woodL=C('#7d5a3a','#c89a50'),
+    blade=C('#a9afb4','#f2e2a4'),bladeD=C('#6d7378','#c0a868'),rust=C('#7d3b24','#c08a40'),rope=C('#8a7448','#d8b868');
+  const O=axePose(e),run=st==='charge'&&t>=e.w,mv=Math.abs(e.vx)>10,wk=mv?Math.sin(e.anim*(run?18:7)):0;
+  ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.face,1);ctx.globalAlpha=e.alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  if(st==='lair'||st==='intro')ctx.globalAlpha=e.alpha*(st==='lair'?.92:1);
+  const hipY=-66+O.cr;
+  // legs: wrapped shins, straw sandals; the charge runs, the chop braces wide
+  const sp=O.cr*.6,F=[[-12-sp+wk*12,Math.max(0,Math.cos(e.anim*(run?18:7)))*(mv?5:0)],[12+sp-wk*12,Math.max(0,-Math.cos(e.anim*(run?18:7)))*(mv?5:0)]];
+  for(let i=0;i<2;i++){const [fx,lf]=F[i],hx=i?7:-7,kx=(hx+fx)/2+8,ky=hipY*.5-lf-O.cr*.25;
+    ctx.strokeStyle=i?skin:skinD;ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(hx,hipY);ctx.quadraticCurveTo(kx,ky,fx,-5-lf);ctx.stroke();
+    ctx.strokeStyle=i?coatL:coatD;ctx.lineWidth=10;ctx.beginPath();ctx.moveTo((kx+fx)/2+2,(ky-5-lf)/2+2);ctx.lineTo(fx+1,-10-lf);ctx.stroke();
+    ctx.fillStyle=ink;ctx.beginPath();ctx.ellipse(fx+5,-3-lf,11,4,0,0,Math.PI*2);ctx.fill();}
+  ctx.save();ctx.translate(0,hipY);ctx.rotate(O.lean);
+  // firewood rack on the back: split pine sticks bound with rope
+  ctx.save();ctx.translate(-20,-40);ctx.rotate(-.12);
+  ctx.fillStyle=wood;for(let i=0;i<5;i++){ctx.save();ctx.rotate((i-2)*.06);ctx.fillRect(-14+i*4,-52-(i%2)*6,5,70);ctx.restore();}
+  if(enDet){ctx.fillStyle=woodL;for(let i=0;i<5;i++)ctx.fillRect(-13+i*4,-50-(i%2)*6,1.4,66);}
+  ctx.strokeStyle=rope;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-16,-30);ctx.lineTo(8,-28);ctx.moveTo(-16,4);ctx.lineTo(8,6);ctx.stroke();ctx.restore();
+  // ragged hemp coat
+  ctx.fillStyle=coat;ctx.beginPath();ctx.moveTo(-20,-62);ctx.lineTo(18,-62);ctx.lineTo(26,4);
+  for(let i=0;i<=6;i++)ctx.lineTo(26-i*9,4+((i%2)?9:2)+Math.sin(e.anim*3+i)*1.5);ctx.closePath();ctx.fill();
+  ctx.fillStyle=coatD;ctx.beginPath();ctx.moveTo(-20,-62);ctx.lineTo(-6,-62);ctx.lineTo(-10,8);ctx.lineTo(-28,10);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=coatL;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(14,-58);ctx.lineTo(20,0);if(enDet){ctx.moveTo(2,-40);ctx.lineTo(4,-6);}ctx.stroke();
+  if(enDet){ctx.fillStyle=coatD;ctx.fillRect(4,-34,9,8);ctx.strokeStyle=rope;ctx.lineWidth=.8;ctx.strokeRect(4,-34,9,8);}
+  ctx.strokeStyle=rope;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-22,-14);ctx.lineTo(24,-12);ctx.stroke();
+  ctx.strokeStyle=rope;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(16,-12);ctx.quadraticCurveTo(20,-2,14,6);ctx.stroke();
+  // the axe: a pine-log haft and a broad chipped head, blade edge leading the swing
+  const drawAxe=(gx,gy)=>{ctx.save();ctx.translate(gx,gy);ctx.rotate(O.a);ctx.scale(O.fs,1);
+    ctx.strokeStyle=wood;ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-16,0);ctx.lineTo(112,0);ctx.stroke();
+    if(enDet){ctx.strokeStyle=woodL;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-12,-2);ctx.lineTo(108,-2);ctx.stroke();ctx.fillStyle=ink;ctx.beginPath();ctx.arc(40,1,2,0,Math.PI*2);ctx.arc(70,-1,1.6,0,Math.PI*2);ctx.fill();}
+    ctx.fillStyle=bladeD;ctx.beginPath();ctx.moveTo(86,-9);ctx.lineTo(112,-10);ctx.lineTo(116,6);ctx.lineTo(126,34);ctx.lineTo(112,30);ctx.lineTo(106,36);ctx.quadraticCurveTo(92,30,84,38);ctx.lineTo(88,6);ctx.closePath();ctx.fill();
+    ctx.fillStyle=blade;ctx.beginPath();ctx.moveTo(90,6);ctx.lineTo(114,6);ctx.lineTo(124,32);ctx.lineTo(112,28);ctx.lineTo(106,34);ctx.quadraticCurveTo(94,28,87,34);ctx.closePath();ctx.fill();
+    ctx.strokeStyle=fl?'#fff':'#e8eef2';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(124,32);ctx.lineTo(112,28);ctx.lineTo(106,34);ctx.quadraticCurveTo(94,28,87,34);ctx.stroke();
+    ctx.fillStyle=rust;ctx.beginPath();ctx.ellipse(96,-2,5,3,.4,0,Math.PI*2);ctx.ellipse(108,16,3,4,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=ink;ctx.fillRect(84,-11,6,20);ctx.restore();};
+  const sh=[10,-56],sb=[-12,-56];   // front / back shoulder
+  const arm=(s,h,col,wd)=>{const mx=(s[0]+h[0])/2,my=(s[1]+h[1])/2+8;ctx.strokeStyle=col;ctx.lineWidth=wd;ctx.beginPath();ctx.moveTo(s[0],s[1]);ctx.quadraticCurveTo(mx+4,my,h[0],h[1]);ctx.stroke();
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(h[0],h[1],wd*.62,0,Math.PI*2);ctx.fill();};
+  if(O.hold){const g2=[O.hx+Math.cos(O.a)*O.fs*18,O.hy+Math.sin(O.a)*18];arm(sb,g2,skinD,8);}
+  else if(O.lift<-1){arm(sb,[30,-44],skinD,8);drawAxeBack();}
+  else{arm(sb,[-8,-74-26*O.lift],skinD,8);}
+  function drawAxeBack(){ctx.save();const a0=O.a;O.a=-1.75;drawAxe(-26,-20);O.a=a0;ctx.restore();}
+  if(!O.hold&&O.lift>=-1)drawAxeBack();
+  // head: gaunt grey-green face in the shade of a broken straw hat, two ember eyes
+  ctx.save();ctx.translate(6,-70);ctx.rotate(st==='stagger'?-.2:st==='roar'?-.25:O.lean*-.3);
+  ctx.fillStyle=skin;ctx.beginPath();ctx.ellipse(2,0,13,15,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=skinD;ctx.beginPath();ctx.moveTo(-10,6);ctx.quadraticCurveTo(4,20,15,4);ctx.lineTo(15,10);ctx.quadraticCurveTo(4,24,-9,12);ctx.fill();
+  ctx.strokeStyle=ink;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(4,10);ctx.lineTo(14,9);if(enDet){ctx.moveTo(-6,4);ctx.lineTo(-2,12);}ctx.stroke();
+  // beard of grey wisps
+  ctx.strokeStyle=C('#c8c4b6','#f0e0a8');ctx.lineWidth=1.3;ctx.beginPath();for(let i=0;i<4;i++){ctx.moveTo(2+i*3,13);ctx.quadraticCurveTo(i*3+Math.sin(e.anim*4+i)*2,22,-2+i*2,28);}ctx.stroke();
+  const tell=['chop','rush','sweep','log','charge'].includes(st)&&t<e.w,ec=tell||st==='roar'?'#ff7a3a':'#e9b04a';
+  ctx.fillStyle=ec;if(SET.fx&&!fl){ctx.shadowColor=ec;ctx.shadowBlur=tell?12:6;}else enEyeGlow(8,-3,6,ec);
+  ctx.beginPath();ctx.ellipse(8,-3,2.6,1.8,0,0,Math.PI*2);ctx.ellipse(-1,-3,2,1.5,0,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+  // the hat: a broad cone with a bite torn out of its brim
+  ctx.fillStyle=straw;ctx.beginPath();ctx.moveTo(-34,-8);ctx.lineTo(0,-34);ctx.lineTo(28,-12);ctx.lineTo(24,-6);ctx.lineTo(30,-4);ctx.lineTo(38,-6);ctx.quadraticCurveTo(4,-2,-34,-8);ctx.fill();
+  ctx.strokeStyle=strawD;ctx.lineWidth=1.2;ctx.beginPath();for(let i=1;i<6;i++){ctx.moveTo(0,-33);ctx.lineTo(-34+i*12,-7+(i>3?1:0));}ctx.stroke();
+  ctx.fillStyle=strawD;ctx.beginPath();ctx.moveTo(-34,-8);ctx.quadraticCurveTo(4,-2,38,-6);ctx.lineTo(37,-3);ctx.quadraticCurveTo(4,1,-34,-5);ctx.fill();
+  if(enDet){ctx.strokeStyle=straw;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(24,-6);ctx.lineTo(27,2);ctx.moveTo(30,-4);ctx.lineTo(31,3);ctx.stroke();}
+  ctx.restore();
+  // the log held overhead for 滾木
+  if(!O.hold&&O.lift>=0){const ly=-84-28*O.lift;ctx.fillStyle=wood;ctx.fillRect(-46,ly-12,92,24);ctx.fillStyle=woodL;ctx.beginPath();ctx.ellipse(46,ly,6,12,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=wood;ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(46,ly,3,7,0,0,Math.PI*2);ctx.stroke();ctx.fillStyle=ink;ctx.fillRect(-46,ly+8,92,4);
+    if(enDet){ctx.strokeStyle=woodL;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-40,ly-5);ctx.lineTo(30,ly-6);ctx.moveTo(-30,ly+3);ctx.lineTo(36,ly+2);ctx.stroke();}}
+  if(O.hold){drawAxe(O.hx,O.hy);arm(sh,[O.hx,O.hy],skin,9);}
+  else if(O.lift<-1)arm(sh,[34,-40],skin,9);
+  else arm(sh,[10,-74-26*O.lift],skin,9);
+  // the tell: a glint on the blade's edge through every wind-up
+  if(['chop','rush','sweep'].includes(st)&&t<e.w){const cs=Math.cos(O.a)*O.fs,sn=Math.sin(O.a),bx=O.hx+cs*118-sn*30*O.fs,by=O.hy+sn*118+cs*30;glint(bx,by,t);}
+  ctx.restore();
+  if(st==='charge'&&t<e.w)glint(18,-118,t,'#ff8a3a');
+  ctx.restore();
+  if(fz)drawSeal(e.x,e.y-80,48);
+}
+function drawToad(e){
+  enDet=ctx.getTransform().a>=1.9;
+  const fz=e.frozen>0,fl=e.flash>0,st=e.state,t=e.t,w=e.w,M=SUBM.toad,C=subTint(fl,fz),E=ease(clamp(t/w,0,1));
+  const back=C('#56707c','#a89050'),backD=C('#33464f','#7a6430'),backL=C('#7d97a2','#d8c070'),belly=C('#c9d8d4','#f0e0a0'),ink=fl?'#bbb':'#141a1e',
+    frost=C('#e8f6ff','#fff4c8'),bronze=C('#7d6a3a','#d8b050'),bronzeD=C('#4d4020','#a08030'),eye=fz?'#ffe08a':'#e2b64a';
+  if((st==='leap'&&!e.landed&&e.tx!==undefined)&&!e.dead){const k=t<w?.3:clamp((t-w)/M.leap.air,0,1);subLandMark(e.tx,k,M.leap.r,'rgba(170,220,255,.75)');}
+  // squash / stretch and head tilt per move
+  let sq=1+.03*Math.sin(e.anim*5),hd=0,gape=0,sac=.25+.12*Math.sin(e.anim*4),tongue=0,legs=0,tilt=0,eyesShut=st==='lair';
+  if(st==='lair'){sq=.88;sac=.15+.05*Math.sin(clock*1.5);}
+  else if(st==='intro'){sq=.88+.12*ease(clamp(t/.4,0,1));gape=clamp((t-.3)/.3,0,1)*(t<1.1?1:0);sac=1+gape;}
+  else if(st==='tongue'){if(t<w){hd=-.18*E;gape=E;sq=1+.05*E;}else{const u=t-w,on=M.tongue.on;tongue=u<.06?u/.06:u>on-.06?Math.max(0,(on-u)/.06):1;gape=1;hd=.06;}}
+  else if(st==='recover'&&e.lastAtk==='tongue'){gape=1-clamp(t/.25,0,1);}
+  else if(st==='leap'){if(t<w){sq=1-.24*E;hd=-.1*E;}else if(!e.landed){sq=1.14;legs=1;tilt=(t-w)/M.leap.air<.5?-.1:.1;}else sq=.78;}
+  else if(st==='recover'&&e.lastAtk==='leap'){sq=.8+.2*ease(clamp(t/.4,0,1));}
+  else if(st==='spit'){if(t<w){hd=-.25*E;sac=.6+.8*E;sq=1+.04*E;}else{gape=1-clamp((t-w)/.2,0,1);hd=-.1;}}
+  else if(st==='croak'){if(t<w){sac=.4+2*E;sq=1+.06*E+Math.sin(t*60)*.012*E;hd=-.08*E;}else{sac=Math.max(.3,2.4-(t-w)*10);gape=1;}}
+  else if(st==='slide'){if(t<w){sq=1-.2*E;hd=.08*E;}else{sq=.72;hd=.12;legs=-1;}}
+  else if(st==='stagger'){tilt=-.12;sq=.9;eyesShut=true;}
+  else if(st==='roar'){gape=1;sac=2;hd=-.15;}
+  else if(st==='dying'){sq=1-.25*clamp(t/1.2,0,1);eyesShut=true;tilt=.05;}
+  ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.face*1.3,1.3);ctx.rotate(tilt);ctx.globalAlpha=e.alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.scale(1/Math.sqrt(sq),sq);
+  // hind legs: big folded haunches, splayed webbed feet (stretched down in the air, trailing in the slide)
+  ctx.fillStyle=backD;
+  if(legs===1){ctx.beginPath();ctx.moveTo(-40,-30);ctx.quadraticCurveTo(-70,-10,-60,24);ctx.lineTo(-48,26);ctx.quadraticCurveTo(-52,-4,-24,-20);ctx.fill();}
+  else if(legs===-1){ctx.beginPath();ctx.moveTo(-40,-24);ctx.quadraticCurveTo(-80,-18,-104,-6);ctx.lineTo(-104,2);ctx.quadraticCurveTo(-70,-2,-30,-8);ctx.fill();}
+  else{ctx.beginPath();ctx.ellipse(-36,-24,28,22,-.3,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(-58,-8);ctx.lineTo(-68,0);ctx.lineTo(-28,0);ctx.lineTo(-30,-12);ctx.fill();}
+  // body: a broad squat dome, frost-crusted along the spine, warts
+  ctx.fillStyle=back;ctx.beginPath();ctx.moveTo(-62,-14);ctx.quadraticCurveTo(-66,-76,-6,-84);ctx.quadraticCurveTo(48,-88,62,-58);ctx.quadraticCurveTo(70,-34,56,-14);ctx.quadraticCurveTo(0,-2,-62,-14);ctx.fill();
+  ctx.fillStyle=belly;ctx.beginPath();ctx.moveTo(-40,-12);ctx.quadraticCurveTo(10,-30,58,-18);ctx.quadraticCurveTo(10,0,-40,-12);ctx.fill();
+  ctx.fillStyle=backD;ctx.beginPath();const wt=[[-40,-50,6],[-22,-66,5],[-6,-48,4],[14,-70,5],[-48,-32,4],[30,-56,4],[-30,-38,3]];for(const [x,y,r] of enDet?wt:wt.slice(0,4)){ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,Math.PI*2);}ctx.fill();
+  if(enDet){ctx.fillStyle=backL;ctx.beginPath();for(const [x,y,r] of wt){ctx.moveTo(x-r*.2+r*.4,y-r*.3);ctx.arc(x-r*.2,y-r*.3,r*.4,0,Math.PI*2);}ctx.fill();}
+  ctx.fillStyle=frost;ctx.beginPath();for(let i=0;i<7;i++){const x=-50+i*13,y=-74+Math.abs(i-3)*3+(i===0?8:0),h=8+((i*7)%5)*2;ctx.moveTo(x-5,y+4);ctx.lineTo(x,y-h);ctx.lineTo(x+5,y+4);}ctx.fill();
+  ctx.globalAlpha=e.alpha*.5;ctx.fillRect(-52,-74,90,3);ctx.globalAlpha=e.alpha;
+  // head: wide mouth line (opens into a pale maw), bulging gold eyes on top
+  ctx.save();ctx.translate(36,-52);ctx.rotate(hd);
+  if(gape>0){ctx.fillStyle='#2a1418';ctx.beginPath();ctx.moveTo(-26,8);ctx.quadraticCurveTo(10,4+gape*4,30,6);ctx.quadraticCurveTo(10,14+gape*14,-26,10);ctx.fill();
+    ctx.fillStyle=C('#b05a66','#e0a060');ctx.beginPath();ctx.ellipse(4,12+gape*5,14,3+gape*2,0,0,Math.PI*2);ctx.fill();}
+  ctx.strokeStyle=ink;ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(-26,8);ctx.quadraticCurveTo(10,4,31,4);ctx.stroke();
+  // throat sac (swells for 鳴腹 and 吐霜)
+  if(sac>0){const r=14+12*sac;ctx.fillStyle=st==='croak'?`rgba(214,240,255,${.75+.2*Math.min(1,sac/2)})`:belly;ctx.beginPath();ctx.ellipse(2,22+sac*6,r,r*.7,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=backL;ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(2,22+sac*6,r*.8,r*.5,0,.3,2.6);ctx.stroke();}
+  for(const [x,y,s] of [[-6,-26,1],[14,-22,.85]]){ctx.fillStyle=back;ctx.beginPath();ctx.arc(x,y,12*s,0,Math.PI*2);ctx.fill();
+    if(eyesShut){ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x+1,y-1,7*s,.2,Math.PI-.2);ctx.stroke();}
+    else{ctx.fillStyle=eye;ctx.beginPath();ctx.arc(x+1,y-1,8*s,0,Math.PI*2);ctx.fill();ctx.fillStyle=ink;ctx.beginPath();ctx.ellipse(x+2,y-1,5*s,2.6*s,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='rgba(255,255,240,.85)';ctx.fillRect(x+3,y-4*s,2,2);
+      if(['tongue','leap','spit','croak','slide'].includes(st)&&t<w){ctx.strokeStyle='#ff6a3a';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x+1,y-1,9*s,0,Math.PI*2);ctx.stroke();}}}
+  ctx.restore();
+  // a cracked bronze censer lid from the temple, stuck on its crown, still trailing a thread of smoke
+  ctx.save();ctx.translate(-14,-86);ctx.rotate(-.18);ctx.fillStyle=bronze;ctx.beginPath();ctx.moveTo(-18,4);ctx.quadraticCurveTo(0,-16,18,4);ctx.closePath();ctx.fill();
+  ctx.fillStyle=bronzeD;ctx.fillRect(-19,2,38,4);ctx.beginPath();ctx.arc(0,-10,4,0,Math.PI*2);ctx.fill();
+  if(enDet){ctx.strokeStyle=bronzeD;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-8,-2);ctx.lineTo(-4,4);ctx.moveTo(6,-6);ctx.lineTo(9,0);ctx.stroke();}
+  if(st!=='dying'){ctx.strokeStyle='rgba(220,226,230,.5)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,-14);for(let i=1;i<5;i++)ctx.lineTo(Math.sin(clock*2+i)*4*i*.5,-14-i*9);ctx.stroke();}
+  ctx.restore();
+  // front legs
+  ctx.fillStyle=back;if(legs===1){ctx.beginPath();ctx.moveTo(30,-30);ctx.lineTo(54,6);ctx.lineTo(44,8);ctx.lineTo(22,-24);ctx.fill();}
+  else if(legs===-1){ctx.beginPath();ctx.moveTo(30,-20);ctx.lineTo(68,-4);ctx.lineTo(66,2);ctx.lineTo(24,-10);ctx.fill();}
+  else{ctx.beginPath();ctx.moveTo(26,-30);ctx.quadraticCurveTo(46,-20,44,-2);ctx.lineTo(32,-2);ctx.quadraticCurveTo(32,-16,18,-22);ctx.fill();}
+  ctx.fillStyle=backD;const fx=legs===-1?66:legs===1?50:40,fy=legs===-1?0:legs===1?7:0;ctx.beginPath();for(let i=0;i<3;i++){ctx.moveTo(fx,fy-2);ctx.lineTo(fx+8+i*5,fy+1-i*.5);ctx.lineTo(fx+4+i*5,fy+3);}ctx.fill();
+  ctx.restore();
+  // the tongue: a long whip at chest height, out to the box's far end
+  if(tongue>0){ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.face,1);ctx.globalAlpha=e.alpha;const L=40+300*tongue,y0=-60*sq,ty=-55;
+    ctx.strokeStyle=C('#b4505e','#e0a060');ctx.lineCap='round';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(78,y0);ctx.quadraticCurveTo(60+L*.5,ty-10+Math.sin(clock*40)*3,40+L,ty);ctx.stroke();
+    ctx.strokeStyle=C('#e08a94','#f8d090');ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(80,y0-2);ctx.quadraticCurveTo(60+L*.5,ty-13,38+L,ty-3);ctx.stroke();
+    ctx.fillStyle=C('#c4606c','#e8b070');ctx.beginPath();ctx.ellipse(40+L,ty,13,10,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=frost;ctx.beginPath();ctx.ellipse(44+L,ty-3,5,3,0,0,Math.PI*2);ctx.fill();ctx.restore();}
+  if(st==='tongue'&&t<w)glint(e.x+e.face*90,e.y-66*sq,t,'#9fe4ff');
+  if(st==='croak'&&t<w)glint(e.x+e.face*50,e.y-40,t,'#9fe4ff');
+  if(fz)drawSeal(e.x,e.y-64,66);
+}
+function drawHanba(e){
+  enDet=ctx.getTransform().a>=1.9;
+  const fz=e.frozen>0,fl=e.flash>0,st=e.state,t=e.t,w=e.w,M=SUBM.hanba,C=subTint(fl,fz),E=ease(clamp(t/w,0,1));
+  const clay=C('#8c6a4c','#d8b870'),clayD=C('#5a412e','#a88a48'),clayL=C('#b08a66','#f0d890'),ink=fl?'#b8b0a8':'#1a1210',reed=C('#6b6a3a','#c8b060'),reedD=C('#47462a','#9a8a48'),
+    hair=fl?'#ddd':'#1c1412',gourd=C('#9a7a3e','#e0c070'),gourdD=C('#6a5228','#b09040');
+  const hot=e.phase===2?1:0,drain=st==='drain'&&t<w?E:0,glow=clamp(.45+.35*hot+.6*drain+(st==='roar'?.5:0),0,1),emb=`rgba(255,${130+Math.round(60*glow)},50,${.55+.45*glow})`;
+  if(st==='dive'&&!e.landed&&e.tx!==undefined&&!e.dead){const t1=w+M.dive.rise/e.spd,t3=t1+(M.dive.hang+M.dive.on)/e.spd;subLandMark(e.tx,clamp((t-t1)/(t3-t1),0,1),M.dive.r,'rgba(255,150,70,.8)');}
+  // pose: lean, crouch, front / back hand (body frame), head tilt
+  let lean=.22,cr=4,fh=[18,-58],bh=[-10,-56],hd=.1,mouth=0,gourdUp=0,tuck=0;
+  const sw=Math.sin(e.anim*3);fh=[18+sw*3,-58];bh=[-10-sw*3,-56];
+  if(st==='lair'){lean=.5;cr=40;fh=[30,-20];bh=[16,-22];hd=.4;}
+  else if(st==='intro'){const u=ease(clamp(t/.8,0,1));lean=.5-.6*u;cr=40-36*u;fh=[30-4*u,-20-70*u];bh=[16-40*u,-22-60*u];hd=.4-.7*u;mouth=u*(t<1.2?1:0);}
+  else if(st==='claw'){if(t<w){lean=.1;cr=24*E;fh=[-34,-74];bh=[20,-50];hd=0;}else if(t<w+M.claw.on){lean=.7;cr=20;fh=[72,-70];bh=[-30,-60];hd=-.3;mouth=.5;}else{lean=.5;cr=16;fh=[60,-50];}}
+  else if(st==='recover'&&e.lastAtk==='claw'){const u=ease(clamp(t/e.rec,0,1));lean=.5-.28*u;cr=16-12*u;fh=[60-42*u,-50-8*u];}
+  else if(st==='fissure'){if(t<w){lean=-.12*E;cr=0;fh=[10,-110-30*E];bh=[-14,-108-30*E];hd=-.25*E;mouth=E*.6;}else{const u=ease(clamp((t-w)/.08,0,1));lean=.55*u;cr=38*u;fh=[44,-10];bh=[30,-12];hd=.2;}}
+  else if(st==='recover'&&e.lastAtk==='fissure'){const u=ease(clamp(t/e.rec,0,1));lean=.55-.33*u;cr=38-34*u;fh=[44-26*u,-10-48*u];bh=[30-40*u,-12-44*u];}
+  else if(st==='embers'){gourdUp=t<w?E:1;lean=-.15*gourdUp;fh=[8,-96-50*gourdUp];bh=[-8,-90-40*gourdUp];hd=-.4*gourdUp;mouth=.4;}
+  else if(st==='dive'){const t1=w+M.dive.rise/e.spd,t2=t1+M.dive.hang/e.spd;
+    if(t<w){cr=36*E;lean=.2;fh=[26,-26];bh=[-6,-28];}
+    else if(t<t2){tuck=1;lean=0;cr=0;fh=[20,-40];bh=[-14,-40];hd=.35;}
+    else if(!e.landed){lean=.05;fh=[30,-100];bh=[-24,-100];hd=.3;mouth=.6;}
+    else{lean=.4;cr=40;fh=[40,-8];bh=[-20,-10];}}
+  else if(st==='drain'){lean=-.18*E;fh=[62,-92-10*E];bh=[-60,-92-10*E];hd=-.35*E;mouth=.3+.7*E;if(t>=w){mouth=1;lean=-.05;}}
+  else if(st==='stagger'){lean=-.25;fh=[10,-40];bh=[-22,-46];hd=-.3;}
+  else if(st==='roar'){lean=-.2;fh=[50,-118];bh=[-44,-114];hd=-.45;mouth=1;}
+  else if(st==='dying'){const u=clamp(t/1,0,1);lean=.2+.4*u;cr=30*u;fh=[30,-20+10*u];bh=[0,-20];hd=.5*u;}
+  ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.face*1.15,1.15);ctx.globalAlpha=e.alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  const hipY=-60+cr,run=Math.abs(e.vx)>10&&!tuck,wk=run?Math.sin(e.anim*9):0;
+  // legs: thin, reversed knees, long-toed clawed feet (curled up when tucked)
+  for(let i=0;i<2;i++){const s=i?1:-1,fx=tuck?s*10:s*(10+cr*.3)+wk*12*s,fy=tuck?-26:0,kx=s*6+16,ky=tuck?hipY+4:hipY*.55-cr*.2,ax=fx-8,ay=tuck?fy:-14;
+    ctx.strokeStyle=i?clay:clayD;ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(s*5,hipY);ctx.lineTo(kx,ky);ctx.lineTo(ax,ay);ctx.lineTo(fx,fy-3);ctx.stroke();
+    ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.beginPath();for(let j=0;j<3;j++){ctx.moveTo(fx,fy-3);ctx.lineTo(fx+10+j*3,fy-1+j*1.5);}ctx.stroke();}
+  ctx.save();ctx.translate(0,hipY);ctx.rotate(lean);
+  // back arm behind the body
+  const arm=(h,col,wd,glowing)=>{const s=[h===fh?8:-8,-58],mx=(s[0]+h[0])/2-6,my=(s[1]+h[1])/2+10;ctx.strokeStyle=col;ctx.lineWidth=wd;ctx.beginPath();ctx.moveTo(s[0],s[1]);ctx.quadraticCurveTo(mx,my,h[0],h[1]);ctx.stroke();
+    const a=Math.atan2(h[1]-my,h[0]-mx);ctx.strokeStyle=glowing?emb:ink;ctx.lineWidth=glowing?2.6:2;ctx.beginPath();for(let j=-1;j<=1;j++){ctx.moveTo(h[0],h[1]);ctx.lineTo(h[0]+Math.cos(a+j*.35)*16,h[1]+Math.sin(a+j*.35)*16);}ctx.stroke();};
+  const clawTell=st==='claw'&&t<w;
+  arm(bh,clayD,5,false);
+  // reed skirt from a dead riverbed, the empty cracked gourd at the hip
+  ctx.fillStyle=reedD;ctx.beginPath();ctx.moveTo(-16,-14);ctx.lineTo(16,-14);for(let i=0;i<=8;i++)ctx.lineTo(18-i*4.5,16+((i%2)?6:0)+Math.sin(e.anim*4+i)*2);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=reed;ctx.lineWidth=1.4;ctx.beginPath();for(let i=0;i<6;i++){ctx.moveTo(-12+i*5,-12);ctx.lineTo(-14+i*5.4,14+(i%2)*4);}ctx.stroke();
+  if(!gourdUp){ctx.save();ctx.translate(-16,-4);ctx.rotate(.3+Math.sin(e.anim*3)*.08);ctx.fillStyle=gourd;ctx.beginPath();ctx.arc(0,14,9,0,Math.PI*2);ctx.arc(0,2,6,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=gourdD;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(-3,10);ctx.lineTo(2,16);ctx.lineTo(-1,20);ctx.stroke();ctx.restore();}
+  // gaunt torso: dried clay skin, ribs, glowing cracks (hotter in the second phase and while it drinks the heat)
+  ctx.fillStyle=clay;ctx.beginPath();ctx.moveTo(-12,-12);ctx.quadraticCurveTo(-18,-40,-14,-62);ctx.quadraticCurveTo(0,-70,14,-62);ctx.quadraticCurveTo(16,-36,12,-12);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=clayD;ctx.lineWidth=1.6;ctx.beginPath();for(let i=0;i<4;i++){ctx.moveTo(-10,-50+i*8);ctx.quadraticCurveTo(0,-46+i*8,11,-50+i*8);}ctx.stroke();
+  ctx.strokeStyle=emb;ctx.lineWidth=1.3+glow;ctx.beginPath();ctx.moveTo(-6,-60);ctx.lineTo(-2,-48);ctx.lineTo(-8,-38);ctx.lineTo(-4,-26);ctx.moveTo(-2,-48);ctx.lineTo(6,-44);ctx.moveTo(8,-30);ctx.lineTo(4,-20);ctx.lineTo(8,-14);ctx.stroke();
+  if(SET.fx&&glow>.6&&!fl){ctx.fillStyle=`rgba(255,140,50,${(glow-.6)*.5})`;ctx.beginPath();ctx.ellipse(0,-40,30,36,0,0,Math.PI*2);ctx.fill();}
+  // gourd held high for 焦雨: tipped toward the monkey, embers spilling
+  if(gourdUp){ctx.save();ctx.translate(fh[0]+4,fh[1]-14);ctx.rotate(1.9*gourdUp);ctx.fillStyle=gourd;ctx.beginPath();ctx.arc(0,12,10,0,Math.PI*2);ctx.arc(0,0,6.5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=ink;ctx.beginPath();ctx.arc(0,-6,2.6,0,Math.PI*2);ctx.fill();ctx.restore();
+    if(st==='embers'&&t<w){ctx.fillStyle='#ffb050';for(let i=0;i<4;i++){const u=(clock*2+i*.25)%1;ctx.globalAlpha=e.alpha*(1-u);ctx.beginPath();ctx.arc(fh[0]+20+u*16,fh[1]-14+u*30,2.4,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=e.alpha;}}
+  // head: a skull of cracked clay, hollow ember eyes, a wide mouth; long hair rising like smoke, burning at the tips
+  ctx.save();ctx.translate(2,-74);ctx.rotate(hd);
+  ctx.fillStyle=hair;ctx.beginPath();for(let i=0;i<6;i++){const a=-2.6+i*.32,l=26+(i%3)*8,sw2=Math.sin(clock*4+i)*5;ctx.moveTo(Math.cos(a)*8,Math.sin(a)*8-4);
+    ctx.quadraticCurveTo(Math.cos(a)*l*.6-10+sw2,Math.sin(a)*l*.6-14,Math.cos(a)*l-14+sw2*1.6,Math.sin(a)*l-20);ctx.lineTo(Math.cos(a)*10+4,Math.sin(a)*10-2);}ctx.fill();
+  ctx.strokeStyle=hair;ctx.lineWidth=4;ctx.beginPath();for(let i=0;i<5;i++){const a=-2.4+i*.36,sw2=Math.sin(clock*5+i*1.3)*6;ctx.moveTo(Math.cos(a)*9,Math.sin(a)*9-4);ctx.quadraticCurveTo(-12+sw2,-24-i*3,-22+sw2*1.5-i*3,-38-i*4);}ctx.stroke();
+  ctx.fillStyle=`rgba(255,${150+Math.round(60*glow)},60,${.5+.4*glow})`;for(let i=0;i<5;i++){const sw2=Math.sin(clock*5+i*1.3)*6;ctx.beginPath();ctx.arc(-22+sw2*1.5-i*3,-38-i*4,2+glow*1.5,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle=clay;ctx.beginPath();ctx.ellipse(2,0,11,13,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=clayD;ctx.beginPath();ctx.moveTo(-8,6);ctx.quadraticCurveTo(4,16,13,6);ctx.lineTo(13,3);ctx.quadraticCurveTo(4,10,-8,3);ctx.fill();
+  if(enDet){ctx.strokeStyle=clayD;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-6,-10);ctx.lineTo(-2,-4);ctx.lineTo(-6,2);ctx.stroke();}
+  ctx.fillStyle=ink;ctx.beginPath();ctx.ellipse(8,-2,3.6,4.2,0,0,Math.PI*2);ctx.ellipse(-1,-2,3,3.6,0,0,Math.PI*2);ctx.fill();
+  const ec=clawTell||st==='roar'||drain>0?'#ffd36b':'#ff8a3a';ctx.fillStyle=ec;if(SET.fx&&!fl){ctx.shadowColor=ec;ctx.shadowBlur=8+8*glow;}
+  ctx.beginPath();ctx.arc(8,-2,1.6,0,Math.PI*2);ctx.arc(-1,-2,1.3,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+  if(mouth>0){ctx.fillStyle='#2a0e08';ctx.beginPath();ctx.ellipse(6,8,5+3*mouth,1.5+5*mouth,0,0,Math.PI*2);ctx.fill();if(mouth>.5){ctx.fillStyle=emb;ctx.beginPath();ctx.ellipse(6,9,3*mouth,2.4*mouth,0,0,Math.PI*2);ctx.fill();}}
+  else{ctx.strokeStyle=ink;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(12,7);ctx.stroke();}
+  ctx.restore();
+  arm(fh,clay,6,clawTell||(st==='claw'&&t<w+M.claw.on));
+  if(clawTell)glint(fh[0],fh[1],t,'#ffb050');
+  if(st==='fissure'&&t<w)glint(fh[0],fh[1]-8,t,'#ff8a3a');
+  ctx.restore();ctx.restore();
+  if(st==='drain'&&t<w&&SET.fx){ctx.save();ctx.globalAlpha=.5*E;ctx.strokeStyle='rgba(255,170,80,.9)';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(e.x,e.y-76,M.drain.r*(1.2-E*.6),M.drain.r*.5*(1.2-E*.6),0,0,Math.PI*2);ctx.stroke();ctx.restore();}
+  if(fz)drawSeal(e.x,e.y-80,52);
+}
+// the 頭目's arena: two walls of pale rising mist with a column of hanging paper talismans, solid while the fight is on, fading after
+function drawSubWalls(){
+  const col=worldCh===2?'190,225,245':worldCh===3?'255,150,90':'215,205,185';
+  for(const x of [SUB_AT.l,SUB_AT.r]){const d=x===SUB_AT.l?-1:1;ctx.save();
+    const g=ctx.createLinearGradient(x+d*70,0,x-d*6,0);g.addColorStop(0,`rgba(${col},0)`);g.addColorStop(1,`rgba(${col},.32)`);ctx.globalAlpha=subWall;ctx.fillStyle=g;ctx.fillRect(Math.min(x+d*70,x-d*6),GROUND-320,76,320);
+    for(let i=0;i<10;i++){const u=(clock*.3+i/10)%1,y=GROUND-u*310,r=9+6*Math.sin(i*2.1+clock*.7);ctx.globalAlpha=subWall*Math.sin(u*Math.PI)*.55;
+      ctx.fillStyle=i%3?`rgba(${col},.8)`:'rgba(20,16,14,.8)';ctx.beginPath();ctx.ellipse(x+d*(8+Math.sin(clock*1.7+i*1.3)*7),y,r*.55,r,0,0,Math.PI*2);ctx.fill();}
+    ctx.globalAlpha=subWall;ctx.strokeStyle=`rgba(${col},.7)`;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,GROUND-300);ctx.lineTo(x,GROUND);ctx.stroke();
+    for(let i=0;i<4;i++){const y=GROUND-260+i*62,sw=Math.sin(clock*2.2+i+x)*.12;ctx.save();ctx.translate(x,y);ctx.rotate(sw);   // 符: yellow paper slips on the cord
+      ctx.fillStyle='#d8b050';ctx.fillRect(-7,0,14,34);ctx.fillStyle='#a8261e';ctx.fillRect(-4,5,8,2);ctx.fillRect(-1,8,2,20);ctx.fillRect(-4,16,8,2);ctx.fillRect(-4,24,8,2);ctx.restore();}
+    ctx.restore();}
+}
+// 頭目 health bar: the boss bar's style at a smaller size, with a 頭目 seal beside the name and the poise line under it
+function drawSubBar(){
+  const e=subE;if(!subOn||!e||e.dead||e.state==='lair')return;const a=e.state==='intro'?clamp(e.t/.6,0,1):1;if(a<=0)return;
+  const D=SUB_DEF[e.type],bw=touchUI?280:380,bx=(W-bw)/2,by=H-36;ctx.save();ctx.globalAlpha=a;
+  {const b=brushSprite('sub',bw+100,56,'0,0,0',7);ctx.globalAlpha=.6*a;blit(b,b.res,0,0,bw+100,56,bx-50,by-38);}ctx.globalAlpha=a;
+  ctx.fillStyle='#e9dfc8';ctx.font='900 14px '+FONT;ctx.textAlign='center';ctx.fillText(D.name,W/2,by-9);
+  const nw=ctx.measureText(D.name).width/2;ctx.save();ctx.translate(W/2+nw+16,by-14);ctx.rotate(-.06);ctx.fillStyle='#a8261e';ctx.fillRect(-15,-8,30,16);
+  ctx.fillStyle='#f3e4d0';ctx.font='700 10px '+FONT;ctx.fillText('頭目',0,3.5);ctx.restore();
+  barLag(bx,by,bw,6,e.hp/e.maxHp,(e.hpLag??e.hp)/e.maxHp,e.phase===2?'#c8442a':'#a8322a','#1a0a08');
+  ctx.fillStyle='rgba(233,223,200,.5)';ctx.fillRect(bx+bw/2-1,by-2,2,10);
+  bar(bx,by+9,bw,2,e.poise/100,'rgba(217,164,65,.7)');ctx.restore();
+}
+const DRAWERS={axeman:drawAxeman,toad:drawToad,hanba:drawHanba,wolf:drawWolf,shield:drawShield,archer:drawArcher,bat:drawBat,brute:drawBrute,imp:drawImp,golem:drawGolem,boss:drawBoss,crane:drawCrane,shade:drawShade,pango:drawPango,bell:drawBell,ash:drawAsh,cinder:drawCinder,pine:drawPineGhoul,parasol:drawParasol,beetle:drawBeetle};
 function drawFeather(x,y,a,ice){ctx.save();ctx.translate(x,y);ctx.rotate(a);
   ctx.strokeStyle=ice?'rgba(170,220,255,.35)':'rgba(230,232,236,.3)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-18,-2);ctx.lineTo(-44,-3);ctx.moveTo(-18,2);ctx.lineTo(-36,3);ctx.stroke();
   ctx.fillStyle=ice?'#bfe6ff':'#dfe3e4';ctx.beginPath();ctx.moveTo(16,0);ctx.quadraticCurveTo(2,-7,-18,-2);ctx.lineTo(-18,2);ctx.quadraticCurveTo(2,6,16,0);ctx.fill();
@@ -5968,6 +6468,10 @@ function drawProj(){
   for(const p of proj){
     switch(p.kind){
       case 'roots':drawRoots(p);break;
+      case 'log':{ctx.save();ctx.translate(p.x,GROUND-23);ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(0,22,30,5,0,0,Math.PI*2);ctx.fill();   // 滾木: a pine log end-on, bark ring turning
+        ctx.rotate(p.rot);ctx.fillStyle='#5c3f28';ctx.beginPath();ctx.arc(0,0,23,0,Math.PI*2);ctx.fill();ctx.fillStyle='#8a6a48';ctx.beginPath();ctx.arc(0,0,18,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#5c3f28';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.moveTo(6,0);ctx.arc(0,0,6,0,Math.PI*2);ctx.moveTo(0,0);ctx.lineTo(16,-4);ctx.stroke();
+        ctx.fillStyle='#2a1c12';ctx.beginPath();for(let i=0;i<6;i++){const a=i*1.047;ctx.moveTo(Math.cos(a)*23,Math.sin(a)*23);ctx.lineTo(Math.cos(a+.15)*27,Math.sin(a+.15)*27);ctx.lineTo(Math.cos(a+.3)*23,Math.sin(a+.3)*23);}ctx.fill();ctx.restore();break;}
       case 'wave':if(p.ink){ctx.save();ctx.translate(p.x,GROUND);const d=Math.sign(p.vx)||1,fl=Math.sin(clock*24+p.x*.05)*3;
         ctx.fillStyle='rgba(12,11,15,.35)';ctx.beginPath();ctx.ellipse(-d*20,2,40,6,0,0,Math.PI*2);ctx.fill();
         ctx.fillStyle='rgba(12,11,15,.92)';ctx.beginPath();ctx.moveTo(-34*d,3);ctx.quadraticCurveTo(-14*d,-30,4*d,-54+fl);ctx.quadraticCurveTo(14*d,-58+fl,24*d,-44);
@@ -6050,6 +6554,15 @@ function hcRing(x,rx,k){k=clamp(k,0,1);const h=clamp(rx*.13,6,13),r=Math.max(8,r
   ctx.setLineDash([12,8]);ctx.lineDashOffset=-clock*40;ctx.lineWidth=3;ctx.strokeStyle=HC_Y;ctx.stroke();ctx.setLineDash([]);
   ctx.beginPath();ctx.ellipse(x,GROUND+3,r,hr,0,0,Math.PI*2);ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
   hcBang(x,GROUND-h-14);ctx.restore();}
+// 預兆高對比 rings for the 頭目: each wind-up marks where its hit will land (projectile moves: where they start)
+function subHC(e){const st=e.state,t=e.t,w=e.w,f=e.face,k=t/w;if(st==='lair'||st==='dying')return;
+  if(e.type==='axeman'){if((st==='chop'||st==='rush')&&t<w)hcRing(e.x+f*80,72,k);else if(st==='sweep'&&t<w)hcRing(e.x+f*75,115,k);
+    else if(st==='log'&&t<w)hcRing(e.x+f*110,40,k);else if(st==='charge'&&t<w)hcRing(e.x+f*150,120,k);}
+  else if(e.type==='toad'){if(st==='tongue'&&t<w)hcRing(e.x+f*190,150,k);else if(st==='croak'&&t<w)hcRing(e.x,SUBM.toad.croak.r,k);
+    else if(st==='slide'&&t<w)hcRing(e.x+f*150,110,k);else if(st==='leap'&&!e.landed&&e.tx!==undefined)hcRing(e.tx,SUBM.toad.leap.r,t<w?.4:.4+.6*(t-w)/SUBM.toad.leap.air);}
+  else if(e.type==='hanba'){const M=SUBM.hanba;if(st==='claw'&&t<w)hcRing(e.x+f*150,150,k);else if(st==='drain'&&t<w)hcRing(e.x,M.drain.r,k);
+    else if(st==='fissure'&&t<w){hcRing(e.x+f*150,110,k);if(e.phase===2)hcRing(e.x-f*150,110,k);}
+    else if(st==='dive'&&!e.landed&&e.tx!==undefined&&t>=w)hcRing(e.tx,M.dive.r,(t-w)/((M.dive.rise+M.dive.hang+M.dive.on)/e.spd));}}
 function drawHC(){
   for(const p of proj){if(!(p.life>0))continue;const t=p.t;
     switch(p.kind){
@@ -6072,6 +6585,7 @@ function drawHC(){
     else if(e.type==='pine'&&st==='sweepWind')hcRing(e.x+e.face*PINE.sweepR/2,PINE.sweepR/2,t/PINE.sweepW);
     else if(e.type==='parasol'&&(st==='rise'||st==='dive')&&e.tx!==undefined)hcRing(e.tx,48,st==='dive'?1:t/PARA.rise);
     else if(e.type==='beetle'&&st==='vent')hcRing(e.x,BEETLE.ventR,t/BEETLE.vent);
+    else if(isSub(e))subHC(e);
     else if(e.type==='shade'&&st==='leap'&&!e.landed&&e.tx!==undefined&&t>SH_LEAP[0]/e.spd)hcRing(e.tx,115,(t-SH_LEAP[0]/e.spd)/((SH_LEAP[1]+SH_LEAP[2])/e.spd));}
 }
 // ---- 二周目 drawing: elite flame aura + 「精」 seal (ngMark, called before and after each enemy drawer), mirror-ward sheen,
@@ -6285,6 +6799,7 @@ function drawHUD(){
     ctx.fillStyle='rgba(233,223,200,.5)';ctx.fillRect(bx+bw/2-1,by-2,2,12);
     ctx.fillStyle='rgba(232,190,100,.85)';for(const ex of [bx-9,bx+bw+9]){ctx.beginPath();ctx.moveTo(ex,by-1);ctx.lineTo(ex+4,by+4);ctx.lineTo(ex,by+9);ctx.lineTo(ex-4,by+4);ctx.fill();}
     bar(bx,by+12,bw,3,boss.poise/100,'rgba(217,164,65,.7)');}
+  if(subOn)drawSubBar();
 }
 function panelText(text,y,col,size,act){   // returns the panel rect; a line too wide for the screen shrinks to fit
   ctx.font='500 '+size+'px '+FONT;let tw=ctx.measureText(text).width;
@@ -6593,7 +7108,7 @@ function drawOverlay(){
     const ry=run.rush?24:0;   // Boss 挑戰: how far the fight got, and the record to beat
     if(run.rush){const bs=boss&&BOSS_CH[boss.type]?boss:null,b=run.trial?(trialRec(run.trial.date)||{}).t:rushBest(rushKey(),run.diff,run.rushNg);ctx.save();ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=6;ctx.fillStyle='rgba(222,212,190,.92)';ctx.font='500 '+hs(14)+'px '+FONT;
       ctx.fillText((run.trial?(run.timeUp?'時間到 · ':'')+'今日試煉 · ':'')+(run.rushNg?'二周目 · ':'')+(run.gauntlet?'三王連戰 '+run.ch+'/3 · ':'')+(bs?CH[BOSS_CH[bs.type]].boss+' 餘血 '+Math.ceil(Math.max(0,bs.hp)/bs.maxHp*100)+'%':'')+'　用時 '+fmtTime(run.elapsed)+'　'+(b?'最佳 '+fmtTime(b):run.trial?'今日尚未通過':'尚未擊敗'),W/2,H/2+50);ctx.restore();}
-    if(deadT>1.2){ctx.fillStyle='#d9a441';ctx.font='900 18px '+FONT;ctx.fillText((checkpoint==='rush'?'再戰':checkpoint==='shrine'?'自土地祠再戰':'重新出發')+'（'+okK()+'）',W/2,H/2+64+ry);
+    if(deadT>1.2){ctx.fillStyle='#d9a441';ctx.font='900 18px '+FONT;ctx.fillText((checkpoint==='rush'?'再戰':checkpoint==='shrine'||checkpoint==='mid'?'自土地祠再戰':'重新出發')+'（'+okK()+'）',W/2,H/2+64+ry);
       if(run.rush)panelText(touchUI?'返回挑戰選單':backK()+' 返回挑戰選單',H/2+110+ry,'#c9bfa8',14,backToRush);}ctx.globalAlpha=1;}
   if(mode==='clear'){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
     ctx.fillStyle='#c9bfa8';ctx.font='500 20px '+FONT;ctx.fillText(CH[clearedCh].name+' 終',W/2,H/2-112);
@@ -6661,7 +7176,7 @@ function spiritHit(box,set,hb,ox,main,cast){
   if(mode!=='play')return;
   cast=cast||P.spiritCast;
   for(const e of enemies){if(e.dead||e.state==='dying'||set.has(e))continue;if(overlap(box,enemyBox(e))){set.add(e);damageEnemy(e,hb,1,ox,main);
-    if(cast&&(e.dead||e.state==='dying')&&++cast.kills>=3)achUnlock('spiritkill');if(hb.chill&&!isBoss(e)&&!e.dead&&e.state!=='dying')e.frozen=Math.max(e.frozen,1.1);}}
+    if(cast&&(e.dead||e.state==='dying')&&++cast.kills>=3)achUnlock('spiritkill');if(hb.chill&&!isBig(e)&&!e.dead&&e.state!=='dying')e.frozen=Math.max(e.frozen,1.1);}}
   P._h=run.stats.hits;
 }
 function updateSpiritCast(dt,move){
@@ -8136,7 +8651,7 @@ function drawRelicBook(){
 // ---------- cinematics ----------
 let cine=null;
 const CINE_SEAL={1:'狼',2:'鶴',3:'岩',4:'心'},CINE_INK={1:'#efe6d2',2:'#e4eef2',3:'#ffe2c4',4:'#f4f1ea'};
-function startCine(name,sub,ch){cine={t:0,dur:2.9,name:[...name],sub,ch};banner=null;}
+function startCine(name,sub,ch,o){cine={t:0,dur:o&&o.small?2.3:2.9,name:[...name],sub,ch,small:!!(o&&o.small),seal:o&&o.seal};banner=null;}   // o.small: a 頭目's shorter card
 function brushStroke(x,y,w,h,col,seed){
   if(w<2)return;const n=22;ctx.fillStyle=col;ctx.beginPath();
   const tap=u=>u<.1?Math.sqrt(u/.1):1-Math.pow((u-.1)/.9,2.6)*.82;
@@ -8146,14 +8661,14 @@ function brushStroke(x,y,w,h,col,seed){
   for(let k=0;k<6;k++){const yy=y+(k-2.5)*h*.13,x0=x+w*(.62+((k*.37+seed)%1)*.2);ctx.fillRect(x0,yy,Math.max(0,x+w*(1.02-k*.012)-x0),1.3);}
 }
 function drawCineBars(){
-  if(!cine||paused||shopOpen)return;const k=ease(Math.min(cine.t/.35,(cine.dur-cine.t)/.45,1)),bh=(cine.rage?34:46)*k;if(bh<=0)return;
+  if(!cine||paused||shopOpen)return;const k=ease(Math.min(cine.t/.35,(cine.dur-cine.t)/.45,1)),bh=(cine.rage?34:cine.small?30:46)*k;if(bh<=0)return;
   if(cine.rage){const col=cine.ch===4?'110,14,10':cine.ch===2?'110,170,220':cine.ch===3?'255,110,40':'200,40,24',a=k*(SET.flash?.3:.42+Math.sin(cine.t*18)*.12);
     const g=ctx.createRadialGradient(W/2,H/2,H*.28,W/2,H/2,H*.85);g.addColorStop(0,`rgba(${col},0)`);g.addColorStop(1,`rgba(${col},${a})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
   ctx.fillStyle='#050404';ctx.fillRect(0,0,W,bh);ctx.fillRect(0,H-bh,W,bh);
 }
 function drawCineCard(){
   if(!cine||cine.rage||paused)return;const t=cine.t,a=clamp(Math.min((t-.2)/.3,(cine.dur-t)/.45),0,1);if(a<=0)return;
-  const N=cine.name,n=N.length,sz=56,gap=sz*1.08,cx=W*.6,top=H*.47-n*gap*.5;
+  const N=cine.name,n=N.length,sz=cine.small?40:56,gap=sz*1.08,cx=W*(cine.small?.64:.6),top=H*.47-n*gap*.5;
   ctx.save();ctx.globalAlpha=a;
   ctx.save();ctx.translate(cx,top-26);ctx.rotate(Math.PI/2);brushStroke(0,0,(n*gap+52)*ease((t-.2)/.5),sz*1.5,'rgba(8,6,6,.8)',cine.ch*2.3);ctx.restore();
   ctx.textAlign='center';ctx.font='900 '+sz+'px '+FONT;
@@ -8163,9 +8678,9 @@ function drawCineCard(){
   const st=clamp((t-.42-n*.11)/.18,0,1);
   if(st>0){const s=1.7-.7*ease(st),sx=cx-sz*.95,sy=top+n*gap-14;ctx.save();ctx.globalAlpha=a*st;ctx.translate(sx,sy);ctx.rotate(-.06);ctx.scale(s,s);
     ctx.fillStyle='#a8261e';ctx.fillRect(-17,-17,34,34);ctx.strokeStyle='rgba(255,220,200,.35)';ctx.lineWidth=1.5;ctx.strokeRect(-13.5,-13.5,27,27);
-    ctx.fillStyle='#f3e4d0';ctx.font='900 20px '+FONT;ctx.fillText(CINE_SEAL[cine.ch]||'妖',0,7);ctx.restore();}
+    ctx.fillStyle='#f3e4d0';ctx.font='900 20px '+FONT;ctx.fillText(cine.seal||CINE_SEAL[cine.ch]||'妖',0,7);ctx.restore();}
   const sa=clamp((t-.9)/.35,0,1);
-  if(sa>0&&cine.sub){ctx.globalAlpha=a*sa;ctx.font='500 15px '+FONT;ctx.fillStyle=cine.ch===4?'#3a1614':'#d9a441';ctx.fillText(cine.sub,cx,top+n*gap+40);}
+  if(sa>0&&cine.sub){ctx.globalAlpha=a*sa;ctx.font='500 '+(cine.small?13:15)+'px '+FONT;ctx.fillStyle=cine.ch===4?'#3a1614':'#d9a441';ctx.fillText(cine.sub,cx,top+n*gap+40);}
   ctx.restore();
 }
 function drawInkFade(k){
@@ -8230,7 +8745,7 @@ function mapBossEver(c){const t=MAPP[c].type,n=(stats.boss[t]||0)+(stats.bossRus
   const ach=c===4?achHas('shade'):c===3?achHas('journey'):achHas('ch'+c);return n?n:ach?1:0;}
 function mapState(){
   const J=mapJourney(),r=J&&J.r,cur=r?clamp(r.ch|0,1,3):0;let prog=0;
-  if(J)prog=J.live?(bossStarted?1:P?clamp((P.x-150)/(BOSS_TRIGGER-150),0,1):0):r.cp==='shrine'?.92:0;
+  if(J)prog=J.live?(bossStarted?1:P?clamp((P.x-150)/(BOSS_TRIGGER-150),0,1):0):r.cp==='shrine'?.92:r.cp==='mid'?clamp((SUB_AT.shrine-150)/(BOSS_TRIGGER-150),0,1):0;
   return{J,r,cur,prog,ng:r?r.ng|0:0,open:shadeOpen(),beat:c=>!!r&&c<4&&r.ch>c};}
 // D: what to draw. seg[c] 0..1 of the path into place c in vermilion (the rest dotted), lit[c] lamp 0..1,
 // seal[c] 'red' (beaten this cycle) / 'ghost' (beaten before) / null with sealK[c] (time since pressed), marker {c,l}
@@ -8496,7 +9011,7 @@ function mapPauseInput(k){if(k==='up'||k==='jump'||k==='left'){mapStep(-1);sfx.m
 function mapSummary(S){const r=S.r;
   if(!r)return'尚未啟程　開始旅程後，走過的路會以朱筆畫上';
   const n=stats.clears.reduce((a,b)=>a+b,0),c=CH[S.cur];
-  return cyc(S.ng+1)+' · '+DIFF[r.diff].name+' · '+c.name+' '+c.place+(S.J.live?(bossStarted?' · 妖王戰中':' · 途中'):r.cp==='shrine'?' · 妖王門前':' · 起點')+(n?'　已走完旅程 '+n+' 次':'');}
+  return cyc(S.ng+1)+' · '+DIFF[r.diff].name+' · '+c.name+' '+c.place+(S.J.live?(bossStarted?' · 妖王戰中':' · 途中'):r.cp==='shrine'?' · 妖王門前':r.cp==='mid'?' · 頭目祠前':' · 起點')+(n?'　已走完旅程 '+n+' 次':'');}
 function mapLegend(x,y){ctx.font='500 12px '+FONT;ctx.textAlign='left';const items=[['red','本周目伏誅'],['ghost','曾經伏誅'],['line','走過的路'],['dot','前路'],['mk','所在'],['lamp','明燈歸天']];
   for(const [k,tx] of items){const cx=x+8,cy=y-4;
     if(k==='red')relicSeal(cx,cy,14,'伏',9);else if(k==='ghost')mapSeal(cx,cy,14,'伏','ghost');
@@ -9136,7 +9651,7 @@ function wrapText(text,x,y,maxW,lh){
   if(line){ctx.fillText(line,x,y);y+=lh;}
   return y;
 }
-const LORE_H={player:155,wolf:62,shield:200,archer:135,bat:46,brute:205,imp:70,boss:225,crane:205,golem:268,shade:195,pango:96,bell:118,ash:118,pine:182,parasol:150,beetle:62};
+const LORE_H={axeman:205,toad:125,hanba:185,player:155,wolf:62,shield:200,archer:135,bat:46,brute:205,imp:70,boss:225,crane:205,golem:268,shade:195,pango:96,bell:118,ash:118,pine:182,parasol:150,beetle:62};
 const LORE_OX={player:12,boss:-58,golem:-34,shade:12};
 function fakeEnemy(type){
   const st={shield:'guard',archer:'move',bat:'hover',brute:'walk',imp:'chase',pango:'stalk',bell:'keep',ash:'drift',pine:'root',parasol:'drift',beetle:'crawl'}[type]||'idle';
@@ -9243,7 +9758,7 @@ function drawImpactFront(){  // world space, over the fighters and particles, un
 // overshoot; while the hitstop holds the body shudders. Heavy blows and 反擊 push harder; a boss in the middle of its own
 // attack only gives a little (it reads as armour, the swing goes on). The struck part gets a brief local flash. 破勢: the
 // boss is thrown back, reels, its knees buckle and it rises again before the stagger ends.
-const BOSS_MASS={boss:1,crane:1.15,golem:.62,shade:1.1},BOSS_STAG={boss:1.5,crane:1.5,golem:1.1,shade:1.4};
+const BOSS_MASS={boss:1,crane:1.15,golem:.62,shade:1.1,axeman:.95,toad:.8,hanba:1.2},BOSS_STAG={boss:1.5,crane:1.5,golem:1.1,shade:1.4,axeman:1.3,toad:1.3,hanba:1.2};
 const BOSS_CALM={idle:1,walk:1,stalk:1,approach:1,recover:1,rest:1,landed:1,intro:1,stagger:1,sky:1};
 function bossRecoilHit(e,hb,main,bx){
   const p=hb.counter?1.35:hb.heavy?1+.12*clamp(hb.lv|0,0,3):hb.dsw?.55:.42;
@@ -9319,7 +9834,7 @@ function landPuff(x,vy){const n=vy>900?3:2;for(let i=0;i<n;i++)for(const d of[-1
 // over ~0.25 s; while the hitstop holds it shivers. 破勢 / 破防 get ink commas circling the head, a boss turning (怒) sends out
 // ragged ink rings, and the fallen sink into ink and break apart (drawDissolve; 畫面效果「低」keeps the plain fade).
 function drawEnemy(e){
-  const boss=isBoss(e);
+  const boss=isBig(e);
   if(e.dead&&!boss){if(SET.fx)drawDissolve(e,clamp(e.t/.8,0,1));else DRAWERS[e.type](e);return;}
   const k=e.hitK||0,dying=e.state==='dying';let tr=false;
   if(boss&&!dying){const R=bossRecoil(e);   // bosses: recoil / shudder / 破勢 reel (bossRecoil)
@@ -9358,7 +9873,7 @@ function roarRings(e){const col=worldCh===2?'200,230,245':worldCh===3?'255,150,7
 const DIS={pool:[],clk:-1,n:0};
 const disCanvas=()=>{const c=document.createElement('canvas');c.width=c.height=1;return c;};
 function drawDissolve(e,k){
-  const boss=isBoss(e),bx=enemyBox(e),res=cacheRes(),hw=boss?230:130,L=e.x-hw,T=Math.min(bx.y-(boss?110:60),e.y-(boss?240:90)),Wd=hw*2,Hd=Math.max(e.y,GROUND)+16-T;
+  const boss=isBig(e),bx=enemyBox(e),res=cacheRes(),hw=boss?230:130,L=e.x-hw,T=Math.min(bx.y-(boss?110:60),e.y-(boss?240:90)),Wd=hw*2,Hd=Math.max(e.y,GROUND)+16-T;
   const w=Math.ceil(Wd*res),h=Math.ceil(Hd*res);
   if(DIS.clk!==clock){DIS.clk=clock;DIS.n=0;}const slot=DIS.pool[DIS.n++%4]||(DIS.pool[(DIS.n-1)%4]={a:disCanvas(),b:disCanvas()});
   const c=slot.a;if(c.width<w)c.width=w;if(c.height<h)c.height=h;
@@ -9845,16 +10360,16 @@ function render(){
   drawBackdrop(camX,p2);drawGround(camX);
   if(SET.fx)drawMist(camX);
   ctx.save();ctx.translate(-Math.round(camX),0);
-  drawProps();drawDecals();drawSkids();envBack();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();
+  drawProps();drawDecals();drawSkids();envBack();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();if(subWall>.01)drawSubWalls();
   if(worldCh===4)drawMindPool();
   if(arena&&(bossStarted||run.ring)){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
   drawImpactBack();
   ctx.fillStyle='rgba(0,0,0,.35)';
-  for(const e of enemies){if(e.dead&&e.alpha<=0)continue;const k=1-Math.min(.7,(GROUND-e.y)/400),r=isBoss(e)?50:e.type==='wolf'?36:e.type==='bat'?16:e.type==='brute'?40:e.type==='pango'?(e.under?0:32):e.type==='cinder'?12:e.type==='pine'?44:e.type==='beetle'?38:26;
+  for(const e of enemies){if(e.dead&&e.alpha<=0)continue;const k=1-Math.min(.7,(GROUND-e.y)/400),r=isBoss(e)?50:e.type==='toad'?80:e.type==='axeman'?42:e.type==='hanba'?32:e.type==='wolf'?36:e.type==='bat'?16:e.type==='brute'?40:e.type==='pango'?(e.under?0:32):e.type==='cinder'?12:e.type==='pine'?44:e.type==='beetle'?38:26;
     ctx.beginPath();ctx.ellipse(e.x,GROUND+2,r*k,6*k,0,0,Math.PI*2);ctx.fill();}
   ctx.beginPath();ctx.ellipse(P.x,GROUND+2,20*(1-Math.min(.6,(GROUND-P.y)/300)),5,0,0,Math.PI*2);ctx.fill();
   const inkL=inkLayerBegin();   // impact frame: the fighters turn to ink silhouettes for its first frames
-  for(const e of enemies){if(isBoss(e)&&e.dead)continue;ngMark(e,0);drawEnemy(e);ngMark(e,1);if(e.ward>0&&!e.dead)drawWard(e);}
+  for(const e of enemies){if(isBig(e)&&e.dead||e.state==='lair'&&e.alpha<=0)continue;ngMark(e,0);drawEnemy(e);ngMark(e,1);if(e.ward>0&&!e.dead)drawWard(e);}
   drawProj();drawNg();if(SET.hc)drawHC();drawSpiritFx(false);
   drawPlayer();drawSpiritFx(true);inkLayerEnd(inkL);envFront();
   for(const p of parts){const a=clamp(p.life/p.max,0,1);ctx.globalAlpha=a;
@@ -9978,6 +10493,10 @@ Object.defineProperties(window.__game,{ring:{get:()=>run&&run.ring||null},ringPi
   mainLabels:{get:()=>mainItems().map(it=>it.label)},startRing:{value:startRing},ringPlan:{value:ringPlan}});
 // 場景互動 hooks: env (flora, props, shards, weather state), envEvent('gust' | 'bolt' | 'ash') to trigger a weather event now
 Object.defineProperties(window.__game,{env:{get:()=>ENV},envEvent:{value:k=>envEvent(k)}});
+// 頭目 hooks: sub (this stage's 頭目, whether its fight is on, its shrine lit, the arena walls' fade), SUB_AT / SUB_DEF / SUBM (places, names, move data),
+// subStart() to open the fight now, checkpoint (where a death sends you back to: 'start' / 'mid' / 'shrine'), cine (the name card on screen)
+Object.defineProperties(window.__game,{sub:{get:()=>({e:subE,on:subOn,midLit,wall:subWall,beaten:run?run.subs|0:0})},SUB_AT:{value:SUB_AT},SUB_DEF:{value:SUB_DEF},SUBM:{value:SUBM},
+  subStart:{value:()=>subStart()},checkpoint:{get:()=>checkpoint},cine:{get:()=>cine&&{name:cine.name.join(''),small:cine.small,seal:cine.seal,t:cine.t}}});
 // 法寶 hooks: the collection, this stage's sites, the trial and the pickup card; ST to check the effects
 Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
   RELICS:{value:RELICS},RELIC_SITES:{value:RELIC_SITES},relicToggle:{value:relicToggle},ST:{get:()=>ST}});
