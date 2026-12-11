@@ -2031,7 +2031,7 @@ function spend(n){P.st=Math.max(0,P.st-n);if(P.st<=0)P.exhaust=true;}
 function tryDodge(move){if(P.st<16)return false;spend(16);P.dodgeDir=move||P.face;P.face=P.dodgeDir;P.perfect=false;P.dsQ=false;setP('dodge');sfx.dodge();return true;}
 function startAttack(i){const a=ATK[i];if(P.exhaust&&P.st<a.st)return false;spend(a.st);
   const mv=(held.right?1:0)-(held.left?1:0);if(mv)P.face=mv;
-  P.combo=i;P.queued=false;P.midDone=false;P.hvAt=null;newHit();setP('attack');sfx.swing(i);return true;}
+  P.combo=i;P.queued=false;P.midDone=false;P.hvAt=null;P.hvDn=false;newHit();setP('attack');sfx.swing(i);return true;}
 // 收招 i (0 撩雲 rising sweep, 1 震岳 ground-pound, 2 貫虹 pierce): see FIN
 function startFinisher(i){const F=FIN[i];if(P.exhaust&&P.st<F.st)return false;spend(F.st);
   const mv=(held.right?1:0)-(held.left?1:0);if(mv)P.face=mv;
@@ -2136,10 +2136,12 @@ function updatePlayer(dt){
       if(a.spin&&P.t>=a.mid&&!P.midDone){P.midDone=true;newHit();sfx.swing(3);}
       if(P.combo<3&&P.t>a.hs*.5&&take('attack'))P.queued=true;   // the finisher has no follow-up: a late press stays buffered and opens a new chain
       if(P.combo<3&&P.hvAt==null&&take('heavy'))P.hvAt=P.t;   // 收招: heavy pressed during light 1-3 (a tap: FIN; a hold: the old light → 蓄力)
-      const dn=ST.thrust&&(held.down||buf.down>0),hv=P.hvAt!=null,wait=hv&&held.heavy&&!SET.hold&&!dn&&P.t-P.hvAt<FIN_HOLD;   // dn: 戳棍 intent (touch swipes tap 'down')
+      if(P.hvAt!=null&&ST.thrust&&take('down'))P.hvDn=true;   // a touch swipe down on 重 taps 'down' once: remember it for the branch below
+      const dn=ST.thrust&&(held.down||buf.down>0||P.hvDn),hv=P.hvAt!=null,wait=hv&&held.heavy&&!SET.hold&&!dn&&P.t-P.hvAt<FIN_HOLD;   // dn: 戳棍 intent (touch swipes tap 'down')
       if(P.t>a.he&&take('dodge'))tryDodge(move);
       else if(P.t>a.he&&hv&&!dn&&(!held.heavy||SET.hold)){if(!startFinisher(P.combo))P.hvAt=null;}
-      else if(P.t>a.he&&held.heavy&&P.combo>=1&&P.combo<3&&!wait){if(ST.thrust&&held.down)enterThrust(.3);else{setP('charge');P.charge=.3;buf.heavy=0;sfx.charge();}}
+      else if(P.t>a.he&&held.heavy&&P.combo>=1&&P.combo<3&&!wait){if(dn)enterThrust(.3);else{setP('charge');P.charge=.3;buf.heavy=0;sfx.charge();}}
+      else if(P.t>=a.dur&&!wait&&dn&&held.heavy&&P.hvDn)enterThrust(0);   // swiped down during light 1: 戳棍 as from idle
       else if(P.t>=a.dur&&!wait){if(P.queued&&P.combo<3){if(!startAttack(P.combo+1))setP('idle');}else setP('idle');}
       break;}
     case 'finish':{const F=FIN[P.fin];
@@ -9968,7 +9970,7 @@ Object.defineProperties(window.__game,{trial:{get:()=>run&&run.trial||trialDef()
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
 // 手感 hooks: FIN / DSW (收招 and 迴身掃 data), bossRecoil(e) (the presentation offset drawEnemy applies to a boss: dx, dy, rot, sx, sy),
 // feel (what the last blow set, as the player sees it: hitstop, the shake after 畫面震動, the flash alpha after 減少閃光, the zoom target, the impact frame)
-Object.defineProperties(window.__game,{FIN:{value:FIN},DSW:{value:DSW},bossRecoil:{value:e=>bossRecoil(e||boss)},enemyBox:{value:e=>enemyBox(e)},
+Object.defineProperties(window.__game,{FIN:{value:FIN},DSW:{value:DSW},bossRecoil:{value:e=>bossRecoil(e||boss)},enemyBox:{value:e=>enemyBox(e)},parts:{get:()=>parts},
   feel:{get:()=>({hitstop,shake,shakeEff:shake*SHAKE_K[shakeLv],flash:flashAlpha(),zoomT,impact:impact&&impact.kind})}});
 Object.defineProperties(window.__game,{perf:{get:()=>({parts:parts.length,texts:texts.length,decals:decals.length,spiritFx:spiritFx.length,ripples:ripples.length,clones:clones.length,vis:Object.keys(VIS).length,achQ:achQ.length,env:ENV?['shards','dust','sparks','ripples','leaves','ash'].map(k=>ENV[k]?ENV[k].length:0):[]})}});   // test hook: effect-list sizes for the long-session test
 // 百妖擂台 hooks: ring (the run's wave state), ringPick (the 加持 choice on screen), ringRes (the last settled run), ringRec (gunpo-arena), mainLabels (title menu rows)
