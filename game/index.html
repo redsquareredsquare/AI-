@@ -9503,6 +9503,7 @@ Object.defineProperties(window.__game,{rushRes:{get:()=>rushRes},rushRec:{get:()
 Object.defineProperties(window.__game,{trial:{get:()=>run&&run.trial||trialDef()},trialDate:{get:()=>trialDate(),set:v=>{trialForce=trialOkDate(v)?v:null;}},trialDef:{value:d=>trialDef(d)},
   trialRec:{get:()=>DREC},trialDays:{value:()=>trialDays()},trialStreak:{value:()=>trialStreak()},startTrial:{value:startTrial},TRIAL_MODS:{value:TRIAL_MODS}});
 Object.defineProperties(window.__game,{aq:{get:()=>AQ},warmJobs:{get:()=>warmJobs.length}});
+Object.defineProperties(window.__game,{perf:{get:()=>({parts:parts.length,texts:texts.length,decals:decals.length,spiritFx:spiritFx.length,ripples:ripples.length,clones:clones.length,vis:Object.keys(VIS).length,achQ:achQ.length,env:ENV?['shards','dust','sparks','ripples','leaves','ash'].map(k=>ENV[k]?ENV[k].length:0):[]})}});   // test hook: effect-list sizes for the long-session test
 // 百妖擂台 hooks: ring (the run's wave state), ringPick (the 加持 choice on screen), ringRes (the last settled run), ringRec (gunpo-arena), mainLabels (title menu rows)
 Object.defineProperties(window.__game,{ring:{get:()=>run&&run.ring||null},ringPick:{get:()=>ringPick},ringRes:{get:()=>ringRes},ringRec:{get:()=>RREC_RING},BLESS:{value:BLESS},
   mainLabels:{get:()=>mainItems().map(it=>it.label)},startRing:{value:startRing},ringPlan:{value:ringPlan}});
