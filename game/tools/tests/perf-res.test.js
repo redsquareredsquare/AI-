@@ -55,8 +55,8 @@ H.test(async t=>{
   // a raise taken back within 10 s doubles the wait
   await pg.evaluate(()=>__game.resReset());await feed(16.7,4,60*5);r=await R();
   t.ok(r.ai===1,'up to 1.5× ('+r.level+')');
-  await feed(35,4,30);r=await R();
-  t.ok(r.ai===2&&r.need===10,'too slow right after the raise: back down, and the next raise needs '+r.need+' windows');
+  await feed(20,4,50);r=await R();
+  t.ok(r.ai===2&&r.need===10,'one slow window (20 ms) right after the raise: back down at once, and the next raise needs '+r.need+' windows');
   await feed(16.7,4,60*9);r=await R();t.ok(r.ai===2,'nine windows of headroom: still waiting');
   await feed(16.7,4,60);r=await R();t.ok(r.ai===1,'the tenth raises again ('+r.level+')');
   // the rendered picture at every level, and taps on the settings rows

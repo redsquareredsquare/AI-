@@ -9800,26 +9800,27 @@ function autoQuality(ms){
 //    else (a 30 Hz power-saving mode, the CPU) and it stops going down for 30 s rather than blur the picture for nothing.
 //  · headroom = the trimmed mean at most 17.8 ms, the 90th percentile at most 21 ms and the script time (update + render)
 //    at most 7.5 ms. That many windows in a row (5, doubled each time a raise had to be taken back within 10 s, up to 80)
-//    step it up one level.
+//    step it up one level. The first three windows after a raise are on probation: one slow window takes it back.
 // The first second (and 20 frames) after a change are not judged (the caches are being rebuilt at the new size). With 自動 the old automatic
 // quality drop (畫面效果 → 低) only acts once the resolution is at its lowest.
 const RES_SLOW=19.5,RES_SEVERE=28,RES_GOOD=17.8;
-const RC={iv:[],wk:[],acc:0,slow:0,good:0,need:5,settle:0,lastUp:-1e9,lastDrop:null,hold:0,changes:0,burn:0,log:[],settleN:0,
+const RC={iv:[],wk:[],acc:0,slow:0,good:0,need:5,settle:0,lastUp:-1e9,lastDrop:null,hold:0,changes:0,burn:0,log:[],settleN:0,probe:0,
   ro:{iv:[],wk:[],acc:0,txt:''}};
 function resSet(i,now){const L=resLevels();i=clampI(i,0,L.length-1);if(i===RS.ai)return false;RS.ai=i;
-  const d=resDpr();if(Math.abs(d-dpr)>1e-6)resize();RC.settle=now+1000;RC.settleN=20;RC.iv.length=RC.wk.length=0;RC.acc=0;RC.good=0;RC.slow=0;RC.changes++;AQ.strikes=0;return true;}
+  const d=resDpr();if(Math.abs(d-dpr)>1e-6)resize();RC.settle=now+1000;RC.settleN=20;RC.iv.length=RC.wk.length=0;RC.acc=0;RC.good=0;RC.slow=0;RC.changes++;RC.probe=0;AQ.strikes=0;return true;}
 function resJudge(now){
   const n=RC.iv.length,s=RC.iv.slice().sort((a,b)=>a-b),k=Math.max(1,n-Math.ceil(n*.05));let sum=0;for(let i=0;i<k;i++)sum+=s[i];
   const mean=sum/k,p90=s[Math.floor(n*.9)],wk=RC.wk.reduce((a,b)=>a+b,0)/RC.wk.length,L=resLevels(),i=RS.ai;
   RC.iv.length=RC.wk.length=0;RC.acc=0;RC.last={mean,p90,wk};RC.log.push([Math.round(now),RS.ai,+mean.toFixed(1),+p90.toFixed(1),+wk.toFixed(1)]);if(RC.log.length>40)RC.log.shift();
   if(RC.lastDrop){const d=RC.lastDrop;if(mean<d.mean*.97||mean<=RES_SLOW)RC.lastDrop=null;   // the step helped (or was enough): judge on as usual
     else{if(--d.n<=0){RC.lastDrop=null;RC.hold=now+30000;RC.slow=0;}return;}}   // no faster yet: look once more, then stop going down for 30 s
+  if(RC.probe>0){RC.probe--;if(mean>RES_SLOW)RC.slow=2;}   // just went up: one slow window is enough to come back down
   if(mean>RES_SLOW){RC.good=0;RC.slow+=mean>RES_SEVERE?2:1;
     if(RC.slow>=2&&i<L.length-1&&now>=RC.hold){const m=mean;if(now-RC.lastUp<10000)RC.need=Math.min(RC.need*2,80);if(resSet(i+1,now))RC.lastDrop={mean:m,n:2};}
     else if(RC.slow>=2)RC.slow=2;
     return;}
   RC.slow=0;
-  if(mean<=RES_GOOD&&p90<=21&&wk<=7.5&&i>0){if(++RC.good>=RC.need){if(resSet(i-1,now))RC.lastUp=now;}}else RC.good=0;
+  if(mean<=RES_GOOD&&p90<=21&&wk<=7.5&&i>0){if(++RC.good>=RC.need){if(resSet(i-1,now)){RC.lastUp=now;RC.probe=3;}}}else RC.good=0;
 }
 function resTick(ms,work,now){
   // the 顯示幀率 readout: every frame, refreshed twice a second
@@ -9883,7 +9884,7 @@ Object.defineProperties(window.__game,{res:{get:()=>({mode:RS.mode,ai:RS.ai,leve
   resFeed:{value:(ms,work,n)=>{for(let i=0;i<(n||1);i++){if(RS.mode!=='auto')return;RC.settle=0;RC.iv.push(ms);RC.wk.push(work||0);if((RC.acc+=ms)>=1000&&RC.iv.length>=20)resJudge(performance.now());}}},
   resForce:{value:i=>{RS.mode==='auto'&&resSet(i,performance.now());return dpr;}},
   resBurn:{get:()=>RC.burn,set:v=>{RC.burn=Math.max(0,+v||0);}},
-  resReset:{value:()=>{RC.iv.length=RC.wk.length=0;RC.acc=RC.slow=RC.good=0;RC.need=5;RC.settle=0;RC.lastUp=-1e9;RC.lastDrop=null;RC.hold=0;}}});
+  resReset:{value:()=>{RC.iv.length=RC.wk.length=0;RC.acc=RC.slow=RC.good=0;RC.need=5;RC.settle=0;RC.lastUp=-1e9;RC.lastDrop=null;RC.hold=0;RC.probe=0;}}});
 Object.defineProperties(window.__game,{perf:{get:()=>({parts:parts.length,texts:texts.length,decals:decals.length,spiritFx:spiritFx.length,ripples:ripples.length,clones:clones.length,vis:Object.keys(VIS).length,achQ:achQ.length,env:ENV?['shards','dust','sparks','ripples','leaves','ash'].map(k=>ENV[k]?ENV[k].length:0):[]})}});   // test hook: effect-list sizes for the long-session test
 // 百妖擂台 hooks: ring (the run's wave state), ringPick (the 加持 choice on screen), ringRes (the last settled run), ringRec (gunpo-arena), mainLabels (title menu rows)
 Object.defineProperties(window.__game,{ring:{get:()=>run&&run.ring||null},ringPick:{get:()=>ringPick},ringRes:{get:()=>ringRes},ringRec:{get:()=>RREC_RING},BLESS:{value:BLESS},
