@@ -84,6 +84,8 @@ function installBot(opts){
    case 'hurt':{const r=Math.max(0,.34-t);return{d:r,m:r};}
    case 'heal':{const r=Math.max(0,.85-t);return{d:r,m:r};}
    case 'dodge':{const r=Math.max(0,.36-t);return{d:r,m:r};}
+   case 'dsweep':return{d:Math.max(0,.22-t),m:Math.max(0,.44-t)}; // 迴身掃 (light just after a dodge): mirrors DSW in index.html
+   case 'finish':{const F=[[.3,.5],[.4,.66],[.31,.58]][P.fin|0]||[.4,.66];return{d:Math.max(0,F[0]-t),m:Math.max(0,F[1]-t)};} // 收招 (the bot never presses heavy mid-combo): mirrors FIN
    case 'spirit':{const k=P.spiritKind,e=k===1?.62:k===2?.5:.85;const r=Math.max(0,e-t);return{d:r,m:r};}
    default:return{d:9,m:9};
   }};
