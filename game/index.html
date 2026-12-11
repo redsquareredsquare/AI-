@@ -6367,7 +6367,7 @@ function ownedSpirits(){if(!run)return[];if(run.rush||run.ng||run.dojo||run.ring
 function curSpirit(){const own=ownedSpirits();if(!own.length)return 0;if(!own.includes(run.spirit))run.spirit=own[own.length-1];return run.spirit;}
 function soulTick(){
   if(!P||!run)return;const st=run.stats;
-  if(P._h===undefined){P._h=st.hits;P._p=st.perfect;P._c=st.counters;P.soul=P.soul||0;if(ownedSpirits().length)hint('spirit',()=>'命中與識破會積蓄「魄」，魄滿時按 '+tutK('spirit')+' 施展精魄；未滿時按它切換',{done:()=>P.state==='spirit'});}
+  if(P._h===undefined){P._h=st.hits;P._p=st.perfect;P._c=st.counters;P.soul=P.soul||0;if(ownedSpirits().length)hint('spirit',()=>'命中與識破會積蓄「魄」，魄滿時按 '+tutK('spirit')+' 施展精魄'+(ownedSpirits().length>1?'；未滿時按它切換':''),{done:()=>P.state==='spirit'});}
   const g=(st.hits-P._h)*3+(st.perfect-P._p)*14+(st.counters-P._c)*6;P._h=st.hits;P._p=st.perfect;P._c=st.counters;
   if(g>0&&ownedSpirits().length&&P.state!=='spirit'){const was=P.soul;P.soul=Math.min(100,P.soul+g*ST.soul);   // ST.soul: 法寶 魄念珠
     if(was<100&&P.soul>=100){addText(P.x,P.y-140,'魄滿','#ffd36b',22);ring(P.x,P.y-40,70,'rgba(255,211,107,.8)');}}
