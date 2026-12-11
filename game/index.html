@@ -4875,7 +4875,7 @@ function bladeAngle(e){
   if(e.state==='dash')return e.dashStarted?.5:-.3-.25*clamp(t/(.3/s),0,1);
   if(e.state==='leap')return e.landed?.9:-2.2;
   if(e.state==='howl'||e.state==='roar')return -2.8;
-  if(e.state==='dying')return .05;
+  if(e.state==='dying')return .05+1.25*ease(clamp((e.t-.3)/.5,0,1));   // the glaive droops as the king goes over
   if(e.state==='stagger')return .5;
   return -.6+Math.sin(e.anim*2)*.05;
 }
@@ -9687,6 +9687,31 @@ function landPuff(x,vy){const n=vy>900?3:2;for(let i=0;i<n;i++)for(const d of[-1
 // drawEnemy wraps every enemy drawer: on a hit the body snaps back away from the blow (lean, squash, small shove) and settles
 // over ~0.25 s; while the hitstop holds it shivers. 破勢 / 破防 get ink commas circling the head, a boss turning (怒) sends out
 // ragged ink rings, and the fallen sink into ink and break apart (drawDissolve; 畫面效果「低」keeps the plain fade).
+// ---- boss collapse (presentation only, inside the dying state): the killing blow throws the boss back, it reels, its legs
+// give and it topples away from the blow about its far heel, lands with a small bounce and lies there while the ink dissolve
+// (drawDissolve, 畫面效果 高) takes it. T scales the beats; ang = how far it goes over; the golem mostly sinks where it stands.
+const COLLAPSE={boss:{T:1,ang:1.32,piv:34,dy:4},crane:{T:1,ang:.5,piv:40,dy:16,fwd:1},golem:{T:1.15,ang:.36,piv:50,dy:22,fwd:1},shade:{T:.95,ang:1.12,piv:20,dy:4}};
+function collapseXf(e){const C=COLLAPSE[e.type]||COLLAPSE.boss,t=e.t/C.T,h=e.cD||(e.cD=e.hitD||(P&&e.x<P.x?-1:1)),d=C.fwd?-h:h,a=.16,b=.5,c=.85,A=C.ang;
+  // h: away from the blow (the throw and the reel); d: the way it falls (the crane and the golem pitch forward onto their faces)
+  let r1=0,r2=0,sy=1;
+  if(t<a)r1=.22*ease(t/a);
+  else if(t<c){const k=(t-a)/(b-a);r1=t<b?.22-.14*ease(k)+.05*Math.sin(k*Math.PI*2)*(1-k):.08*(1-(t-b)/(c-b));}
+  if(t>=b&&t<c){const k=(t-b)/(c-b);r2=(A-(C.fwd?0:.08))*k*k+(C.fwd?0:.08)*k;}
+  else if(t>=c){const u=(t-c)*C.T;r2=A*(1-.07*Math.exp(-u*7)*Math.sin(u*22));}
+  const dx=t<a?18*ease(t/a):18+14*ease(clamp((t-a)/(c-a),0,1));
+  if(t>a)sy-=.07*ease(clamp((t-a)/(b-a),0,1));
+  if(t>c&&t<c+.14)sy-=.07*(1-(t-c)/.14);
+  return{d,rot:h*r1+d*r2,dx:h*dx*(C.fwd?.6:1),dy:C.dy*ease(clamp((t-b)/(c-b),0,1)),sx:1+(1-sy)*.6,sy,px:d*C.piv,land:(t-c)*C.T};}
+function drawBossBody(e){if(e.state!=='dying'||!COLLAPSE[e.type]){DRAWERS[e.type](e);return;}
+  const c=collapseXf(e),px=e.x+c.px;ctx.save();ctx.translate(px+c.dx,e.y+c.dy);ctx.rotate(c.rot);ctx.scale(c.sx,c.sy);ctx.translate(-px,-e.y);
+  try{DRAWERS[e.type](e);}finally{ctx.restore();}}
+// where the toppled boss meets the ground: a low puff of dust and ink rolls out from both sides of the fall
+function collapseDust(e){const c=collapseXf(e),u=c.land;if(u<0||u>.9)return;const bx=enemyBox(e),C=COLLAPSE[e.type],H=bx.h*(e.type==='golem'?.5:.85),
+    x0=e.x+c.px+c.dx+c.d*H*Math.sin(Math.abs(c.rot))*.75,k=ease(u/.9),a=(1-k)*(u<.06?u/.06:1),spr=puffSprite(worldCh===3?'120,80,60':worldCh===2?'200,215,225':'150,140,120');
+  ctx.save();for(let i=0;i<6;i++){const s=(i-2.5)/2.5,r=(18+16*hash1(i,e.x*.01))*(1+k*1.4),x=x0+s*(40+k*90)*(1+.2*hash1(i+3,2)),y=GROUND-r*.35-k*10*hash1(i+6,1);
+    ctx.globalAlpha=a*.75;ctx.drawImage(spr,x-r*1.4,y-r,r*2.8,r*2);}
+  if(e.type!=='crane'||C){ctx.globalAlpha=a*.5;ctx.strokeStyle=`rgba(${INK_COL[worldCh]||INK_COL[1]},1)`;ctx.lineWidth=2.4*(1-k)+.6;ctx.beginPath();ctx.ellipse(x0,GROUND+3,40+k*120,5+k*6,0,0,Math.PI*2);ctx.stroke();}
+  ctx.restore();}
 function drawEnemy(e){
   const boss=isBoss(e);
   if(e.dead&&!boss){if(SET.fx)drawDissolve(e,clamp(e.t/.8,0,1));else DRAWERS[e.type](e);return;}
@@ -9696,8 +9721,10 @@ function drawEnemy(e){
   else if(k>0&&!dying&&e.type!=='dummy'){const hv=e.hitH?1.5:1,a=e.frozen>0?0:Math.pow(k,1.5)*hv,d=e.hitD||1,
       jx=hitstop>0&&k>.5?((Math.floor(clock*60)&1)?2.2:-2.2)*hv:0;
     ctx.save();ctx.translate(e.x+jx+d*a*4,e.y);ctx.rotate(d*a*.12);ctx.scale(1+a*.07,1-a*.09);ctx.translate(-e.x,-e.y);tr=true;}
-  if(boss&&dying&&SET.fx){const E=e.type==='golem'?2.4:2.2,kd=clamp((e.t-(E-1.15))/1.15,0,1);if(kd>0)drawDissolve(e,kd);else DRAWERS[e.type](e);}
+  if(boss&&dying&&SET.fx){const E=e.type==='golem'?2.4:2.2,kd=clamp((e.t-(E-1.15))/1.15,0,1);if(kd>0)drawDissolve(e,kd);else drawBossBody(e);}
+  else if(boss&&dying)drawBossBody(e);
   else DRAWERS[e.type](e);
+  if(boss&&dying)collapseDust(e);
   if(boss&&!dying)drawBossFlash(e);
   if(tr)ctx.restore();
   if(e.dead)return;
@@ -9727,13 +9754,13 @@ function roarRings(e){const col=worldCh===2?'200,230,245':worldCh===3?'255,150,7
 const DIS={pool:[],clk:-1,n:0};
 const disCanvas=()=>{const c=document.createElement('canvas');c.width=c.height=1;return c;};
 function drawDissolve(e,k){
-  const boss=isBoss(e),bx=enemyBox(e),res=cacheRes(),hw=boss?230:130,L=e.x-hw,T=Math.min(bx.y-(boss?110:60),e.y-(boss?240:90)),Wd=hw*2,Hd=Math.max(e.y,GROUND)+16-T;
+  const boss=isBoss(e),bx=enemyBox(e),res=cacheRes(),hw=boss?(e.state==='dying'?290:230):130,L=e.x-hw,T=Math.min(bx.y-(boss?110:60),e.y-(boss?240:90)),Wd=hw*2,Hd=Math.max(e.y,GROUND)+16-T;
   const w=Math.ceil(Wd*res),h=Math.ceil(Hd*res);
   if(DIS.clk!==clock){DIS.clk=clock;DIS.n=0;}const slot=DIS.pool[DIS.n++%4]||(DIS.pool[(DIS.n-1)%4]={a:disCanvas(),b:disCanvas()});
   const c=slot.a;if(c.width<w)c.width=w;if(c.height<h)c.height=h;
   const g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,w,h);
   g.setTransform(res,0,0,res,-L*res,-T*res);
-  const main=ctx,a0=e.alpha;ctx=g;e.alpha=1;try{DRAWERS[e.type](e);}finally{ctx=main;e.alpha=a0;}
+  const main=ctx,a0=e.alpha;ctx=g;e.alpha=1;try{if(boss)drawBossBody(e);else DRAWERS[e.type](e);}finally{ctx=main;e.alpha=a0;}
   g.setTransform(1,0,0,1,0,0);
   if(k>.1){g.globalCompositeOperation='destination-out';g.fillStyle='#000';g.beginPath();
     const n=boss?30:18,sd=e.dseed||(e.dseed=rnd(1,50)),R=(boss?34:19)*res,sx=bx.w*.5+(boss?50:30);
