@@ -3909,10 +3909,14 @@ function drawDecals(){
 }
 
 // ---------- drawing: player ----------
-function staffAngle(){
-  const s=P.state,t=P.t;
+// tt: the swing time to evaluate (default P.t); the smear samples it backwards to trace where the tip has been
+function staffAngle(tt){
+  const s=P.state,t=tt===undefined?P.t:tt;
   if(s==='attack'){const a=ATK[P.combo];
-    if(a.spin)return a.a0+(a.a1-a.a0)*clamp((t-a.hs*.5)/(a.he-a.hs*.5),0,1);
+    if(a.spin){const t0=a.hs*.5,pb=.32;   // 旋棍: a short coil back, the turns (fast in, slowing out), then it rocks past and settles
+      if(t<t0)return a.a0-pb*Math.sin(t/t0*Math.PI/2);
+      if(t<a.he){const k=(t-t0)/(a.he-t0);return a.a0-pb+(a.a1-a.a0+pb+.22)*(k<.75?k/.75*.82:.82+.18*Math.sin((k-.75)/.25*Math.PI/2));}
+      const kf=clamp((t-a.he)/(a.dur-a.he),0,1);return a.a1+.22*(1-kf)*(1-kf);}
     // anticipation: draw the staff back against the swing; strike: snap through (ease-out quart) past the end angle; follow-through: settle
     const sg=Math.sign(a.a1-a.a0),pull=-sg*.38,ov=sg*.2,tA=a.hs*.55;
     if(t<tA)return a.a0+pull*Math.sin(t/tA*Math.PI/2);
@@ -3924,7 +3928,7 @@ function staffAngle(){
   if(s==='air')return -1.9+2.9*ease((t-.03)/.17);
   if(s==='plunge')return 1.3;
   if(s==='plungeLand')return 1.45;
-  if(s==='counter')return .02;
+  if(s==='counter')return t<.035?.02-.34*Math.sin(t/.035*Math.PI):.02+.05*Math.exp(-(t-.035)*30)*Math.sin((t-.035)*60);   // a flick back, then the straight strike
   if(s==='spirit'){const k=P.spiritKind;return k===1?.08:k===2?-1.3+2.2*ease((t-.06)/.16):t<.3?-2.7:1.45;}
   if(s==='thrustCharge'){const lv=P.thrLv|0;return .06+Math.sin(t*(30+12*lv))*.012*lv;}
   if(s==='thrust')return .02;
@@ -3996,9 +4000,14 @@ function mkPose(state,anim){
     case 'dsweep':o.lean=.08;o.cr=17;o.ff=[24,0];o.bf=[-22,0];o.two=true;o.tr=1.1;o.bob=0;break;
     case 'finish':o.lean=.3;o.cr=10;o.ff=[30,0];o.bf=[-28,0];o.two=true;o.tr=1.2;o.bob=0;break;
   }
-  if(MKC&&MKC.state===state)mkPhase(o,state,MKC);
+  if(MKC&&MKC.state===state){mkPhase(o,state,MKC);const m=MKC.sm;if(m&&m.bk<1&&m.bp)mkBlend(o,m.bp,m.bk);}
   return o;
 }
+// recovery blend (presentation only): when a swing ends or chains, the body eases out of the pose it was last drawn in
+// instead of snapping to the next state's pose (playerSprings starts it, drawPlayer records the drawn pose and angle)
+function mkBlend(o,b,e){const f=(a,c)=>a+(c-a)*e;o.lean=f(b[0],o.lean);o.cr=f(b[1],o.cr);o.ff=[f(b[2],o.ff[0]),f(b[3],o.ff[1])];o.bf=[f(b[4],o.bf[0]),f(b[5],o.bf[1])];o.tilt=f(b[6],o.tilt);}
+const MK_BLEND_FROM={attack:1,heavy:1,finish:1,counter:1,dsweep:1,sweep:1,thrust:1,plungeLand:1,vaultLand:1,air:1,spirit:1};
+const MK_BLEND_TO={idle:.17,run:.14,jump:.12,attack:.06,finish:.06,charge:.08,heavy:.05,dsweep:.05,thrustCharge:.07};
 // ---- 石猿 key poses over time (only for the player and his clones: drawPlayer sets MKC = P; the 心猿 keeps the static poses).
 // Each key is [time, [lean, crouch, front foot x, back foot x, cape trail, head tilt]]; smoothstep in between.
 // Light combo: coil back (anticipation) → lunge through the strike → overshoot and settle (follow-through); heavy: rise tall,
@@ -4013,7 +4022,7 @@ const MK_ATK=[
 const MK_KEYS={
   heavy:[[0,[-.14,11,23,-24,.3,-.03]],[.07,[-.17,2,22,-21,.2,-.06]],[.2,[.4,13,28,-25,1,.06]],[.32,[.34,15,27,-24,.7,.05]],[.62,[.12,7,22,-20,.35]]],
   dodge:[[0,[.25,8,16,-20,1.2]],[.06,[.48,14,18,-24,1.9,.04]],[.22,[.38,11,16,-22,1.7]],[.36,[.14,6,13,-14,.8]]],
-  counter:[[0,[.36,10,30,-28,1.1]],[.1,[.42,11,32,-29,1.3,.05]],[.24,[.3,9,29,-27,.9]],[.46,[.14,6,20,-17,.4]]],
+  counter:[[0,[.06,12,25,-27,.7,-.03]],[.045,[.44,11,32,-29,1.3,.05]],[.12,[.4,11,31,-28,1.2,.04]],[.26,[.3,9,29,-27,.9]],[.46,[.14,6,20,-17,.4]]],
   hurt:[[0,[-.4,7,6,-18,.7,-.36]],[.1,[-.3,6,7,-17,.5,-.28]],[.34,[-.06,5,10,-12,.3,-.06]]],
   plungeLand:[[0,[0,19,22,-22,.3]],[.12,[0,16,21,-21,.2]],[.42,[.02,6,15,-12,.1]]],
   vaultLand:[[0,[.22,21,26,-25,.6,.04]],[.14,[.2,17,25,-23,.5]],[.5,[.08,7,18,-15,.2]]],
@@ -4236,23 +4245,86 @@ function inkArc(cx,cy,face,r,th,from,to,col,lite,under){
   for(let i=0;i<=14;i++){const u=.25+.75*i/14,a=from+span*u;i?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.stroke();
   ctx.restore();
 }
+// ---- staff smear: the path the staff tip has swept over the last `win` s of the swing, painted as one brush stroke. ----
+// The stroke is thickest and densest at the head (the tip now), thins toward the tail, and the tail breaks into dry-brush
+// strands with gaps; a dark wash under it keeps it readable on light and dark scenes. The trail is traced by evaluating
+// staffAngle() backwards in time (no stored history), from the start of the strike (tS) up to the end of the stroke (tP):
+// past tP the head stops and the tail catches up with it, so the stroke dries up toward the head during the follow-through.
+// 畫面效果「低」: fewer samples, two strands, no wash / edge light / spatter.
+// r = tip radius from the grip, th = width at the head, win = s of trail, a = body alpha, dry = where the solid body starts (0..1),
+// str = strands in the tail, sp = spatter drops flung off the head, wash = under-wash alpha, butt = the far end traces a trail too
+const SMR={
+  light:{r:91,th:31,win:.075,a:.74,dry:.5,str:4,sp:0,wash:.34,col:'240,228,200',edge:'255,250,235'},
+  light2:{r:91,th:33,win:.075,a:.74,dry:.46,str:4,sp:0,wash:.34,col:'240,228,200',edge:'255,250,235'},
+  light3:{r:95,th:42,win:.09,a:.78,dry:.42,str:5,sp:4,wash:.4,col:'244,233,206',edge:'255,252,238'},
+  spin:{r:92,th:23,win:.07,a:.62,dry:.55,str:3,sp:0,wash:.26,col:'236,226,204',edge:'255,250,235',butt:1},
+  air:{r:90,th:30,win:.08,a:.72,dry:.5,str:4,sp:0,wash:.34,col:'240,228,200',edge:'255,250,235'},
+  heavy:{r:101,th:56,win:.1,a:.8,dry:.38,str:6,sp:6,wash:.5,col:'236,224,196',edge:'255,250,235'},
+  rise:{r:96,th:38,win:.1,a:.76,dry:.45,str:5,sp:3,wash:.38,col:'240,228,200',edge:'255,250,235',curl:1},
+  pound:{r:104,th:60,win:.08,a:.82,dry:.36,str:6,sp:7,wash:.55,col:'236,224,196',edge:'255,250,235'},
+  counter:{r:0,th:19,win:0,a:.9,dry:.42,str:4,sp:3,wash:.4,col:'255,214,120',edge:'255,250,230'}};
+const SMR_GOLD='255,214,120',SMR_GOLD_E='255,246,210';
+// one tapered ribbon from pt(u, f): u 0 (tail) … 1 (head) along the stroke, f 0 (leading / outer edge) … 1 (inner edge) across it
+function smearRibbon(pt,K,al,col,edge,seed,lo){
+  const n=lo?9:22,ga=ctx.globalAlpha;
+  const band=(u0,u1,f0,f1)=>{if(u1-u0<.01)return;const m=Math.max(2,Math.ceil((u1-u0)*n));ctx.beginPath();
+    for(let i=0;i<=m;i++){const q=pt(u0+(u1-u0)*i/m,f0);ctx.lineTo(q[0],q[1]);}
+    for(let i=m;i>=0;i--){const q=pt(u0+(u1-u0)*i/m,f1);ctx.lineTo(q[0],q[1]);}ctx.closePath();ctx.fill();};
+  if(!lo&&K.wash){ctx.globalAlpha=ga*al*K.wash;ctx.fillStyle='rgb(14,10,8)';band(.2,1,-.16,1.1);}
+  ctx.fillStyle=`rgb(${col})`;
+  ctx.globalAlpha=ga*al*K.a*.55;band(K.dry*.55,K.dry+.06,0,1);   // a thin wet base under the strands joins them to the body
+  ctx.globalAlpha=ga*al*K.a*.66;band(K.dry,1,0,1);ctx.globalAlpha=ga*al*K.a*.55;band(K.dry*.85,1,0,.42);   // denser along the leading edge
+  // dry-brush tail: strands, the outer ones (fastest) reaching furthest back, each broken once
+  const S=lo?2:K.str;
+  for(let j=0;j<S;j++){const f0=j/S+.07,f1=(j+1)/S-.07,h=hash1(j+1,seed),us=K.dry*(.02+.7*j/S+.18*h),br=us+(K.dry-us)*(.35+.3*hash1(j+5,seed)),gw=.025+.03*h;
+    ctx.globalAlpha=ga*al*K.a*(.75+.25*hash1(j+9,seed));band(us,br-gw,f0,f1);band(br+gw,K.dry+.04,f0,f1);}
+  if(!lo){ctx.globalAlpha=ga*al*.85;ctx.strokeStyle=`rgb(${edge})`;ctx.lineWidth=1.4;ctx.beginPath();   // light catching the leading edge
+    for(let i=0;i<=12;i++){const q=pt(.3+.7*i/12,.06);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.stroke();
+    ctx.globalAlpha=ga*al*.3;ctx.strokeStyle='rgb(30,20,12)';ctx.lineWidth=1;ctx.beginPath();   // one dry streak through the body
+    for(let i=0;i<=10;i++){const q=pt(K.dry+(1-K.dry)*i/10,.55);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.stroke();}
+  ctx.globalAlpha=ga;
+}
+// the swept-arc smear about the grip pivot; returns false when there is nothing to draw yet
+function staffSmear(x,y,face,mul,K,t,tS,tP,al,gold){
+  const tH=Math.min(t,tP),tT=Math.max(tS,t-K.win);if(tH-tT<.004||al<=0)return false;
+  const lo=!SET.fx,n=lo?9:22,A=new Array(n+1);
+  for(let i=0;i<=n;i++)A[i]=staffAngle(tT+(tH-tT)*i/n);
+  if(Math.abs(A[n]-A[0])<.06)return false;
+  const ang=u=>{const v=u*n,i=Math.min(n-1,Math.floor(v));return A[i]+(A[i+1]-A[i])*(v-i);};
+  const len=Math.min(1,Math.abs(A[n]-A[0])/1.1),th=K.th*(.55+.45*len),wd=u=>th*(.08+.92*Math.pow(u,1.05))*(u>.93?1-(u-.93)*4.5:1);
+  const seed=(P.combo|0)*3.1+(P.fin|0)*1.7+K.r;
+  ctx.save();ctx.translate(x+face*8,y-58);ctx.scale(face,1);
+  const col=gold?SMR_GOLD:K.col,edge=gold?SMR_GOLD_E:K.edge;
+  smearRibbon((u,f)=>{const a=ang(u),r=K.r-wd(u)*f*(1+.09*f*Math.sin(u*29+seed));return[Math.cos(a)*r,Math.sin(a)*r];},K,al*mul,col,edge,seed,lo);
+  if(K.butt){const bu=u=>.35+.65*u;   // 旋棍: the far end of the staff draws its own, shorter trail
+    smearRibbon((u,f)=>{const a=ang(bu(u))+Math.PI,r=44-wd(u)*.55*f;return[Math.cos(a)*r,Math.sin(a)*r];},K,al*mul*.7,col,edge,seed+2,lo);}
+  if(!lo&&K.sp){const sg=Math.sign(A[n]-A[n-1])||1;ctx.fillStyle=`rgba(${gold?'70,40,8':'20,14,10'},${.75*al*mul})`;ctx.beginPath();   // spatter flung off the head
+    for(let i=0;i<K.sp;i++){const a=A[n]+sg*(.04+.08*i+.05*hash1(i,seed)),rr=K.r+4-th*(.1+.6*hash1(i+3,seed))+i*2,dr=(3.2-i*.35)*(.6+.4*len);
+      if(dr>.4){ctx.moveTo(Math.cos(a)*rr+dr,Math.sin(a)*rr);ctx.arc(Math.cos(a)*rr,Math.sin(a)*rr,dr,0,Math.PI*2);}}ctx.fill();}
+  if(!lo&&K.curl){ctx.strokeStyle=`rgba(${col},${.7*al*mul})`;ctx.lineWidth=2;ctx.lineCap='round';   // 撩雲: cloud curls left in the tail
+    for(let i=0;i<2;i++){const u=.25+i*.3,a=ang(u),r=K.r-wd(u)*(.3+.4*i),cx=Math.cos(a)*r,cy=Math.sin(a)*r,R=5+i*3;
+      ctx.beginPath();for(let k=0;k<=14;k++){const q=k/14,b=a+Math.PI*.5+q*Math.PI*1.6,rr=R*(1-q*.6);k?ctx.lineTo(cx+Math.cos(b)*rr,cy+Math.sin(b)*rr):ctx.moveTo(cx+Math.cos(b)*rr,cy+Math.sin(b)*rr);}ctx.stroke();}}
+  ctx.restore();return true;
+}
+// 反擊: the staff shoots straight out; a gold stroke from behind the monkey to the tip, its tail broken into dry strands
+function counterSmear(x,y,face,mul,t){
+  if(t<.035||t>.3)return;const k=clamp((t-.035)/.06,0,1),dk=t>.14?ease((t-.14)/.16):0,al=1-dk*dk,L1=8+87+ease(t/.1)*40,L0=-46+(L1-30+46)*dk*.9,len=(L1-L0)*(.35+.65*ease(k));
+  if(len<6)return;const lo=!SET.fx,K=SMR.counter,th=K.th,x0=L1-len;
+  ctx.save();ctx.translate(x,y-58);ctx.scale(face,1);
+  smearRibbon((u,f)=>{const w=th*(.12+.88*Math.pow(u,.7))*(u>.9?1-(u-.9)*6:1);return[x0+len*u,-w*.62+w*f*1.1-1.5*Math.sin(u*Math.PI)];},K,al*mul,K.col,K.edge,4.4,lo);
+  if(!lo){ctx.globalAlpha=al*mul*.5;ctx.fillStyle='rgb(20,14,10)';ctx.beginPath();for(let i=0;i<3;i++){const px=L1+6+i*9,r=2.6-i*.7;ctx.moveTo(px+r,-1+i);ctx.arc(px,-1+i,r,0,Math.PI*2);}ctx.fill();}
+  ctx.restore();ctx.globalAlpha=1;
+}
 function drawSlash(x,y,face,mul){
-  const s=P.state,t=P.t,ang=staffAngle();let arc=null;
-  // the stroke lingers after the hit window while its tail dries up toward the head (follow-through)
-  if(s==='attack'){const a=ATK[P.combo];if(t>=a.hs*.6&&t<=a.he+.12){const f=a.spin?ang-2.6:a.a0,dk=t>a.he?ease((t-a.he)/.12):0;
-    arc={from:f+(ang-f)*dk*.9,to:ang,r:a.spin?96:86,th:a.spin?30:24,al:1-dk*dk};}}
-  if(s==='heavy'&&t>=.1&&t<=.44){const dk=t>.3?ease((t-.3)/.14):0;arc={from:-2.84+(ang+2.84)*dk*.85,to:ang,r:104,th:38,al:1-dk*dk,gold:true};}
-  if(s==='air'&&t>=.03&&t<=.26)arc={from:-1.9,to:ang,r:88,th:24,al:1};
-  if(s==='vault'&&t>=.08&&t<=.24)arc={from:-2.65,to:ang,r:100,th:34,al:1,gold:P.spent>0};
-  if(s==='vaultLand'&&t<.14)arc={from:-1.1,to:1.45,r:100,th:34,al:1-t/.14,gold:P.spent>0};
-  if(arc){ctx.globalAlpha=Math.max(0,arc.al)*mul;inkArc(x+face*8,y-58,face,arc.r,arc.th,arc.from,arc.to,arc.gold?'rgba(255,214,120,.82)':'rgba(240,228,200,.66)',arc.gold?'rgba(255,246,210,.9)':null,arc.gold?'rgba(46,24,6,.34)':'rgba(14,10,8,.36)');ctx.globalAlpha=1;}
-  if(s==='counter'&&t>.04&&t<.3){const k=1-(t-.04)/.26,yy=y-58,L=190;ctx.globalAlpha=k*mul;
-    ctx.fillStyle='rgba(255,214,120,.85)';ctx.beginPath();ctx.moveTo(x-face*4,yy-5);
-    ctx.quadraticCurveTo(x+face*L*.45,yy-7.5,x+face*L,yy+.5);ctx.quadraticCurveTo(x+face*L*.5,yy+3,x+face*L*.2,yy+6.5);
-    ctx.lineTo(x+face*L*.12,yy+4);ctx.quadraticCurveTo(x+face*L*.05,yy+6,x-face*4,yy+5);ctx.closePath();ctx.fill();
-    ctx.globalAlpha=k*mul*.4;ctx.beginPath();ctx.moveTo(x+face*20,yy+9);ctx.quadraticCurveTo(x+face*L*.5,yy+11,x+face*L*.78,yy+7);ctx.quadraticCurveTo(x+face*L*.45,yy+13,x+face*20,yy+11);ctx.fill();
-    ctx.globalAlpha=k*mul;ctx.strokeStyle='rgba(255,250,230,.9)';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(x+face*10,yy-2);ctx.quadraticCurveTo(x+face*L*.5,yy-3.5,x+face*(L-6),yy);ctx.stroke();
-    ctx.globalAlpha=1;}
+  const s=P.state,t=P.t,ang=staffAngle();
+  if(s==='attack'){const a=ATK[P.combo],tail=a.spin?.12:.14;
+    if(t>=a.hs*.5&&t<=a.he+tail){const dk=t>a.he?ease((t-a.he)/tail):0;
+      staffSmear(x,y,face,mul,a.spin?SMR.spin:P.combo===2?SMR.light3:P.combo===1?SMR.light2:SMR.light,t,a.spin?a.hs*.5:a.hs*.55,a.spin?a.he:a.he+.02,1-dk*dk,false);}}
+  if(s==='heavy'&&t>=.08&&t<=.44){const dk=t>.3?ease((t-.3)/.14):0;staffSmear(x,y,face,mul,SMR.heavy,t,.08,.2,1-dk*dk,P.spent>0);}
+  if(s==='air'&&t>=.03&&t<=.3){const dk=t>.2?ease((t-.2)/.1):0;staffSmear(x,y,face,mul,SMR.air,t,.03,.2,1-dk*dk,false);}
+  if(s==='vault'&&t>=.1&&t<=.3)staffSmear(x,y,face,mul,SMR.heavy,t,.1,.2,1,P.spent>0);
+  if(s==='vaultLand'&&t<.14){ctx.globalAlpha=(1-t/.14)*mul;inkArc(x+face*8,y-58,face,100,34,-1.1,1.45,P.spent>0?'rgba(255,214,120,.82)':'rgba(240,228,200,.66)',P.spent>0?'rgba(255,246,210,.9)':null,P.spent>0?'rgba(46,24,6,.34)':'rgba(14,10,8,.36)');ctx.globalAlpha=1;}
+  if(s==='counter')counterSmear(x,y,face,mul,t);
   if(s==='thrust'&&P.thr&&t>=.05&&t<.3)thrustStroke(x,y,face,mul,P.thr,t);
   if(s==='sweep')sweepRing(x,y,face,mul,false);
   if(s==='dsweep')sweepRing(x,y,face,mul,false,dswPh,.3);
@@ -4286,10 +4358,8 @@ function inkEllipse(cx,cy,face,rx,ry,from,to,th,front,col){
 }
 // the 收招 strokes: 撩雲 an upward brush arc, 震岳 a falling arc and a ground crack, 貫虹 a long gold-tipped line
 function finStroke(x,y,face,mul,ang){const t=P.t,F=FIN[P.fin],gold=P.spent>0;
-  if(P.fin===0&&t>=.07&&t<=F.he+.12){const dk=t>F.he?ease((t-F.he)/.12):0;ctx.globalAlpha=(1-dk*dk)*mul;
-    inkArc(x+face*8,y-58,face,94,30,2.1+(ang-2.1)*dk*.9,ang,gold?'rgba(255,214,120,.82)':'rgba(240,228,200,.7)','rgba(255,250,235,.85)','rgba(14,10,8,.38)');}
-  if(P.fin===1&&t>=.18&&t<=F.he+.14){const dk=t>F.he?ease((t-F.he)/.14):0;ctx.globalAlpha=(1-dk*dk)*mul;
-    inkArc(x+face*8,y-58,face,104,40,-2.95+(ang+2.95)*dk*.85,ang,gold?'rgba(255,214,120,.85)':'rgba(240,228,200,.72)',gold?'rgba(255,246,210,.9)':null,'rgba(14,10,8,.4)');}
+  if(P.fin===0&&t>=.07&&t<=F.he+.14){const dk=t>F.he?ease((t-F.he)/.14):0;staffSmear(x,y,face,mul,SMR.rise,t,.08,F.he,1-dk*dk,gold);}
+  if(P.fin===1&&t>=.18&&t<=F.he+.16){const dk=t>F.he?ease((t-F.he)/.16):0;staffSmear(x,y,face,mul,SMR.pound,t,.2,F.hs,1-dk*dk,gold);}
   if(P.fin===1&&t>=F.hs&&t<F.dur){const k=clamp((t-F.hs)/.08,0,1),a=1-clamp((t-F.hs-.12)/.3,0,1),gx=x+face*45;ctx.globalAlpha=a*mul;ctx.strokeStyle='rgba(20,14,10,.75)';ctx.lineWidth=2.2;ctx.beginPath();   // ground cracks
     for(const [dx,dy] of[[-120,4],[-70,8],[-30,5],[40,7],[85,4],[128,6]]){ctx.moveTo(gx,GROUND+1);ctx.lineTo(gx+dx*k*.5,GROUND+1+dy*.6);ctx.lineTo(gx+dx*k,GROUND+1+dy);}ctx.stroke();}
   if(P.fin===2&&t>=.1&&t<.42)thrustStroke(x,y-26,face,mul,{lv:Math.min(2,P.spent?1+(P.spent>1):0),reach:F.reach},t-.05);
@@ -4322,8 +4392,12 @@ function poleBase(x){ // cracks and a dust ring where the 立棍 staff bites int
 // secondary motion (presentation only, advanced on the render clock): a spring for the cape's trail and one for the
 // vertical drag of cape and plumes. Turning flips the trail in front of the body so it swings round; stops overshoot and settle.
 function playerSprings(){
-  let m=P.sm;if(!m)m=P.sm={tr:0,v:0,up:0,uv:0,f:P.face,c:clock};
+  let m=P.sm;if(!m)m=P.sm={tr:0,v:0,up:0,uv:0,f:P.face,c:clock,key:'',bk:1,bp:null,bA:0,bt:0,bd:1,lp:null,lA:0};
   const dt=clamp(clock-m.c,0,.05);m.c=clock;
+  const key=P.state+(P.state==='attack'?P.combo:P.state==='finish'?P.fin:'');
+  if(key!==m.key){const from=m.key.replace(/\d$/,''),d=MK_BLEND_TO[P.state];
+    if(MK_BLEND_FROM[from]&&d&&m.lp){m.bp=m.lp;m.bA=m.lA;m.bt=clock;m.bd=d;}else m.bk=1;m.key=key;}
+  if(m.bp){const k=clamp((clock-m.bt)/m.bd,0,1);m.bk=k*k*(3-2*k);if(k>=1){m.bk=1;m.bp=null;}}
   if(m.f!==P.face){m.tr=-Math.abs(m.tr)*.6-.5;m.v=0;m.f=P.face;}
   MKC=P;const tgt=mkPose(P.state,P.anim).tr+Math.min(1,Math.abs(P.vx)/420)*.35;MKC=null;
   m.v+=((tgt-m.tr)*95-m.v*9)*dt;m.tr+=m.v*dt;
@@ -4371,7 +4445,10 @@ function drawPlayer(){
   const glow=s==='charge'||s==='perch'||s==='poleUp'?Math.min(1,P.charge):s==='thrustCharge'?(P.thrLv?.45+.25*P.thrLv:0)
     :(s==='heavy'&&P.spent)||(s==='finish'&&P.spent)||s==='counter'||((s==='vault'||s==='vaultLand')&&P.spent)||(s==='thrust'&&P.thr&&P.thr.lv)?1:0;
   // 旋棍: when the staff swings behind, the hands follow it; while it passes in front it is drawn over the body
-  const swph=s==='sweep'?sweepPh(P.t):s==='dsweep'?dswPh(P.t):0,swC=s==='sweep'||s==='dsweep'?Math.cos(swph):1,sAng=swC<0?Math.PI-ang:ang,staffFront=(s==='sweep'||s==='dsweep')&&Math.sin(swph)>0;
+  const swph=s==='sweep'?sweepPh(P.t):s==='dsweep'?dswPh(P.t):0,swC=s==='sweep'||s==='dsweep'?Math.cos(swph):1,staffFront=(s==='sweep'||s==='dsweep')&&Math.sin(swph)>0;
+  let sAng=swC<0?Math.PI-ang:ang;
+  {const m=P.sm;if(m.bp){let d=sAng-m.bA;d-=Math.round(d/(Math.PI*2))*Math.PI*2;sAng=m.bA+d*m.bk;}   // recovery blend of the staff
+    const po=mkPose(s,P.anim);m.lp=[po.lean,po.cr,po.ff[0],po.ff[1],po.bf[0],po.bf[1],po.tilt];m.lA=sAng;}
   for(const c of clones){const a=.5+(P.cloneT<1.5?(SET.flash?-.15:Math.sin(clock*30)*.2):0);
     if(pole)poleBase(c.x+P.face*8);
     drawSlash(c.x,c.y,P.face,.6);ctx.globalAlpha=a;if(!staffFront)drawStaff(c.x,c.y,P.face,sAng,.6,sg.ext,sg.ends);drawMonkey(c.x,c.y,P.face,s==='dead'?'idle':s,P.anim+c.off,a,true,s==='dead'?undefined:sAng);
@@ -10246,7 +10323,7 @@ function loop(now){
   .finally(()=>requestAnimationFrame(loop));
 window.__game={get mode(){return mode},get P(){return P},get enemies(){return enemies},get boss(){return boss},get proj(){return proj},get run(){return run},
   get shopOpen(){return shopOpen},get titleSub(){return titleSub},get worldCh(){return worldCh},get story(){return story},get subtitle(){return subtitle},get banner(){return banner},get deadT(){return deadT},get bossStarted(){return bossStarted},get arena(){return arena},get paused(){return paused},
-  get rushSel(){return rushSel},get titleSel(){return titleSel},get ripples(){return ripples},
+  get rushSel(){return rushSel},get camX(){return camX},toScreen:(x,y)=>{let sx=x-Math.round(camX),sy=y;if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;sx=fx+(sx-fx)*zoom;sy=fy+(sy-fy)*zoom;}return [sx,sy];},get titleSel(){return titleSel},get ripples(){return ripples},
   press,release,startBoss,buy,newRun,closeShop,openShop:(i)=>openShop(SHRINES[i||0]),step:(dt)=>update(dt),render:()=>render(),halt:()=>{halted=true;},UPG,SHRINE_X,BOSS_TRIGGER,GROUND};
 Object.defineProperties(window.__game,{dojo:{get:()=>D},dojoUI:{get:()=>dojoUI},dojoSel:{get:()=>dojoSel},movesTab:{get:()=>movesTab},hitRects:{get:()=>hitRects},
   startDojo:{value:startDojo},setDojoMode:{value:setDojoMode},MOVES:{value:MOVES}});
