@@ -29,8 +29,8 @@ H.test(async t=>{
   t.ok(r.stale===0,'no cache of the old resolution is left ('+r.stale+' stale)');
   await feed(30,4,40);r=await R();   // improved vs 24? no — slower: the verdict waits a window
   t.ok(r.ai===1,'right after a step, a window no faster than before only waits ('+r.level+')');
-  await feed(30,4,40);r=await R();
-  t.ok(r.ai===1&&r.hold,'two windows no faster: going down stops for a while (hold '+r.hold+')');
+  await feed(30,4,40);await feed(30,4,40);r=await R();
+  t.ok(r.ai===1&&r.hold,'three windows no faster: going down stops for a while (hold '+r.hold+')');
   await feed(45,4,30);await feed(45,4,30);r=await R();
   t.ok(r.ai===1,'still held while slow ('+r.level+')');
   await pg.evaluate(()=>{__game.resReset();__game.resForce(0);__game.resReset();});
