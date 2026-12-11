@@ -1342,6 +1342,12 @@ function heldTick(){   // a latched 蓄力 ends once the charge (or pole / thrus
   else{if(!(P.ground&&['idle','run'].includes(P.state)))heavyLatch.t=clock;   // a tap during recovery waits until the player can act
     if(clock-heavyLatch.t>.5||clock-heavyLatch.t0>3){heavyLatch=null;held.heavy=false;}}
 }
+const HOLD_DIRS=['left','right','up','down'];
+function resumeHeld(){   // back from the pause: directions still held on keys, the pad or the stick move again
+  for(const c in keyDown){const k=KEYMAP[c];if(HOLD_DIRS.includes(k)){keyDown[c]=k;held[k]=true;}}
+  for(const id in padPtr){const k=padPtr[id].dataset.k;if(HOLD_DIRS.includes(k))held[k]=true;}
+  for(const k of HOLD_DIRS)if(gpPrev[k])held[k]=true;}
+let wasPaused=false;
 function togglePause(){if(mode!=='play'){startOrRetry();return;}paused=!paused;setOpen=false;mapPause=false;pauseSel=0;if(paused){chargeStop();heavyLatch=null;impact=null;for(const k in held)held[k]=false;clearBuf();}}
 const cyc=n=>(['','一','二','三','四','五','六','七','八','九','十'][n]||String(n))+'周目';   // 2 → 二周目
 const okK=()=>dev()==='touch'?'輕觸':dev()==='pad'?klp('attack'):'Enter',backK=()=>dev()==='pad'?klp('dodge'):'Esc';
@@ -1360,6 +1366,7 @@ addEventListener('keydown',e=>{const c=normCode(e.code);
   const k=(inMenu()&&MENU_KEYS[c])||KEYMAP[c];if(!k)return;
   e.preventDefault();lastDev='kb';if(e.repeat)return;keyDown[c]=k;press(k);});
 addEventListener('keyup',e=>{const c=normCode(e.code),k=keyDown[c]||KEYMAP[c];delete keyDown[c];if(k)release(k);});
+addEventListener('blur',()=>{for(const c in keyDown){const k=keyDown[c];delete keyDown[c];release(k);}});   // focus lost: keyups never arrive, so let go of every held key
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play'&&!paused&&!shopOpen&&!dojoUI)togglePause();else if(document.hidden&&mode==='story'&&story&&story.ending)paused=true;});
 function take(k){if(buf[k]>0){buf[k]=0;return true;}return false;}
 const pad=document.getElementById('pad');
@@ -1405,7 +1412,9 @@ let gpPrev={},gpSeen=false,gpBtn=[];
 function pollPad(){
   const gps=navigator.getGamepads?navigator.getGamepads():null;if(!gps)return;
   let gp=null;for(const g of gps)if(g){gp=g;break;}
-  if(!gp){for(const k in gpPrev)release(k);gpPrev={};gpBtn=[];return;}
+  if(!gp){const had=gpBtn.length>0;for(const k in gpPrev)release(k);gpPrev={};gpBtn=[];
+    if(had&&lastDev==='pad'&&mode==='play'&&!paused&&!shopOpen&&!dojoUI)togglePause();   // the pad went away mid-fight
+    return;}
   if(!gpSeen){gpSeen=true;toast('已連接手把');}
   const down=[...gp.buttons].map(b=>!!(b&&b.pressed));
   // 按鍵設定 waiting for a button: take the first newly pressed one and fire nothing else this frame
@@ -1914,7 +1923,7 @@ function startOrRetry(){
   if(mode==='dead'&&deadT>1.2){if(run.ring)restartRing();else if(run.rush)restartChallenge();else startPlay(checkpoint);}
   else if(mode==='clear'&&winT>2){const go=()=>{startPlay('start');shopSoon=1.3;};if(mapTripOk())startMapTrip(clearedCh,go);else go();}   // 山河圖 interlude between chapters (never for the bot)
   else if(mode==='win'&&winT>1.2&&run.rush)restartChallenge();
-  else if(mode==='win'&&winT>2)journeyInput('start');   // 旅程回顧: a tap off the list takes the selected entry
+  // 旅程回顧: only its own entries (and the keys / buttons through press) act; a stray tap off the list does nothing
   else return;
   clearBuf();
 }
@@ -3186,6 +3195,7 @@ function keepLive(a,cap){let n=0;for(let i=0;i<a.length;i++){const o=a[i];if(o.l
 function update(rdt){
   clock+=rdt;flashFx=Math.max(0,flashFx-rdt);speedLines=Math.max(0,speedLines-rdt);
   pollPad();inputTick();
+  if(mode==='play'){if(wasPaused&&!paused&&!setOpen)resumeHeld();wasPaused=paused;}else wasPaused=false;
   const storm=worldCh===2&&boss&&boss.phase===2&&!boss.dead&&mode!=='title';
   const emb=worldCh===3&&mode!=='title',mind=worldCh===4&&mode!=='title';
   ambient.forEach(a=>{if(mind){a.y-=a.v*.7*rdt;a.x+=(Math.sin(clock*.6+a.ph)*9-4)*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}if(a.x<-10)a.x=W+8;return;}if(emb){a.y-=a.v*2.2*rdt;a.x+=Math.sin(clock*1.3+a.ph)*14*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}return;}a.y+=a.v*(storm?5:1)*rdt;a.x+=(Math.sin(clock+a.ph)*8-(storm?90:0))*rdt;a.rot+=rdt;if(a.y>H){a.y=-5;a.x=rnd(0,W+100);}if(a.x<-10)a.x=W+5;});
@@ -6535,7 +6545,8 @@ function ownedSpirits(){if(!run)return[];if(run.rush||run.ng||run.dojo||run.ring
 function curSpirit(){const own=ownedSpirits();if(!own.length)return 0;if(!own.includes(run.spirit))run.spirit=own[own.length-1];return run.spirit;}
 function soulTick(){
   if(!P||!run)return;const st=run.stats;
-  if(P._h===undefined){P._h=st.hits;P._p=st.perfect;P._c=st.counters;P.soul=P.soul||0;if(ownedSpirits().length)hint('spirit',()=>'命中與識破會積蓄「魄」，魄滿時按 '+tutK('spirit')+' 施展精魄'+(ownedSpirits().length>1?'；未滿時按它切換':''),{done:()=>P.state==='spirit'});}
+  if(P._h===undefined){P._h=st.hits;P._p=st.perfect;P._c=st.counters;P.soul=P.soul||0;if(ownedSpirits().length)hint('spirit',()=>'命中與識破會積蓄「魄」，魄滿時按 '+tutK('spirit')+' 施展精魄'+(ownedSpirits().length>1?'；未滿時按它切換':''),{done:()=>P.state==='spirit'});
+    if(ownedSpirits().length>1)hint('spiritSwap',()=>'已得 '+ownedSpirits().length+' 種精魄：魄未滿時按 '+tutK('spirit')+' 切換',{done:()=>run.spirit!==run._sp0});run._sp0=curSpirit();}
   const g=(st.hits-P._h)*3+(st.perfect-P._p)*14+(st.counters-P._c)*6;P._h=st.hits;P._p=st.perfect;P._c=st.counters;
   if(g>0&&ownedSpirits().length&&P.state!=='spirit'){const was=P.soul;P.soul=Math.min(100,P.soul+g*ST.soul);   // ST.soul: 法寶 魄念珠
     if(was<100&&P.soul>=100){addText(P.x,P.y-140,'魄滿','#ffd36b',22);ring(P.x,P.y-40,70,'rgba(255,211,107,.8)');}}

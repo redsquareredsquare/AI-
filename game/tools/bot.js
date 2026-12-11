@@ -27,7 +27,7 @@
 // miss=p: each enemy attack (per wind-up / swing / combo step) and each projectile is overlooked with probability p,
 // like a human misreading a tell. The jitter multiplier alone only delays reactions (dodge timing stays inside the
 // 識破 window), so the bot hardly dies below jitter ~6; miss= adds the attrition that real players suffer.
-const {chromium}=require('playwright');
+let chromium;try{({chromium}=require('playwright'));}catch(e){console.error('The bot needs Playwright: npm i -g playwright && npx playwright install chromium, then export NODE_PATH=$(npm root -g) so Node finds the global install');process.exit(2);}
 const path=require('path');
 const argv=process.argv.slice(2);
 const pos=argv.filter(a=>!a.includes('=')),kv=Object.fromEntries(argv.filter(a=>a.includes('=')).map(a=>a.split('=')));

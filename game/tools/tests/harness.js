@@ -8,7 +8,7 @@
 'use strict';
 const path=require('path'),fs=require('fs'),{pathToFileURL}=require('url');
 let playwright;
-try{playwright=require('playwright');}catch(e){console.error('These tests need Playwright: npm i -g playwright && npx playwright install chromium');process.exit(2);}
+try{playwright=require('playwright');}catch(e){console.error('These tests need Playwright: npm i -g playwright && npx playwright install chromium, then export NODE_PATH=$(npm root -g) so Node finds the global install');process.exit(2);}
 const {chromium,devices}=playwright;
 
 const GAME=path.resolve(__dirname,'..','..','index.html');
