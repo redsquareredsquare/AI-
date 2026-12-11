@@ -5701,10 +5701,40 @@ function drawAshCloud(p){
   ctx.fillStyle='rgba(255,130,50,.9)';for(let i=0;i<5;i++){const ph=(t*1.7+i*.2)%1;ctx.globalAlpha=a*(1-ph)*(.5+.5*Math.sin(t*20+i*3));ctx.fillRect(p.x+Math.sin(i*2.7+t*2)*r*.6,p.y+Math.cos(i*1.9+t*2.4)*r*.4-ph*8,2.2,2.2);}
   ctx.restore();
 }
-// faceted basalt plate: fill + lit top edge
-function golemPlate(pts,fill,lit){ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);ctx.closePath();ctx.fill();
-  if(lit){ctx.strokeStyle=lit;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(pts[0],pts[1]);ctx.lineTo(pts[2],pts[3]);ctx.stroke();}}
-// glowing magma vein polyline (pulse 0..1)
+// ---- 熔山魔君: a hunched giant of broken basalt held together by magma ----
+// Rock plates are hand-placed polygons whose longer edges get chipped notches (fixed at load, gShape), so the silhouette reads
+// as split stone rather than boxes; the gaps between the plates show the magma body under them, which pulses. Edges facing up
+// catch the light (lit), edges facing down take the lava's glow (rim, 畫面效果 高). Poses, timings and the hitbox are unchanged.
+const gHash=(i,s)=>{const v=Math.sin(i*12.9898+s*78.233)*43758.5453;return v-Math.floor(v);};   // = hash1, which is declared later
+function gShape(pts,seed,depth){const n=pts.length/2;let cx=0,cy=0,ar=0;for(let i=0;i<n;i++){cx+=pts[i*2];cy+=pts[i*2+1];}cx/=n;cy/=n;
+  const p=[];for(let i=0;i<n;i++){const x0=pts[i*2],y0=pts[i*2+1],j1=(i+1)%n,x1=pts[j1*2],y1=pts[j1*2+1],L=Math.hypot(x1-x0,y1-y0);p.push(x0,y0);
+    const k=L>34?2:L>15?1:0;for(let j=1;j<=k;j++){const t=j/(k+1)+(gHash(i*3+j,seed)-.5)*.2,px=x0+(x1-x0)*t,py=y0+(y1-y0)*t,dx=cx-px,dy=cy-py,d=Math.hypot(dx,dy)||1,
+      dd=depth*(.3+.7*gHash(i*7+j,seed+1))*(gHash(i+j*5,seed+2)<.65?1:-.45);p.push(px+dx/d*dd,py+dy/d*dd);}}
+  const m=p.length/2;for(let i=0;i<m;i++){const j=(i+1)%m;ar+=p[i*2]*p[j*2+1]-p[j*2]*p[i*2+1];}const sg=ar>0?1:-1,up=[],dn=[];
+  for(let i=0;i<m;i++){const j=(i+1)%m,ex=p[j*2]-p[i*2],ey=p[j*2+1]-p[i*2+1],L=Math.hypot(ex,ey)||1,ny=-ex/L*sg;   // outward normal's y
+    if(ny<-.4)up.push(p[i*2],p[i*2+1],p[j*2],p[j*2+1]);else if(ny>.5)dn.push(p[i*2],p[i*2+1],p[j*2],p[j*2+1]);}
+  return{p,up,dn};}
+const GS=(()=>{const S=(k,pts,d)=>[k,gShape(pts,k.length*7.3+pts[0]*.13+pts[1]*.07,d||4)];return Object.fromEntries([
+  S('torso',[-40,-62,-58,-96,-72,-140,-88,-176,-86,-206,-64,-232,-30,-245,4,-241,30,-236,62,-239,90,-223,99,-192,86,-160,68,-140,60,-108,46,-80,30,-62],6),
+  S('hump',[-64,-226,-30,-240,2,-236,-6,-214,-40,-206,-62,-206],3),S('chest',[8,-220,40,-224,72,-208,66,-182,32,-178,12,-194],3.5),
+  S('back',[-72,-150,-58,-110,-42,-76,-32,-98,-46,-134,-62,-160],3),S('belly',[-18,-112,22,-114,42,-98,30,-70,-12,-70,-28,-88],3.5),
+  S('head',[-8,-221,8,-236,30,-237,42,-222,45,-202,36,-186,16,-180,0,-186,-8,-200],3),S('brow',[-3,-225,40,-229,47,-213,26,-207,3,-212],2.5),
+  S('jaw',[2,-192,39,-195,35,-182,14,-175,4,-182],2),
+  S('shB',[-88,-186,-80,-214,-54,-234,-24,-232,-14,-208,-30,-186,-60,-172],6),S('shBhi',[-79,-212,-54,-231,-31,-229,-47,-213],2),
+  S('shF',[20,-200,36,-232,66,-241,94,-221,97,-186,76,-164,44,-166],6),S('shFhi',[38,-229,66,-238,90,-220,63,-217],2),
+  S('upper',[-8,-20,22,-24,50,-19,56,0,50,18,22,22,-8,18,-14,0],4),S('fore',[56,-21,82,-28,106,-27,115,0,106,27,82,29,56,21,51,0],5),
+  S('fist',[-26,-22,0,-31,24,-26,34,-6,31,18,12,31,-14,28,-31,8],5),S('knk',[8,-24,26,-18,32,-2,24,4,10,-6],2),S('knk2',[10,4,28,6,28,20,12,26,6,16],2),
+  S('boulder',[-62,6,-50,-34,-14,-62,30,-56,58,-30,64,10,44,46,4,64,-36,52],7)]);})();
+const GVEIN=[[-6,-236,-2,-221,-12,-206,-7,-190,-16,-174,-12,-158],[-12,-206,-30,-198,-44,-203,-58,-192],[36,-221,30,-204,42,-190,36,-174,24,-160],
+  [-56,-162,-46,-149,-51,-131,-41,-116],[44,-152,36,-134,47,-118,38,-100,45,-86],[-31,-101,-22,-88,-29,-74],[12,-101,5,-90,14,-77],
+  [-22,-141,-35,-146,-49,-141],[21,-131,35,-127,47,-133],[-8,-114,-4,-104,-11,-96]];
+const GVEIN2=[[-74,-182,-62,-170,-70,-158],[60,-212,74,-196,70,-184],[-36,-226,-22,-220,-18,-206],[52,-120,62,-126],[-48,-92,-38,-84]];
+function gPath(p){ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.closePath();}
+function gSegs(s){ctx.beginPath();for(let i=0;i<s.length;i+=4){ctx.moveTo(s[i],s[i+1]);ctx.lineTo(s[i+2],s[i+3]);}ctx.stroke();}
+// one plate: fill, light along the upper edges, the lava's glow along the lower ones
+function gPlate(S,fill,lit,rim){gPath(S.p);ctx.fillStyle=fill;ctx.fill();
+  if(lit&&S.up.length){ctx.strokeStyle=lit;ctx.lineWidth=1.6;gSegs(S.up);}
+  if(rim&&S.dn.length){ctx.strokeStyle=rim;ctx.lineWidth=2;gSegs(S.dn);}}
 // glowing magma veins: one or more polylines, stroked in 2-3 batched passes (pulse 0..1)
 function golemVein(pts,col,w,pulse,hi){
   ctx.beginPath();const L=typeof pts[0]==='number'?[pts]:pts;
@@ -5712,19 +5742,29 @@ function golemVein(pts,col,w,pulse,hi){
   if(hi){const ga=ctx.globalAlpha,go=ctx.globalCompositeOperation;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=ga*(.25+.25*pulse);ctx.strokeStyle=col;ctx.lineWidth=w*3;ctx.stroke();ctx.globalAlpha=ga;ctx.globalCompositeOperation=go;}
   ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke();
   ctx.strokeStyle=`rgba(255,236,170,${.35+.5*pulse})`;ctx.lineWidth=Math.max(1,w*.35);ctx.stroke();}
-function golemFist(r,rock,rockL,rockD,lava,heat,hi,fl){
-  ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<8;i++){const q=i/8*Math.PI*2+.2,rr=r*(i%2?.92:1.05);i?ctx.lineTo(Math.cos(q)*rr,Math.sin(q)*rr):ctx.moveTo(Math.cos(q)*rr,Math.sin(q)*rr);}ctx.closePath();ctx.fill();
-  golemPlate([-r*.7,-r*.8,r*.4,-r*.95,r*.9,-r*.2,r*.1,r*.1,-r*.6,-r*.1],rock,rockL);
-  golemPlate([r*.2,r*.25,r*.95,0,r*.75,r*.7,r*.05,r*.9],rock,null);
-  ctx.fillStyle=rockL;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(r*.92,-r*.45+i*r*.42,r*.2,0,Math.PI*2);ctx.fill();}
-  if(!fl)golemVein([-r*.6,r*.05,r*.15,r*.18,r*.9,-r*.05],lava,2.5,heat,hi);
+// a fist: a knuckled rock mass (scaled to r), the knuckles catching the light, a vein, and the heat of a wind-up
+function golemFist(r,rock,rockL,rockD,lava,heat,hi,fl,rim){
+  ctx.save();ctx.scale(r/30,r/30);
+  gPlate(GS.fist,rockD,null,rim);
+  gPlate(GS.knk,rock,rockL,null);gPlate(GS.knk2,rock,null,rim);
+  ctx.fillStyle=rockL;ctx.beginPath();for(const [x,y,q] of [[29,-12,5],[31,3,5],[28,17,4.5]]){ctx.moveTo(x+q,y);ctx.arc(x,y,q,0,Math.PI*2);}ctx.fill();
+  if(!fl)golemVein([[-24,0,-12,6,-2,2,8,10,20,8],[-8,-24,-2,-12,-12,-4]],lava,2.4,Math.max(heat,.3),hi);
+  ctx.restore();
   if(heat>.05&&!fl){ctx.save();if(hi)ctx.globalCompositeOperation='lighter';ctx.globalAlpha*=heat*.6;ctx.fillStyle=lava;ctx.beginPath();ctx.arc(0,0,r*1.15,0,Math.PI*2);ctx.fill();ctx.restore();}
+}
+// an arm in its own space (shoulder at 0,0, pointing along +x): upper arm, the magma elbow, the heavy forearm, the fist
+function golemArm(c,cL,cD,lava,pulse,heat,hi,fl,rim,back){
+  gPlate(GS.upper,c,cL,rim);gPlate(GS.fore,back?c:cL===null?c:c,cL,rim);
+  if(!fl){ctx.fillStyle=lava;const ga=ctx.globalAlpha;ctx.globalAlpha=ga*(.55+.4*pulse);ctx.beginPath();ctx.ellipse(54,0,7,15,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=ga;
+    if(!back)golemVein([[2,-14,14,-6,26,-10,38,2,48,-4],[60,12,72,4,84,10,96,-2,108,4],[78,-24,84,-12,94,-16],[88,10,92,22]],lava,2.2,pulse,hi);}
+  ctx.translate(122,0);golemFist(back?27:30,c,cL||cD,cD,lava,heat,hi,fl,rim);
 }
 function drawGolem(e){
   const fz=e.frozen>0,fl=e.flash>0,p2=e.phase===2,st=e.state,a=e.anim,hi=SET.fx;
   const rock=fl?'#f3e9dc':fz?'#9a8450':p2?'#3d2621':'#3b3836',rockL=fl?'#fff':fz?'#c4ac70':p2?'#5a3a30':'#56514d',rockD=fl?'#e0d6c8':fz?'#6a5a30':p2?'#241411':'#211e1d';
   const dark=fl?'#fff':fz?'#6a5a30':'#1d1a19',lava=fz?'#ffd36b':p2?'#ff7a2a':'#e0561f',seam=fl?'#fff':fz?'#5a4a20':p2?'#3a0d06':'#2a0c07';
-  const pulse=.5+.5*Math.sin(clock*(p2?5:3)),atk=['slam','sweep','geyser','meteor','roll'].includes(st);
+  const lit=fl?null:fz?'#e0cc90':p2?'#8a5a48':'#7d7670',rim=hi&&!fl&&!fz?(p2?'rgba(255,120,50,.55)':'rgba(240,96,40,.45)'):null;
+  const pulse=.5+.5*Math.sin(clock*(p2?5:3)),atk=['slam','sweep','geyser','meteor','roll','pound','core','magma'].includes(st);
   ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.face,1);ctx.globalAlpha=e.alpha;
   if(st==='roll'&&e.rolling){
     ctx.translate(0,-64);
@@ -5734,9 +5774,12 @@ function drawGolem(e){
       ctx.restore();}
     ctx.rotate(a*14);
     if(hi&&!fl){ctx.shadowColor=lava;ctx.shadowBlur=22;}
-    ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<11;i++){const q=i/11*Math.PI*2,rr=62+((i*37)%7);i?ctx.lineTo(Math.cos(q)*rr,Math.sin(q)*rr):ctx.moveTo(rr,0);}ctx.closePath();ctx.fill();ctx.shadowBlur=0;
-    golemPlate([-50,-30,-6,-58,30,-44,10,-8,-30,0],rock,rockL);golemPlate([16,4,52,-14,54,30,20,44],rock,rockL);golemPlate([-46,10,-6,14,-10,52,-40,38],rock,rockL);
-    if(!fl)golemVein([[-58,12,-18,-20,10,30,56,-10],[-20,-56,-6,-10,40,-40]],lava,4,pulse,hi);
+    gPlate(GS.boulder,rock,null,null);ctx.shadowBlur=0;
+    ctx.save();ctx.scale(.9,.9);ctx.translate(30,206);gPlate(GS.hump,rockL,lit,null);ctx.restore();
+    ctx.save();ctx.rotate(2.4);ctx.scale(.8,.8);ctx.translate(-30,190);gPlate(GS.chest,rockL,lit,null);ctx.restore();
+    ctx.save();ctx.rotate(-1.9);ctx.translate(8,26);ctx.scale(.6,.6);gPlate(GS.fist,rockD,lit,null);ctx.restore();
+    if(!fl){golemVein([[-54,-8,-36,-2,-22,-14,-6,-6,10,-18,28,-12,44,-22],[-8,-44,-4,-28,-12,-14],[18,6,30,20,22,36,28,50],[-34,18,-20,28,-26,44],[44,-36,50,-18,60,-8],[-40,-34,-30,-26]],lava,2.6,pulse,hi);
+      ctx.fillStyle='#ffc860';ctx.globalAlpha*=.6+.4*pulse;ctx.beginPath();ctx.ellipse(4,4,7,3.5,.5,0,Math.PI*2);ctx.fill();}
     ctx.restore();return;
   }
   const walk=Math.abs(e.vx)>10?Math.sin(a*5):0,dying=st==='dying',stag=st==='stagger'||dying;
@@ -5749,64 +5792,50 @@ function drawGolem(e){
   else if(st==='meteor'||st==='roar'){rot=-.06;heat=.5;}
   else if(stag){rot=.13;dy=14;}
   if(dying){const k=ease(e.t/1.2);rot=.13+k*.12;dy=14+k*40;}
+  // breathing: the chest heaves (slower and deeper when it is spent), the shoulders ride on it
+  const br=Math.sin(a*(stag?3.2:1.7))*(atk?.4:1)*(stag?1.6:1),by=-1.8*br,sy2=-2.6*br;
   const hipY=-70+dy;
   // heat glow
   if(hi&&!fl&&!fz){ctx.save();ctx.globalCompositeOperation='lighter';const gg=ctx.createRadialGradient(0,-140,10,0,-140,170);gg.addColorStop(0,`rgba(255,110,40,${.16+.08*pulse+(p2?.06:0)})`);gg.addColorStop(1,'rgba(255,80,20,0)');ctx.fillStyle=gg;ctx.fillRect(-170,-310,340,320);ctx.restore();}
-  // back arm (segmented)
-  ctx.save();ctx.translate(-50,-170+dy);ctx.rotate(1.35+rot);
-  golemPlate([0,-16,50,-15,50,15,0,16],dark,null);golemPlate([56,-18,100,-16,100,16,56,18],dark,null);
-  if(!fl){ctx.fillStyle=lava;ctx.globalAlpha*=.5+.4*pulse;ctx.beginPath();ctx.arc(53,0,8,0,Math.PI*2);ctx.fill();ctx.globalAlpha=e.alpha;}
-  ctx.translate(112,0);golemFist(24,dark,rockD,dark,lava,0,false,fl);ctx.restore();
-  // legs
-  const leg=(x,front)=>{const c=front?rock:dark,cl=front?rockL:null,kneeY=(hipY-0)*.5;
-    golemPlate([x-2,hipY,x+36,hipY,x+34,kneeY-4,x,kneeY-4],c,cl);
-    golemPlate([x-4,kneeY+2,x+38,kneeY+2,x+40,-10,x-6,-10],c,cl);
-    golemPlate([x-10,-12,x+46,-12,x+50,0,x-12,0],front?rockD:dark,cl);
-    if(!fl){ctx.fillStyle=lava;ctx.globalAlpha*=.55+.45*pulse;ctx.fillRect(x+4,kneeY-3,26,4);ctx.globalAlpha=e.alpha;}};
-  leg(-46+walk*6,false);leg(12-walk*6,true);
+  // back arm
+  ctx.save();ctx.translate(-50,-170+dy+sy2);ctx.rotate(1.35+rot);ctx.scale(.92,.92);golemArm(dark,null,dark,lava,pulse,0,false,fl,null,true);ctx.restore();
+  // legs: thick columns on wide slab feet; the lifted foot of a stride comes off the ground
+  const leg=(x,front,lift)=>{const c=front?rock:dark,cl=front?lit:null,ky=hipY*.5,fy=-lift;
+    gPlate(gShape([x-8,hipY-6,x+20,hipY-10,x+42,hipY-4,x+40,ky-2,x+28,ky+4,x+2,ky+2,x-6,ky-6],x+3.1,4),c,cl,null);
+    gPlate(gShape([x-6,ky+2,x+18,ky-2,x+42,ky+2,x+44,-16+fy,x+30,-12+fy,x-2,-12+fy,x-8,-20+fy],x+5.7,4),c,cl,front?rim:null);
+    gPlate(gShape([x-16,-14+fy,x+8,-20+fy,x+44,-18+fy,x+60,-6+fy,x+58,1+fy,x-18,1+fy,x-20,-6+fy],x+8.3,3),front?rockD:dark,front?rockL:null,null);
+    if(!fl){ctx.fillStyle=lava;const ga=ctx.globalAlpha;ctx.globalAlpha=ga*(.55+.45*pulse);ctx.beginPath();ctx.ellipse(x+18,ky,15,3.2,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=ga;}};
+  leg(-46+walk*6,false,Math.max(0,-walk)*7);leg(12-walk*6,true,Math.max(0,walk)*7);
   ctx.rotate(rot);ctx.translate(0,dy);
-  // torso: lava seams under faceted plates
-  ctx.fillStyle=seam;ctx.beginPath();ctx.moveTo(-64,-192);ctx.lineTo(64,-192);ctx.lineTo(48,-70);ctx.lineTo(-48,-70);ctx.closePath();ctx.fill();
-  if(!fl){ctx.save();ctx.globalAlpha*=.35+.45*pulse;ctx.strokeStyle=lava;ctx.lineWidth=5;ctx.beginPath();
-    ctx.moveTo(0,-190);ctx.lineTo(-4,-150);ctx.moveTo(-58,-140);ctx.lineTo(-14,-150);ctx.moveTo(56,-136);ctx.lineTo(14,-150);ctx.moveTo(-14,-118);ctx.lineTo(-16,-72);ctx.moveTo(14,-118);ctx.lineTo(16,-72);ctx.stroke();ctx.restore();}
-  golemPlate([-62,-190,-4,-190,-12,-152,-56,-140],rockL,fl?null:'#7a726c');
-  golemPlate([4,-190,62,-190,54,-136,14,-152],rock,fl?null:'#6a645f');
-  golemPlate([-55,-134,-14,-120,-18,-73,-47,-73],rock,null);
-  golemPlate([14,-120,52,-132,46,-73,18,-73],rockD,null);
-  golemPlate([-10,-114,10,-114,13,-73,-13,-73],rockD,null);
-  // cracks/veins on plates
-  if(!fl)golemVein([[-42,-182,-24,-162,-36,-146],[44,-178,28,-160,40,-142],[-36,-126,-28,-104,-38,-84],[36,-124,26,-100,34,-80]],lava,2.3,pulse,hi);
+  // torso: the magma body, then the plates over it (they part a little over the core while it staggers)
+  const gape=st==='stagger'?ease(Math.min(1,e.t/.2))*(1-ease(clamp((e.t-.85)/.25,0,1))):0;
+  ctx.save();ctx.translate(0,by);
+  gPlate(GS.torso,rock,null,rim);
+  ctx.save();ctx.translate(-4*gape,-3*gape);gPlate(GS.hump,rockL,lit,null);ctx.restore();
+  ctx.save();ctx.translate(5*gape,-3*gape);gPlate(GS.chest,rockL,lit,null);ctx.restore();
+  gPlate(GS.back,rockD,null,null);gPlate(GS.belly,rockD,null,rim);
+  if(!fl){const cw=2.4+gape*2.2+(p2?.6:0);   // the magma seams: cracks running out from the core, wider while it staggers
+    golemVein(GVEIN,lava,cw,pulse,hi);
+    if(p2)golemVein(GVEIN2,'#ff9a40',1.8,1-pulse,hi);}
   // core
   const cb=st==='core'?coreBeat(e):0,open=st==='stagger'||p2,cr=(open?21:12)*(1+.06*pulse+.45*cb);
-  ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<10;i++){const q=i/10*Math.PI*2,rr=cr+8+(i%2)*4;i?ctx.lineTo(Math.cos(q)*rr,-136+Math.sin(q)*rr):ctx.moveTo(rr,-136);}ctx.closePath();ctx.fill();
+  ctx.translate(0,-by);
+  ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<10;i++){const q=i/10*Math.PI*2,rr=cr+8+(i%2)*4;i?ctx.lineTo(Math.cos(q)*rr,-136+by+Math.sin(q)*rr):ctx.moveTo(rr,-136+by);}ctx.closePath();ctx.fill();
   if(hi&&!fl){ctx.save();ctx.globalCompositeOperation='lighter';const cg=ctx.createRadialGradient(0,-136,2,0,-136,cr*3);cg.addColorStop(0,'rgba(255,220,140,.8)');cg.addColorStop(.4,fz?'rgba(255,211,107,.35)':'rgba(255,100,30,.35)');cg.addColorStop(1,'rgba(255,60,20,0)');ctx.fillStyle=cg;ctx.fillRect(-cr*3,-136-cr*3,cr*6,cr*6);ctx.restore();}
   ctx.fillStyle=lava;ctx.beginPath();ctx.arc(0,-136,cr,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=fl?'#fff':fz?'#fff4c8':'#ffc860';ctx.beginPath();ctx.arc(0,-136,cr*.62,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=fl?'#fff':'#fff3d0';ctx.beginPath();ctx.arc(-cr*.15,-138,cr*.28,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<6;i++){const q=i*1.047+.4,r1=cr*1.04,r2=cr*(i%2?.72:.8);ctx.moveTo(Math.cos(q-.22)*r1,-136+Math.sin(q-.22)*r1);ctx.lineTo(Math.cos(q)*r2,-136+Math.sin(q)*r2);ctx.lineTo(Math.cos(q+.22)*r1,-136+Math.sin(q+.22)*r1);}ctx.fill();
-  // lava drips
+  ctx.translate(0,by);
+  // lava drips from the seams
   if(!fl&&!fz){ctx.fillStyle=lava;
-    for(let i=0;i<4;i++){const px=[-6,8,-30,32][i],py=[-118,-120,-74,-74][i],f=(clock*.8+i*.29)%1;ctx.globalAlpha=e.alpha*(1-f);
+    for(let i=0;i<4;i++){const px=[-22,24,-30,32][i],py=[-118,-120,-74,-74][i],f=(clock*.8+i*.29)%1;ctx.globalAlpha=e.alpha*(1-f);
       ctx.beginPath();ctx.ellipse(px,py+f*f*60,2.2,3.6,0,0,Math.PI*2);ctx.fill();}
     ctx.globalAlpha=e.alpha;}
-  // head
-  const hd=dying?10:stag?8:0;
-  ctx.save();ctx.translate(0,hd);
-  ctx.fillStyle=dark;ctx.beginPath();ctx.moveTo(-18,-232);ctx.quadraticCurveTo(-40,-244,-38,-270);ctx.quadraticCurveTo(-30,-250,-6,-236);ctx.moveTo(18,-232);ctx.quadraticCurveTo(40,-244,38,-270);ctx.quadraticCurveTo(30,-250,6,-236);ctx.fill();
-  ctx.strokeStyle=rockL;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-22,-238);ctx.quadraticCurveTo(-36,-248,-38,-268);ctx.moveTo(22,-238);ctx.quadraticCurveTo(36,-248,38,-268);ctx.stroke();
-  golemPlate([-26,-190,26,-190,24,-222,12,-236,-12,-236,-24,-222],rock,null);
-  golemPlate([-24,-222,24,-222,20,-214,-20,-214],rockD,null);
-  golemPlate([-12,-236,12,-236,8,-226,-8,-226],rockL,null);
-  const eye=(p2||atk)?'#ffd36b':lava;ctx.fillStyle=fl?'#fff':eye;
-  ctx.beginPath();ctx.moveTo(-15,-216);ctx.lineTo(-4,-210);ctx.lineTo(-14,-211);ctx.closePath();ctx.moveTo(18,-217);ctx.lineTo(3,-210);ctx.lineTo(16,-210);ctx.closePath();ctx.fill();
-  if(hi&&!fl){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle=atk||p2?'rgba(255,200,100,.35)':'rgba(255,90,30,.3)';ctx.beginPath();ctx.arc(-9,-212,6,0,Math.PI*2);ctx.arc(10,-212,6,0,Math.PI*2);ctx.fill();ctx.restore();}
-  const mo=atk||st==='roar'||stag?4:1.5;
-  ctx.fillStyle=fl?'#fff':lava;ctx.globalAlpha*=fl?1:.7+.3*pulse;ctx.beginPath();ctx.moveTo(-14,-200);ctx.lineTo(-7,-202-mo*.3);ctx.lineTo(0,-199);ctx.lineTo(7,-202-mo*.3);ctx.lineTo(14,-200);ctx.lineTo(10,-197+mo);ctx.lineTo(-10,-197+mo);ctx.closePath();ctx.fill();ctx.globalAlpha=e.alpha;
-  ctx.fillStyle=rockL;ctx.beginPath();for(let i=0;i<4;i++){const x=-10+i*6.5;ctx.moveTo(x,-200);ctx.lineTo(x+2,-196.5);ctx.lineTo(x+4,-200);}ctx.fill();
   ctx.restore();
   // back shoulder boulder
-  golemPlate([-76,-182,-60,-204,-30,-206,-22,-186,-40,-168,-68,-166],rockL,fl?null:'#7a726c');
-  if(!fl)golemVein([-64,-196,-50,-186,-40,-190],lava,2,pulse,hi);
+  ctx.save();ctx.translate(0,sy2);gPlate(GS.shB,rockL,lit,rim);if(lit)gPlate(GS.shBhi,fz?'#d4bc80':p2?'#6a463a':'#64605b',null,null);
+  if(!fl)golemVein([[-76,-196,-66,-192,-60,-200,-50,-194,-44,-200],[-36,-224,-32,-214,-36,-206]],lava,2,pulse,hi);ctx.restore();
   // front arm
   let A=1.1+Math.sin(a*2)*.05;
   if(st==='slam'){A=e.t<e.wind?1.1-3.0*ease(e.t/(e.wind*.9)):-1.9+3.1*ease((e.t-e.wind)/.12);}
@@ -5816,24 +5845,34 @@ function drawGolem(e){
   else if(st==='core')A=-.6-coreBeat(e)*.4;
   else if(st==='meteor'||st==='roar')A=-1.6;
   else if(stag||st==='recover')A=1.25;
-  ctx.save();ctx.translate(52,-170);ctx.rotate(A);
-  golemPlate([0,-17,52,-15,52,15,0,17],rock,fl?null:'#6a645f');
-  golemPlate([58,-19,104,-17,104,17,58,19],rockL,fl?null:'#7a726c');
-  if(!fl){ctx.fillStyle=lava;ctx.globalAlpha*=.6+.4*pulse;ctx.beginPath();ctx.arc(55,0,9,0,Math.PI*2);ctx.fill();ctx.globalAlpha=e.alpha;
-    golemVein([[16,-8,30,6,46,-6],[64,8,80,-6,98,6]],lava,2.5,pulse,hi);}
-  ctx.translate(118,0);golemFist(27,rock,rockL,rockD,lava,heat,hi,fl);
-  ctx.restore();
+  ctx.save();ctx.translate(52,-170+sy2);ctx.rotate(A);golemArm(rock,lit,rockD,lava,pulse,heat,hi,fl,rim,false);ctx.restore();
   // front shoulder boulder
-  golemPlate([30,-186,48,-206,76,-200,80,-178,64,-160,38,-164],rock,fl?null:'#6a645f');
-  if(!fl)golemVein([44,-196,58,-184,70,-190],lava,2,1-pulse,hi);
+  ctx.save();ctx.translate(0,sy2);gPlate(GS.shF,rock,lit,rim);if(lit)gPlate(GS.shFhi,fz?'#cdb47a':p2?'#5e3e33':'#58534e',null,null);
+  if(!fl)golemVein([[40,-210,50,-204,56,-212,66,-202,78,-206],[84,-196,82,-184,90,-176]],lava,2,1-pulse,hi);ctx.restore();
+  // head: thrust forward and low in front of the shoulders (hunched), a heavy brow over the eyes, horns sweeping back
+  const hd=(dying?10:stag?8:0)+sy2*.6;
+  ctx.save();ctx.translate(30,-199+hd);ctx.scale(1.12,1.12);ctx.translate(-16,205);
+  ctx.fillStyle=dark;mkTaper(mkQuad(2,-226,-14,-250,-34,-258,8),11,1.5);mkTaper(mkQuad(28,-232,30,-256,14,-270,8),10,1.5);
+  if(lit){ctx.strokeStyle=lit;ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-2,-232);ctx.quadraticCurveTo(-16,-252,-32,-257);ctx.moveTo(26,-238);ctx.quadraticCurveTo(28,-256,15,-268);ctx.stroke();}
+  gPlate(GS.head,rock,null,rim);
+  const mo=atk||st==='roar'||stag?4:1.5;
+  ctx.fillStyle=fl?'#fff':lava;ctx.globalAlpha*=fl?1:.75+.25*pulse;ctx.beginPath();ctx.moveTo(6,-194);ctx.lineTo(38,-197);ctx.lineTo(34,-190+mo*.6);ctx.lineTo(10,-189+mo*.6);ctx.closePath();ctx.fill();ctx.globalAlpha=e.alpha;
+  ctx.save();ctx.translate(0,mo*.7);gPlate(GS.jaw,rockD,null,null);
+  ctx.fillStyle=rockL;ctx.beginPath();for(let i=0;i<4;i++){const x=10+i*7;ctx.moveTo(x,-193);ctx.lineTo(x+2.2,-196.5);ctx.lineTo(x+4.4,-193);}ctx.fill();ctx.restore();
+  gPlate(GS.brow,rockD,lit,null);
+  const eye=(p2||atk)?'#ffd36b':lava;ctx.fillStyle=fl?'#fff':eye;
+  ctx.beginPath();ctx.moveTo(8,-209);ctx.lineTo(21,-205);ctx.lineTo(9,-204);ctx.closePath();ctx.moveTo(41,-210);ctx.lineTo(27,-205);ctx.lineTo(39,-204);ctx.closePath();ctx.fill();
+  if(hi&&!fl){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle=atk||p2?'rgba(255,200,100,.35)':'rgba(255,90,30,.3)';ctx.beginPath();ctx.arc(14,-206,6,0,Math.PI*2);ctx.arc(34,-206,6,0,Math.PI*2);ctx.fill();ctx.restore();}
+  ctx.restore();
   // dying: crumbling chunks
-  if(dying&&!fl){ctx.fillStyle=rockD;for(let i=0;i<6;i++){const f=(e.t*1.4+i*.17)%1,x=-50+i*20,y=-200+i*14+f*f*150;ctx.globalAlpha=e.alpha*(1-f);ctx.fillRect(x,y,7+i%3*3,6+i%2*3);}ctx.globalAlpha=e.alpha;}
+  if(dying&&!fl){ctx.fillStyle=rockD;for(let i=0;i<6;i++){const f=(e.t*1.4+i*.17)%1,x=-50+i*20,y=-200+i*14+f*f*150,q=4+i%3*2;ctx.globalAlpha=e.alpha*(1-f);
+    ctx.beginPath();ctx.moveTo(x-q,y);ctx.lineTo(x-q*.3,y-q*.9);ctx.lineTo(x+q,y-q*.4);ctx.lineTo(x+q*.7,y+q*.8);ctx.lineTo(x-q*.5,y+q*.7);ctx.closePath();ctx.fill();}ctx.globalAlpha=e.alpha;}
   ctx.restore();
   if(fz)drawSeal(e.x,e.y-120,84);
   if(st==='pound'&&!fz){for(const p of proj)if(p.kind==='nova'&&p.fire&&!p.core&&p.t<p.warn&&p.warn-p.t<.25){glint(p.x,GROUND-150,e.t,'#ffd36b');break;}}   // a glint over each fist point
   if(st==='core'&&!fz){const C=CORE;if(e.t>C.at-.25&&e.t<C.at)glint(e.x,e.y-136,e.t,'#fff0c0');
     if(e.t<C.at){ctx.save();ctx.globalAlpha=.25+.4*coreBeat(e);ctx.strokeStyle='#ffb45a';ctx.lineWidth=2;for(let i=0;i<3;i++){const ph=((clock*1.4+i/3)%1);ctx.beginPath();ctx.ellipse(e.x,GROUND+3,CORE.pullR*(1-ph)*.6+40,8,0,0,Math.PI*2);ctx.stroke();}ctx.restore();}}   // the pull: rings drawn inward
-  if((st==='slam'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='sweep'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='roll'&&!e.rolling&&e.t>.4)||(st==='geyser'&&e.t>.2&&e.t<.45))glint(e.x+e.face*10,e.y-232,e.t);
+  if((st==='slam'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='sweep'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='roll'&&!e.rolling&&e.t>.4)||(st==='geyser'&&e.t>.2&&e.t<.45))glint(e.x+e.face*20,e.y-226,e.t);
 }
 // 三連崩拳 arm: raise over the 0.45 s before each fist lands, crash down on it; the third wind-up is longer and hotter
 function poundArm(e){const s=e.spd,t=e.t,Q=POUND;let A=1.1,rot=0,dy=0,heat=0;
