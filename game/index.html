@@ -44,16 +44,27 @@ canvas{display:block;background:var(--ink)}
 #pad.pole [data-k=heavy]::before,#pad.thrust [data-k=heavy]::after{display:block}
 #pad [data-k=heavy].up::before,#pad [data-k=heavy].dn::after{opacity:1;color:#ffe6a0}
 #pauseBtn{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));pointer-events:auto}
+/* 觸控配置: --po is the clusters' opacity (a pressed button lights up fully); in the editor (#pad.edit) both clusters show every
+   button and are dragged whole, the buttons themselves take no input */
+#pad .grp .b{opacity:var(--po,1)}
+#pad .grp .b.down{opacity:1}
+#pad.edit .grp{display:flex;pointer-events:auto;outline:2px dashed rgba(217,164,65,.7);outline-offset:6px;border-radius:10px;cursor:move;touch-action:none}
+#pad.edit .grp.drag{outline-color:#ffe6a0;background:rgba(217,164,65,.08)}
+#pad.edit .grp.bad{outline-color:#e0614f}
+#pad.edit .b{pointer-events:none}
+#pad.edit [data-k=spirit]{display:flex}
+#pad.edit #pauseBtn{display:flex;opacity:.45}
 #rot{display:none;position:fixed;inset:0;z-index:20;background:rgba(7,8,10,.95);color:var(--paper);font:900 22px var(--display);align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;padding-inline:max(16px,env(safe-area-inset-left,0px))}
 #rot .ico{width:34px;height:58px;border:3px solid var(--gold);border-radius:8px;animation:rot 2.4s ease-in-out infinite}
 #rot small{font:500 14px var(--display);color:var(--gold)}
+#rot small.sub{font-size:13px;color:var(--mist)}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (prefers-reduced-motion:reduce){#rot .ico{animation:none;transform:rotate(-90deg)}}
 @media (orientation:portrait) and (pointer:coarse){#rot{display:flex}}
 </style>
 
 <div id="stage"><canvas id="c" aria-label="棍破山河 遊戲畫面"></canvas></div>
-<div id="rot"><div class="ico"></div><div>請將手機橫置</div><small>棍破山河需要橫向畫面</small></div>
+<div id="rot" role="alert"><div class="ico"></div><div>請將手機橫置</div><small>棍破山河需要橫向畫面</small><small class="sub">戰鬥中轉成直向會自動暫停，轉回橫向即可繼續</small></div>
 <div id="pad">
   <div class="b sm" id="pauseBtn" data-k="pause">‖</div>
   <div class="grp l"><div class="b big" data-k="left">◀</div><div class="b big" data-k="right">▶</div></div>
@@ -1357,9 +1368,11 @@ if(touchUI)pad.classList.add('on');
 // touch pad: one entry per finger; a finger sliding between ◀ and ▶ switches direction without lifting
 const padPtr={},padSwipe={};
 const padBtnAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.closest?el.closest('#pad .b'):null;};
-pad.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.b');if(!b)return;e.preventDefault();padPtr[e.pointerId]=b;b.classList.add('down');lastDev='touch';
+pad.addEventListener('pointerdown',e=>{if(pad.classList.contains('edit')){if(!padDrag)padDragStart(e);return;}   // 觸控配置: drag a whole cluster
+  const b=e.target.closest&&e.target.closest('.b');if(!b)return;e.preventDefault();padPtr[e.pointerId]=b;b.classList.add('down');lastDev='touch';
   if(b.dataset.k==='heavy')padSwipe[e.pointerId]={y:e.clientY,g:''};press(b.dataset.k);});
-addEventListener('pointermove',e=>{const cur=padPtr[e.pointerId];if(!cur)return;
+addEventListener('pointermove',e=>{if(padDrag&&padDrag.id===e.pointerId){padDragMove(e);return;}
+  const cur=padPtr[e.pointerId];if(!cur)return;
   // a finger holding 重 that slides up taps 'up' (立棍), sliding down taps 'down' (戳棍 stance)
   const sw=padSwipe[e.pointerId];if(sw){const dy=e.clientY-sw.y,th=22*PAD_SCALE[SET.pad];
     if(dy<-th&&sw.g!=='up'){sw.g='up';cur.classList.add('up');cur.classList.remove('dn');press('up');release('up');}
@@ -1368,16 +1381,24 @@ addEventListener('pointermove',e=>{const cur=padPtr[e.pointerId];if(!cur)return;
   const b=padBtnAt(e.clientX,e.clientY);
   const dir=k=>k==='left'||k==='right';
   if(b&&b!==cur&&dir(b.dataset.k)&&dir(cur.dataset.k)){cur.classList.remove('down');release(cur.dataset.k);padPtr[e.pointerId]=b;b.classList.add('down');press(b.dataset.k);}});
-const padUp=e=>{const cur=padPtr[e.pointerId];if(!cur)return;cur.classList.remove('down','up','dn');release(cur.dataset.k);delete padPtr[e.pointerId];delete padSwipe[e.pointerId];};
+const padUp=e=>{if(padDrag&&padDrag.id===e.pointerId){padDragDrop();return;}
+  const cur=padPtr[e.pointerId];if(!cur)return;cur.classList.remove('down','up','dn');release(cur.dataset.k);delete padPtr[e.pointerId];delete padSwipe[e.pointerId];};
 addEventListener('pointerup',padUp);addEventListener('pointercancel',padUp);
 cv.addEventListener('pointerdown',ev=>{
   audioInit();if(touchUI&&ev.pointerType==='touch')lastDev='touch';const r=cv.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*W,y=(ev.clientY-r.top)/r.height*H;
-  for(let i=hitRects.length-1;i>=0;i--){const h=hitRects[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){h.act();return;}}
+  const h=hitAt(x,y,ev.pointerType==='mouse'?0:12/scale);if(h){h.act();return;}
   if(mode==='story'){storyInput('start');return;}
   if(mode==='title'||shopOpen||setOpen||mapPause||(ringPick&&!paused))return;
   if(paused){paused=false;return;}
   if(mode!=='play')startOrRetry();
 });
+// the hit area under a tap (stage units): the topmost one that holds the point; for a finger (tol > 0, about 12 CSS px) a miss
+// that lands just outside a button or in the gap between two rows still counts for the nearest one
+function hitAt(x,y,tol){
+  for(let i=hitRects.length-1;i>=0;i--){const h=hitRects[i];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h)return h;}
+  let best=null,bd=tol||0;
+  if(bd>0)for(let i=hitRects.length-1;i>=0;i--){const h=hitRects[i],dx=Math.max(h.x-x,0,x-h.x-h.w),dy=Math.max(h.y-y,0,y-h.y-h.h),d=Math.hypot(dx,dy);if(d<bd){bd=d;best=h;}}
+  return best;}
 // gamepad (Xbox layout, defaults in PAD_DEF): A jump, B dodge, X light, Y heavy, LB clone, RB spell, LT heal, RT spirit, Back interact; Start pause (fixed)
 let gpPrev={},gpSeen=false,gpBtn=[];
 function pollPad(){
@@ -1466,7 +1487,8 @@ const SET_ROWS=[
   {tab:0,name:'減少閃光',desc:'壓低全畫面閃白、狂暴紅光、低血量脈動與受傷閃爍（光敏感適用）',val:()=>onOff(SET.flash),ch:flip('flash','gunpo-flash')},
   {tab:0,name:'提示字體',desc:'教學提示、通知與字幕的字體大小',val:()=>SET.big?'大':'標準',ch:flip('big','gunpo-bigtext')},
   {tab:0,name:'傷害數字',desc:'命中與受傷時顯示數值',val:()=>onOff(SET.dmg),ch:flip('dmg','gunpo-dmgnum')},
-  {tab:0,name:'觸控按鈕大小',desc:touchUI?'畫面上的觸控按鍵':'僅在觸控裝置上顯示',val:()=>PAD_SIZES[SET.pad],ch:d=>{SET.pad=(SET.pad+d+3)%3;store.set('gunpo-padsize',String(SET.pad));}},
+  touchUI?{tab:0,name:'觸控配置',desc:'觸控按鍵的大小、不透明度，以及左右兩組按鍵的位置（拖曳擺放）',act:()=>openTouchCfg()}
+    :{tab:0,name:'觸控按鈕大小',desc:'僅在觸控裝置上顯示',val:()=>PAD_SIZES[SET.pad],ch:d=>{SET.pad=(SET.pad+d+3)%3;store.set('gunpo-padsize',String(SET.pad));}},
   {tab:0,name:'畫面效果',desc:'底片顆粒、色調、光束與地面霧氣（低：較省效能）',val:()=>SET.fx?'高':'低',ch:()=>{flip('fx','gunpo-fx')();if(AQ.lowered)AQ.off=true;}},
   {tab:1,name:'蓄力方式',desc:()=>SET.hold?'切換：按一下重棍開始蓄力，再按一下出棍（立棍、戳棍同樣）':'按住：按住重棍蓄力，放開出棍',val:()=>SET.hold?'切換':'按住',ch:flip('hold','gunpo-hold')},
   {tab:1,name:'手把震動',desc:()=>'受擊、識破、重擊命中、妖王變身與倒下時震動手把'+(gpSeen?'':'（目前未偵測到手把）'),val:()=>RUMBLE_N[SET.rumble],ch:d=>{cyc3('rumble','gunpo-rumble',d);buzzUntil=0;buzz('heavy');}},
@@ -1482,16 +1504,17 @@ const setRows=()=>SET_ROWS.filter(r=>r.tab===setTab);
 function setTabTo(t){setTab=(t+SET_TABS.length)%SET_TABS.length;if(setSel>=0)setSel=Math.min(setSel,setRows().length);}
 function settingsItem(){return{label:'設定',act:()=>{titleSub='settings';setSel=0;setTab=0;setPage='main';}};}
 function openPauseSettings(){setOpen=true;setSel=0;setTab=0;setPage='main';}
-function closeSettings(){keyCap=null;setPage='main';if(mode==='title')titleSub='main';else setOpen=false;}
+function closeSettings(){keyCap=null;setPage='main';padDragEnd();if(mode==='title')titleSub='main';else setOpen=false;}
 function applyVolumes(now){
   if(!ac||!musicBus)return;const m=.55*SET.music/100,f=SET.sfx/100;
   if(now){musicBus.gain.value=m;sfxBus.gain.value=f;}
   else{musicBus.gain.setTargetAtTime(m,ac.currentTime,.03);sfxBus.gain.setTargetAtTime(f,ac.currentTime,.03);}
 }
-function applySettings(){applyVolumes();pad.style.setProperty('--ps',PAD_SCALE[SET.pad]);}
+function applySettings(){applyVolumes();pad.style.setProperty('--ps',PAD_SCALE[SET.pad]);padLayout();}
 function setRow(r,d){r.ch(d);applySettings();}
 function settingsInput(k){
   if(setPage==='keys'){bindInput(k);return;}
+  if(setPage==='touch'){touchCfgInput(k);return;}
   sfx.menu(k,1);
   const R=setRows(),n=R.length,r=setSel>=0?R[setSel]:null;
   if(k==='up'||k==='jump')setSel=setSel<=-1?n:setSel-1;   // wraps through the tab bar (−1) and 返回 (n)
@@ -1504,8 +1527,9 @@ function settingsInput(k){
 }
 function drawSettings(){
   if(setPage==='keys'){drawBinds();return;}
+  if(setPage==='touch'){drawTouchCfg();return;}
   ctx.fillStyle='rgba(6,6,8,.72)';ctx.fillRect(0,0,W,H);
-  const R=setRows(),n=R.length,rh=touchUI?42:38,bh=rh-5,ty=Math.round(bh/2+6),pw=600,px=W/2-pw/2,ph=64+n*rh+94,py=Math.round((H-ph)/2),y0=py+64;   // eight rows a tab: fits the 540 stage with room to spare
+  const R=setRows(),n=R.length,rh=touchUI?46:38,bh=rh-5,ty=Math.round(bh/2+6),pw=600,px=W/2-pw/2,ph=64+n*rh+94,py=Math.round((H-ph)/2),y0=py+64;   // eight rows a tab: fits the 540 stage with room to spare
   ctx.fillStyle='rgba(20,17,14,.96)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.5)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
   ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 24px '+FONT;ctx.fillText('設定',px+24,py+38);
   SET_TABS.forEach((s,i)=>{const w=116,x=px+88+i*(w+8),y=py+12,on=setTab===i,f=on&&setSel===-1;
@@ -1517,7 +1541,7 @@ function drawSettings(){
   brushLine(px+20,py+56,px+pw-20,1,'rgba(217,164,65,.35)');
   R.forEach((r,i)=>{const y=y0+i*rh,sel=i===setSel,ax=px+pw-258,bx=px+pw-62,cx=(ax+48+bx)/2;
     if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,bh);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,bh);}
-    hitRects.push({x:px+10,y,w:pw-20,h:bh,act:()=>{const was=setSel===i;setSel=i;if(r.act)r.act();else if(touchUI&&was&&!r.bar)setRow(r,1);}});   // touch: tapping the selected row again changes it
+    hitRects.push({x:px+10,y,w:pw-20,h:bh,tag:'setRow'+i,act:()=>{const was=setSel===i;setSel=i;if(r.act)r.act();else if(touchUI&&was&&!r.bar)setRow(r,1);}});   // touch: tapping the selected row again changes it
     ctx.textAlign='left';ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 16px '+FONT;ctx.fillText(r.name,px+28,y+ty);
     if(r.act){ctx.textAlign='right';ctx.fillStyle=sel?'#ffe6a0':'rgba(201,191,168,.6)';ctx.font='900 17px '+FONT;ctx.fillText('›',px+pw-30,y+ty);return;}
     if(r.bar){const v=r.bar()/10;for(let s=0;s<10;s++){ctx.fillStyle=s<v?'#d9a441':'rgba(217,164,65,.18)';ctx.fillRect(px+150+s*13,y+ty-9,11,7);}}
@@ -1536,6 +1560,105 @@ function drawSettings(){
   hitRects.push({x:px+10,y:ly,w:pw-20,h:40,act:closeSettings});
   ctx.fillStyle='rgba(201,191,168,.6)';
   fitText(dev()==='touch'?'輕觸分頁切換，輕觸 ◀ ▶ 調整（再點一下選中的項目也可切換），輕觸返回離開':navHint({ud:'選擇',lr:'調整',ok:'確定',back:'返回'})+'　設定自動儲存',W/2,py+ph-10,pw-24,12);
+}
+// ---- 觸控配置 (touch devices: 設定 › 聲音與畫面 › 觸控配置): button size (SET.pad, gunpo-padsize), opacity, and where the two clusters sit.
+// gunpo-touch = {o: opacity level, l: [left, bottom] of the ◀ ▶ cluster, r: [right, bottom] of the action cluster}, each a fraction of the
+// viewport, null = the stock CSS place. Anything unreadable falls back to the defaults, which are exactly the pad as it always was.
+const TOUCH_OP=[1,.8,.6,.4];
+function touchLoad(){let v=null;try{v=JSON.parse(store.get('gunpo-touch')||'null');}catch(e){v=null;}
+  if(!v||typeof v!=='object')v={};
+  const pt=a=>Array.isArray(a)&&a.length===2&&a.every(n=>typeof n==='number'&&isFinite(n)&&n>=0&&n<=1)?[a[0],a[1]]:null;
+  return {o:Number.isInteger(v.o)&&v.o>=0&&v.o<TOUCH_OP.length?v.o:0,l:pt(v.l),r:pt(v.r)};}
+const TL=touchLoad();
+function touchSave(){if(!TL.o&&!TL.l&&!TL.r)store.del('gunpo-touch');else store.set('gunpo-touch',JSON.stringify({o:TL.o,l:TL.l,r:TL.r}));}
+const padL=pad.querySelector('.grp.l'),padR=pad.querySelector('.grp.r');
+// the clusters must leave these uncovered (stage units): the HUD corner and the hint line along the top; the bottom middle, where the
+// 妖王血條, the shrine prompt and the subtitles sit. Plus the ‖ button. Only custom places are checked: the stock layout already clears them.
+const PAD_KEEP=[{x:0,y:0,w:W,h:150,n:'狀態列 · 提示'},{x:220,y:428,w:520,h:112,n:'妖王血條 · 字幕'}];
+// the CSS sizes with every button shown (the 1.5px borders snap to whole device pixels): k = button sizes, w / h = the cluster
+function padDims(){const s=PAD_SCALE[SET.pad],d=window.devicePixelRatio||1,e=2*Math.max(1,Math.floor(1.5*d))/d,sk=46*s+e,mb=62*s+e,big=72*s+e;
+  return{sw:4*sk+24,sh:sk,mw:2*mb+8,mh:2*mb+8,lw:2*big+10,lh:big};}
+function padBox(side){const D=padDims();return side==='l'?{w:D.lw,h:D.lh}:{w:Math.max(D.sw,D.mw),h:D.sh+8+D.mh};}
+function padDef(side){const b=padBox(side);return{x:side==='l'?16:innerWidth-16-b.w,y:innerHeight-12-b.h,w:b.w,h:b.h};}
+function padPos(side,p){const b=padBox(side);return{x:side==='l'?p[0]*innerWidth:innerWidth-p[0]*innerWidth-b.w,y:innerHeight-p[1]*innerHeight-b.h,w:b.w,h:b.h};}
+const padFrac=(side,b)=>[clamp((side==='l'?b.x:innerWidth-b.x-b.w)/innerWidth,0,1),clamp((innerHeight-b.y-b.h)/innerHeight,0,1)];
+function padZones(){const r=cv.getBoundingClientRect(),s=r.width/W,z=PAD_KEEP.map(k=>({x:r.left+k.x*s,y:r.top+k.y*s,w:k.w*s,h:k.h*s}));
+  const pb=padDims().sh;z.push({x:innerWidth-16-pb-8,y:0,w:pb+24,h:10+pb+8});return z;}
+const boxHit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+// a cluster as the rects its buttons fill: ◀ ▶ is one row; the action cluster is the skills row over the right-aligned 2×2 grid
+function padParts(side,b){if(side==='l')return[b];const D=padDims();
+  return[{x:b.x+b.w-D.sw,y:b.y,w:D.sw,h:D.sh},{x:b.x+b.w-D.mw,y:b.y+D.sh+8,w:D.mw,h:D.mh}];}
+const padObst=side=>{const o=side==='l'?'r':'l';return[...padZones(),...padParts(o,TL[o]?padPos(o,TL[o]):padDef(o))];};
+const padClash=(side,b,ob)=>{const out=[];for(const p of padParts(side,b))for(const o of ob)if(boxHit(p,o))out.push([p,o]);return out;};
+const padClampVP=b=>({x:clamp(b.x,0,Math.max(0,innerWidth-b.w)),y:clamp(b.y,0,Math.max(0,innerHeight-b.h)),w:b.w,h:b.h});
+// the nearest free spot to `want`: on screen, clear of the kept zones and of the other cluster (null if there is none)
+function padFit(side,want){
+  const ob=padObst(side);let cand=[padClampVP(want)],best=null,bd=1e9;
+  for(let depth=0;depth<3&&cand.length&&!best;depth++){const next=[];
+    for(const b of cand){const hs=padClash(side,b,ob);
+      if(!hs.length){const d=Math.hypot(b.x-want.x,b.y-want.y);if(d<bd){bd=d;best=b;}continue;}
+      for(const [p,o] of hs)for(const [dx,dy] of [[o.x-p.x-p.w-1,0],[o.x+o.w+1-p.x,0],[0,o.y-p.y-p.h-1],[0,o.y+o.h+1-p.y]])next.push(padClampVP({x:b.x+dx,y:b.y+dy,w:b.w,h:b.h}));}
+    cand=next.slice(0,400);}
+  return best;}
+function padSet(el,side,b){if(!b){el.style.left=el.style.right=el.style.bottom='';return;}
+  if(side==='l')el.style.left=Math.round(b.x)+'px';else el.style.right=Math.round(innerWidth-b.x-b.w)+'px';el.style.bottom=Math.round(innerHeight-b.y-b.h)+'px';}
+function padLayout(){
+  pad.style.setProperty('--po',TOUCH_OP[TL.o]);
+  for(const side of ['l','r']){const el=side==='l'?padL:padR;if(padDrag&&padDrag.side===side)continue;
+    padSet(el,side,TL[side]?padFit(side,padPos(side,TL[side])):null);}}   // re-checked on every screen size (a turned phone, a resized window)
+addEventListener('resize',()=>padLayout());
+let padDrag=null,tcSel=0;
+function padDragStart(e){const g=e.target.closest&&e.target.closest('.grp');if(!g)return;e.preventDefault();
+  const side=g===padL?'l':'r',r=g.getBoundingClientRect();padDrag={id:e.pointerId,side,el:g,dx:e.clientX-r.left,dy:e.clientY-r.top,moved:0};g.classList.add('drag');}
+function padDragMove(e){const D=padDrag,bx=padBox(D.side),b=padClampVP({x:e.clientX-D.dx,y:e.clientY-D.dy,w:bx.w,h:bx.h});D.b=b;D.moved=1;
+  padSet(D.el,D.side,b);D.el.classList.toggle('bad',padClash(D.side,b,padObst(D.side)).length>0);}
+function padDragDrop(){const D=padDrag;if(!D)return;padDragEnd();if(!D.moved||!D.b)return;
+  const q=padFit(D.side,D.b);
+  if(q){TL[D.side]=padFrac(D.side,q);touchSave();if(Math.hypot(q.x-D.b.x,q.y-D.b.y)>2)toast('已移到最近的空位（不蓋住血條與提示）');}
+  else toast('這裡放不下，已放回原位');
+  padLayout();}
+function padDragEnd(){if(padDrag)padDrag.el.classList.remove('drag','bad');padDrag=null;}
+const TC_ROWS=[{name:'按鈕大小',val:()=>PAD_SIZES[SET.pad],ch:d=>{SET.pad=(SET.pad+d+3)%3;store.set('gunpo-padsize',String(SET.pad));}},
+  {name:'不透明度',val:()=>Math.round(TOUCH_OP[TL.o]*100)+'%',ch:d=>{TL.o=(TL.o+d+TOUCH_OP.length)%TOUCH_OP.length;touchSave();}}];
+function openTouchCfg(){setPage='touch';tcSel=0;padDragEnd();}
+function closeTouchCfg(){padDragEnd();setPage='main';}
+function touchReset(){SET.pad=1;store.del('gunpo-padsize');TL.o=0;TL.l=TL.r=null;touchSave();applySettings();toast('觸控配置已重設');}
+function touchCfgInput(k){   // 0 size, 1 opacity, 2 重設, 3 完成
+  sfx.menu(k,1);
+  if(k==='up'||k==='jump')tcSel=(tcSel+3)%4;
+  else if(k==='down')tcSel=(tcSel+1)%4;
+  else if(k==='left'||k==='right'){if(tcSel<2)setRow(TC_ROWS[tcSel],k==='left'?-1:1);else tcSel=tcSel===2?3:2;}
+  else if(k==='start'||k==='attack'){if(tcSel<2)setRow(TC_ROWS[tcSel],1);else if(tcSel===2)touchReset();else closeTouchCfg();}
+  else if(k==='dodge'||k==='pause'||k==='heal')closeTouchCfg();
+}
+let tcSpot=null;
+function tcPanelSpot(pw,ph){const r=cv.getBoundingClientRect(),s=r.width/W,cl=[padL,padR].map(e=>{const q=e.getBoundingClientRect();return{x:(q.left-r.left)/s-8,y:(q.top-r.top)/s-8,w:q.width/s+16,h:q.height/s+16};});
+  for(const [cx,y] of [[W/2,156],[W/2-60,156],[W/2+60,156],[W/2,96],[W/2-60,96],[W/2+60,96],[W/2,24],[W/2-60,24],[W/2+60,24]]){const b={x:cx-pw/2,y,w:pw,h:ph};if(!cl.some(c=>c.w>16&&boxHit(b,c)))return[b.x,b.y];}
+  return[W/2-pw/2,156];}
+function drawTouchCfg(){
+  ctx.fillStyle='rgba(6,6,8,.5)';ctx.fillRect(0,0,W,H);
+  ctx.save();ctx.setLineDash([7,5]);ctx.lineWidth=1.5;ctx.textAlign='center';ctx.font='500 13px '+FONT;
+  PAD_KEEP.forEach((k,i)=>{ctx.fillStyle='rgba(184,50,42,.13)';ctx.fillRect(k.x,k.y,k.w,k.h);ctx.strokeStyle='rgba(224,97,79,.55)';ctx.strokeRect(k.x+1,k.y+1,k.w-2,k.h-2);
+    ctx.fillStyle='rgba(240,170,150,.85)';ctx.fillText('按鍵不會蓋住這裡：'+k.n,k.x+k.w/2,i?k.y+k.h-14:k.y+k.h-12);});
+  ctx.restore();
+  const pw=320,ph=254;if(!padDrag||!tcSpot)tcSpot=tcPanelSpot(pw,ph);const px=tcSpot[0],py=tcSpot[1];
+  ctx.fillStyle='rgba(20,17,14,.95)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.5)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
+  ctx.textAlign='center';ctx.fillStyle='#efe6d2';ctx.font='900 21px '+FONT;ctx.fillText('觸控配置',W/2,py+30);
+  ctx.fillStyle='rgba(255,214,140,.9)';fitText('拖曳虛線框裡的按鍵群組，放到順手的位置',W/2,py+52,pw-24,13);
+  TC_ROWS.forEach((r,i)=>{const y=py+64+i*52,sel=tcSel===i,bh=46,ax=px+150,bx=px+pw-12-52;
+    if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,bh);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,bh);}
+    hitRects.push({x:px+10,y,w:pw-20,h:bh,tag:'tcRow'+i,act:()=>{tcSel=i;}});
+    ctx.textAlign='left';ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 16px '+FONT;ctx.fillText(r.name,px+24,y+29);
+    [[ax,'◀',-1],[bx,'▶',1]].forEach(([x,g,d])=>{ctx.fillStyle=sel?'rgba(217,164,65,.2)':'rgba(8,8,10,.5)';ctx.fillRect(x,y,52,bh);
+      ctx.strokeStyle=sel?'rgba(217,164,65,.7)':'rgba(217,164,65,.28)';ctx.strokeRect(x+.5,y+.5,51,bh-1);
+      ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(g,x+26,y+29);
+      hitRects.push({x,y,w:52,h:bh,tag:'tc'+(d<0?'Dec':'Inc')+i,act:()=>{tcSel=i;setRow(r,d);}});});
+    ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 17px '+FONT;ctx.fillText(r.val(),(ax+52+bx)/2,y+29);});
+  [['重設',touchReset,2],['完成',closeTouchCfg,3]].forEach(([s,f,i],j)=>{const w=138,x=W/2-w-6+j*(w+12),y=py+ph-80,sel=tcSel===i;
+    ctx.fillStyle=sel?'rgba(217,164,65,.22)':'rgba(255,255,255,.04)';ctx.fillRect(x,y,w,46);ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.35)';ctx.lineWidth=sel?1.5:1;ctx.strokeRect(x+.5,y+.5,w-1,45);
+    ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 17px '+FONT;ctx.fillText(s,x+w/2,y+29);
+    hitRects.push({x,y,w,h:46,tag:i===2?'tcReset':'tcDone',act:()=>{tcSel=i;f();}});});
+  ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;ctx.textAlign='center';ctx.fillText('設定自動儲存　重設：大小「中」、不透明度 100%、原本位置',W/2,py+ph-12);
 }
 applySettings();
 // ---- 按鍵設定: 鍵盤 / 手把 tabs. Pick a slot, press the new key (Esc cancels, Backspace clears the slot).
@@ -6050,6 +6173,20 @@ function ngTitleSeal(x,y,h,ng,sel){   // 繼續旅程 into a 二周目+ save: a 
   const t=ngName(ng);ctx.save();ctx.font='900 12px '+FONT;const w=ctx.measureText(t).width+12;ctx.fillStyle='#a3261c';ctx.fillRect(x,y+2,w,h-4);
   ctx.strokeStyle='rgba(243,228,208,.55)';ctx.lineWidth=1;ctx.strokeRect(x+2.5,y+4.5,w-5,h-9);ctx.fillStyle='#f3e4d0';ctx.textAlign='left';ctx.fillText(t,x+6,y+h/2+4.5);
   if(sel){ctx.fillStyle='rgba(224,120,96,.9)';ctx.font='500 12px '+FONT;ctx.fillText('精英現身 · 三王新招',x+w+8,y+h/2+4.5);}ctx.restore();}
+// the title menu on a touch screen: the first item (開始 / 繼續旅程) across the top, the rest in two columns, every button 42 high
+// (≥ 28 px on a 360 px tall phone); one line of the touch controls above
+function titleTouch(items,line){
+  ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.textAlign='center';ctx.fillText(line,W/2+40,240);
+  const cx=W/2+40,tw=500,cw=244,gp=12,bh=42,pitch=48,y0=252,rest=items.length-1;
+  items.forEach((it,i)=>{let x,w,y;
+    if(!i){x=cx-tw/2;w=tw;y=y0;}else{const r=Math.floor((i-1)/2),c=(i-1)%2,solo=c===0&&i===items.length-1;w=cw;x=solo?cx-cw/2:cx-tw/2+c*(cw+gp);y=y0+(r+1)*pitch;}
+    const sel=i===titleSel;
+    ctx.fillStyle=sel?'rgba(217,164,65,.16)':'rgba(8,8,10,.45)';ctx.fillRect(x,y,w,bh);
+    ctx.strokeStyle=sel?'rgba(217,164,65,.8)':'rgba(217,164,65,.28)';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,bh-1);
+    ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.textAlign='center';fitText(it.label,x+w/2,y+28,w-18,18,900);
+    if(i===0&&saveCache&&saveCache.ng)ngTitleSeal(x+w+8,y,bh,saveCache.ng,sel);
+    hitRects.push({x,y,w,h:bh,tag:'title'+i,act:()=>{titleSel=i;it.act();}});});
+  ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 13px '+FONT;ctx.textAlign='center';ctx.fillText('輕觸選項開始',cx,y0+Math.ceil(rest/2)*pitch+bh+24);}
 function fmtTime(s){return Math.floor(s/60)+'分'+String(Math.floor(s%60)).padStart(2,'0')+'秒';}
 function drawTitle(){
   drawDusk(clock*30,false,true);drawGround(clock*30);
@@ -6063,7 +6200,9 @@ function drawTitle(){
     const lines=dev()==='touch'?['◀ ▶ 移動　躍 跳躍　閃 閃避　棍 輕棍　按住 重 蓄力','空中 棍 迴旋、重 落棍　化 分身　定 定身　魄 精魄　葫 回血','按住 重 上滑 立棍、下滑 戳棍（土地祠修習）　‖ 暫停']
       :[moveL()+' 移動　'+jumpL()+' 跳躍　'+kl('dodge',1)+' 閃避　蓄力時 '+kl('up')+' 立棍',kl('attack')+' 輕棍四段　'+kl('heavy')+' '+(SET.hold?'按一下':'按住')+'蓄力重棍　'+kl('down')+' + '+kl('heavy')+' 戳棍　空中 '+kl('attack')+' 迴旋、'+kl('heavy')+' 落棍',
         kl('spell')+' 定身術　'+kl('clone')+' 分身術　'+kl('spirit')+' 精魄　'+kl('heal')+' 葫蘆　'+kl('interact')+' 土地祠修習　'+kl('pause')+' 暫停'];
-    const items=mainItems(),cpt=items.length>4,sev=items.length>6,tsev=sev&&dev()==='touch',gap=tsev?34:sev?28:items.length>5?31:cpt?34:42,bh=gap-4,y0=tsev?262:sev?314:cpt?320:352,by=tsev?22:sev?18:items.length>5?20:cpt?22:26;titleSel=clamp(titleSel,0,items.length-1);   // seven rows: a save plus 百妖擂台
+    const items=mainItems();titleSel=clamp(titleSel,0,items.length-1);
+    if(dev()==='touch'&&items.length>4){titleTouch(items,lines[0]);return;}   // phones: two columns of finger-sized buttons
+    const cpt=items.length>4,sev=items.length>6,tsev=sev&&dev()==='touch',gap=tsev?34:sev?28:items.length>5?31:cpt?34:42,bh=gap-4,y0=tsev?262:sev?314:cpt?320:352,by=tsev?22:sev?18:items.length>5?20:cpt?22:26;titleSel=clamp(titleSel,0,items.length-1);   // seven rows: a save plus 百妖擂台
     ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;if(!tsev)lines.forEach((l,i)=>ctx.fillText(l,W/2+40,(sev?240:cpt?248:256)+i*(sev?21:cpt?22:24)));
     items.forEach((it,i)=>{const yy=y0+i*gap,sel=i===titleSel;
       ctx.fillStyle=sel?'rgba(217,164,65,.16)':'rgba(8,8,10,.4)';ctx.fillRect(W/2+40-180,yy-by,360,bh);
@@ -6262,6 +6401,7 @@ function drawShop(){
   ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 12px '+FONT;ctx.fillText('靈蘊',px+pw-108,py+39);
   if(shopTalk){ctx.textAlign='left';ctx.fillStyle='rgba(201,191,168,.85)';ctx.font='500 13px '+FONT;ctx.fillText(shopTalk,px+26,py+64);}
   if(shopTab===1){drawRelicShop(px,py,pw,ph);return;}
+  if(touchUI){shopTouch(px,py,pw,ph);return;}
   const y0=py+76,rh=n>9?31:34,ty=Math.round(rh*.6);
   UPG.forEach((it,i)=>{const y=y0+i*rh,lv=run.up[it.id]||0,maxed=lv>=it.max,c=upgCost(it,lv),sel=i===shopSel;
     if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,rh-4);}
@@ -6278,6 +6418,28 @@ function drawShop(){
   hitRects.push({x:px+10,y:ly+4,w:pw-20,h:rh-4,act:closeShop});
   ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
   if(!toastMsg)ctx.fillText(dev()==='touch'?'輕觸選取，再輕觸一次修習　輕觸上方「法寶」切換':dev()==='pad'?navHint({ud:'選擇',lr:'分頁',ok:'修習',back:'離開'}):navHint({ud:'選擇',lr:'分頁'})+'　'+klk('attack')+' / Enter 修習　Esc / '+klk('interact')+' 離開',W/2,py+ph-12); // the purchase toast takes this line
+}
+// 修習 on a touch screen: two columns of finger-sized cards (46 high), the selected one's full text under them, then 離開
+function shopTouch(px,py,pw,ph){
+  const n=UPG.length,rows=Math.ceil(n/2),cw=(pw-36)/2,rh=52,y0=py+74;
+  UPG.forEach((it,i)=>{const c=Math.floor(i/rows),x=px+12+c*(cw+12),y=y0+(i%rows)*rh,lv=run.up[it.id]||0,maxed=lv>=it.max,cost=upgCost(it,lv),sel=i===shopSel;
+    ctx.fillStyle=sel?'rgba(217,164,65,.16)':'rgba(255,255,255,.035)';ctx.fillRect(x,y,cw,rh-6);
+    ctx.strokeStyle=sel?'rgba(217,164,65,.8)':'rgba(217,164,65,.2)';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,cw-1,rh-7);
+    ctx.textAlign='left';ctx.fillStyle=maxed?'#9a8a6a':'#ffd36b';ctx.font='900 16px '+FONT;ctx.fillText(it.name,x+12,y+20);
+    for(let k=0;k<it.max;k++){ctx.strokeStyle='rgba(217,164,65,.7)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x+60+k*12,y+15,4.2,0,Math.PI*2);ctx.stroke();if(k<lv){ctx.fillStyle='#ffd36b';ctx.fill();}}
+    ctx.fillStyle='#c9bfa8';fitText(it.desc,x+12,y+39,cw-24,12);
+    ctx.textAlign='right';ctx.font='900 14px '+FONT;
+    if(maxed){ctx.fillStyle='#9a8a6a';ctx.fillText('圓滿',x+cw-12,y+20);}
+    else{ctx.fillStyle=run.ess>=cost?'#ffe6a0':'#8a5a4a';ctx.fillText(cost,x+cw-12,y+20);essIcon(x+cw-12-ctx.measureText(String(cost)).width-10,y+15,5);}
+    hitRects.push({x,y,w:cw,h:rh-6,tag:'upg'+i,act:()=>{if(shopSel!==i){shopSel=i;return;}buy(i);}});});
+  const ly=y0+rows*rh,it=UPG[shopSel],sel=shopSel===n;
+  ctx.textAlign='center';ctx.fillStyle='rgba(255,214,140,.92)';if(it)fitText(it.name+'　'+it.desc,W/2,ly+14,pw-40,14);
+  const bw=240,bx=W/2-bw/2,by=ly+26;ctx.fillStyle=sel?'rgba(217,164,65,.18)':'rgba(255,255,255,.04)';ctx.fillRect(bx,by,bw,44);
+  ctx.strokeStyle=sel?'#d9a441':'rgba(217,164,65,.35)';ctx.strokeRect(bx+.5,by+.5,bw-1,43);
+  ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText('離開',W/2,by+28);
+  hitRects.push({x:bx,y:by,w:bw,h:44,tag:'shopLeave',act:closeShop});
+  ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
+  if(!toastMsg)ctx.fillText('輕觸選取，再輕觸一次修習　輕觸上方「法寶」切換',W/2,py+ph-12);
 }
 function drawOverlay(){
   if(mode==='dead'&&run.ring){if(deadT>.6)drawRingRes();}   // 百妖擂台 result screen
@@ -6322,7 +6484,13 @@ function drawOverlay(){
     ctx.font='500 '+(rows.length>12?15:16)+'px '+FONT;rows.forEach((r,i)=>{ctx.textAlign='right';ctx.fillStyle=r[2]?'rgba(217,164,65,.5)':'#d9a441';ctx.fillText(r[0],W/2-16,ry+i*rh);ctx.textAlign='left';ctx.fillStyle=r[2]?'rgba(201,191,168,.5)':'#c9bfa8';ctx.fillText(r[1],W/2+16,ry+i*rh);});
     // 繼續 / 設定 / 回到標題: ↑ ↓ (pauseSel) and Enter on keyboard and pad, a tap on touch
     const go=T?'輕觸畫面繼續':dev()==='pad'?'繼續（Start）　十字鍵選擇　'+klp('attack')+' 確定':'繼續（Esc）　'+navKey('up','ArrowUp')+' / '+navKey('down','ArrowDown')+' 選擇　Enter 確定';
-    [[go,448],['設定',484],[run.dojo?'離開修行場，回到標題':run.ring?'結束本場，返回擂台選單':run.rush?'返回挑戰選單':'回到標題（進度停在上次存檔）',520]].forEach(([s,y],i)=>{const on=!T&&pauseSel===i;
+    const quit=run.dojo?'離開修行場，回到標題':run.ring?'結束本場，返回擂台選單':run.rush?'返回挑戰選單':'回到標題（進度停在上次存檔）';
+    if(T){   // touch: the three choices side by side, each 46 high (≥ 30 px on a phone)
+      ctx.font='500 15px '+FONT;const L=[['繼續',0],['設定',1],[quit,2]],ws=L.map(([s])=>Math.max(120,ctx.measureText(s).width+48)),tot=ws.reduce((a,c)=>a+c,0)+16*(L.length-1);
+      let x=W/2-tot/2;L.forEach(([s,i],j)=>{const w=ws[j],y=458;inkPanel(x,y,w,46);ctx.font='500 15px '+FONT;ctx.fillStyle=i===2?'#c9bfa8':'#e9dfc8';ctx.textAlign='center';ctx.fillText(s,x+w/2,y+29);
+        hitRects.push({x,y,w,h:46,tag:'pause'+i,act:()=>{pauseSel=i;PAUSE_ACTS[i]();}});x+=w+16;});
+      ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;ctx.fillText('輕觸畫面空白處也可繼續',W/2,528);}
+    else [[go,448],['設定',484],[quit,520]].forEach(([s,y],i)=>{const on=!T&&pauseSel===i;
       const r=panelText(s,y,on?'#ffe6a0':i===2?'#c9bfa8':'#e9dfc8',15,()=>{pauseSel=i;PAUSE_ACTS[i]();});
       if(on){ctx.strokeStyle='#d9a441';ctx.lineWidth=1.5;ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);}});
     drawMapPauseBtn();}
@@ -6810,22 +6978,22 @@ function drawDojo(){
 }
 function drawDojoMenu(){
   ctx.fillStyle='rgba(6,6,8,.72)';ctx.fillRect(0,0,W,H);
-  const n=DOJO_ROWS.length,px=W/2-300,py=26,pw=600,rh=37,y0=py+62,ph=62+n*rh+56;
+  const n=DOJO_ROWS.length,T=touchUI,px=W/2-300,py=T?4:26,pw=600,rh=T?42:37,y0=py+(T?58:62),ph=(T?58:62)+n*rh+(T?52:56),ty=T?25:22;   // touch: taller rows (≥ 28 px on a phone)
   ctx.fillStyle='rgba(20,17,14,.96)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.5)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
   ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 24px '+FONT;ctx.fillText('修行設定',px+24,py+40);
   ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;ctx.fillText('修行場不存檔，也不計紀錄與成就',px+138,py+39);
   ctx.textAlign='right';ctx.fillStyle='#c9bfa8';ctx.font='900 15px '+FONT;ctx.fillText('繼續修行 ›',px+pw-22,py+39);hitRects.push({x:px+pw-130,y:py+12,w:120,h:40,act:closeDojoUI});
   DOJO_ROWS.forEach((r,i)=>{const y=y0+i*rh,sel=i===dojoSel,ax=px+pw-262,bx=px+pw-66,cx=(ax+48+bx)/2,bh=rh-5;
     if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,bh);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,bh);}
-    ctx.textAlign='left';ctx.fillStyle=r.act?(sel?'#ffe6a0':'#d9cfb8'):(sel?'#ffe6a0':'#e9dfc8');ctx.font='900 17px '+FONT;ctx.fillText(r.name,px+28,y+22);
+    ctx.textAlign='left';ctx.fillStyle=r.act?(sel?'#ffe6a0':'#d9cfb8'):(sel?'#ffe6a0':'#e9dfc8');ctx.font='900 17px '+FONT;ctx.fillText(r.name,px+28,y+ty);
     hitRects.push({x:px+10,y,w:pw-20,h:bh,act:()=>{if(r.act&&(touchUI||dojoSel===i))r.act();else if(!r.act&&dojoSel===i&&touchUI)r.ch(1);dojoSel=i;}});
-    if(r.act){ctx.textAlign='right';ctx.fillStyle=sel?'#ffe6a0':'rgba(201,191,168,.6)';ctx.font='900 17px '+FONT;ctx.fillText('›',px+pw-30,y+22);return;}
+    if(r.act){ctx.textAlign='right';ctx.fillStyle=sel?'#ffe6a0':'rgba(201,191,168,.6)';ctx.font='900 17px '+FONT;ctx.fillText('›',px+pw-30,y+ty);return;}
     ctx.textAlign='center';ctx.lineWidth=1;
     [[ax,'◀',-1],[bx,'▶',1]].forEach(([x,gl,d])=>{ctx.fillStyle=sel?'rgba(217,164,65,.2)':'rgba(8,8,10,.5)';ctx.fillRect(x,y,48,bh);
       ctx.strokeStyle=sel?'rgba(217,164,65,.7)':'rgba(217,164,65,.28)';ctx.strokeRect(x+.5,y+.5,47,bh-1);
-      ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(gl,x+24,y+22);
+      ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText(gl,x+24,y+ty);
       hitRects.push({x,y,w:48,h:bh,act:()=>{dojoSel=i;r.ch(d);}});});
-    ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 17px '+FONT;ctx.fillText(r.val(),cx,y+22);});
+    ctx.fillStyle=sel?'#ffe6a0':'#e9dfc8';ctx.font='900 17px '+FONT;ctx.fillText(r.val(),cx,y+ty);});
   const r=DOJO_ROWS[dojoSel];ctx.textAlign='center';ctx.fillStyle='rgba(255,214,140,.9)';ctx.font='500 13px '+FONT;ctx.fillText(r.desc(),W/2,y0+n*rh+18);
   ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
   ctx.fillText(dev()==='touch'?'輕觸 ◀ ▶ 調整，輕觸項目執行，右上「繼續修行」返回':navHint({ud:'選擇',lr:'調整',ok:'確定'})+'　'+(dev()==='pad'?klp('dodge')+' / '+klp('interact'):'Esc / '+klk('interact'))+' 返回',W/2,py+ph-12);
@@ -8763,12 +8931,13 @@ function loreDraw(id,cx,by,th){
 function drawLore(){
   drawLoreTabs();if(loreTab===1){drawAch();return;}if(loreTab===2){drawStats();return;}if(loreTab===3){drawRelicBook();return;}if(loreTab===4){drawMapBook(false);return;}
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('已錄 '+loreCount()+' / '+LORE.length+'　擊敗妖怪即可收錄',W/2,98);
-  const rh=Math.min(37,Math.floor(372/LORE.length)),fs=rh<24?14:rh<30?15:16; // the list fits the 372px panel height (17 pages -> 21px rows)
-  LORE.forEach((l,i)=>{const y=114+i*rh,sel=i===loreSel,has=loreHas(l.id);
-    if(sel){ctx.fillStyle='rgba(217,164,65,.16)';ctx.fillRect(40,y,232,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(40,y,3,rh-4);}
-    ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#e9dfc8'):'rgba(201,191,168,.4)';ctx.font=(sel?'900':'500')+' '+fs+'px '+FONT;ctx.fillText(has?l.name:'？？？',58,y+rh/2+3+fs*.13);
-    if(l.where){ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 11px '+FONT;ctx.fillText(l.where===4&&!has?'？？？':CH[l.where].name,262,y+rh/2+4);}
-    hitRects.push({x:28,y:y-2,w:256,h:rh,act:()=>{loreSel=i;}});});
+  // the list fits the 372px panel height (17 pages -> 21px rows); on a touch screen it runs in two columns of finger-sized rows
+  const cols=touchUI&&LORE.length>9?2:1,per=Math.ceil(LORE.length/cols),rh=Math.min(cols>1?42:37,Math.floor(372/per)),fs=rh<24?14:rh<30?15:16,cw=Math.floor(256/cols);
+  LORE.forEach((l,i)=>{const c=Math.floor(i/per),x0=28+c*cw,y=114+(i%per)*rh,sel=i===loreSel,has=loreHas(l.id),lx=cols>1?x0+12:40,rx=cols>1?x0+cw-8:262;
+    if(sel){ctx.fillStyle='rgba(217,164,65,.16)';ctx.fillRect(lx,y,rx-lx+10,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(lx,y,3,rh-4);}
+    ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#e9dfc8'):'rgba(201,191,168,.4)';ctx.font=(sel?'900':'500')+' '+fs+'px '+FONT;ctx.fillText(has?l.name:'？？？',lx+(cols>1?10:18),y+rh/2+3+fs*.13);
+    if(l.where){ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 11px '+FONT;ctx.fillText(l.where===4&&!has?'？？？':CH[l.where].name,rx,y+rh/2+4);}
+    hitRects.push({x:x0,y:y-2,w:cw,h:rh,tag:'lore'+i,act:()=>{loreSel=i;}});});
   const px=292,py=112,pw=628,ph=372,L=LORE[loreSel],has=loreHas(L.id);
   ctx.fillStyle='rgba(20,17,14,.92)';ctx.fillRect(px,py,pw,ph);ctx.strokeStyle='rgba(217,164,65,.4)';ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,pw-1,ph-1);
   const gl=ctx.createRadialGradient(px+160,py+230,10,px+160,py+230,180);gl.addColorStop(0,'rgba(217,164,65,.12)');gl.addColorStop(1,'rgba(217,164,65,0)');ctx.fillStyle=gl;ctx.fillRect(px+1,py+1,320,ph-50);
@@ -8786,7 +8955,7 @@ function drawLore(){
     ctx.fillStyle='rgba(255,214,140,.92)';ctx.font='500 13px '+FONT;wrapText('應對　'+L.tip,px+22,py+ph-22,pw-44,19);
   }else if(L.where){ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText(L.where===4?'出沒於：？？？（走完旅程之後，回頭看看）':'出沒於：'+CH[L.where].name+' '+CH[L.where].place,tx,py+130);}
   ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;
-  ctx.fillText(touchUI?'輕觸左側名錄翻閱 · 上方分頁切換':navHint({ud:'翻閱',lr:'切換分頁',back:'返回'}),W/2,516);
+  ctx.fillText(touchUI?'輕觸左側名錄或 ‹ › 翻閱 · 上方分頁切換':navHint({ud:'翻閱',lr:'切換分頁',back:'返回'}),W/2,516);
   ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
 }
 
@@ -9373,7 +9542,8 @@ function warmPlan(){
 }
 function render(){
   hitRects=[];tutCardY=0;
-  if(touchUI)pad.classList.toggle('menu',mode!=='play'||paused||shopOpen||!!ringPick);
+  if(touchUI){pad.classList.toggle('menu',mode!=='play'||paused||shopOpen||!!ringPick);
+    const ed=setPage==='touch'&&(mode==='title'?titleSub==='settings':paused&&setOpen);if(!ed&&padDrag)padDragEnd();pad.classList.toggle('edit',ed);}   // 觸控配置 editor
   ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);warmPlan();warmTick();   // pre-build caches that are about to be needed (warmDraw)
   if(mode==='title'||mode==='story')ctx.clearRect(0,0,W,H);   // in play the opaque sky + ground repaint every pixel
   if(mode==='title'){drawTitle();if(titleSub!=='lore')drawAmbient(false);if(SET.fx)grainFx(.04);if(toastMsg)panelText(toastMsg.text,hs(26),'#e9dfc8',hs(14));return;}
@@ -9494,6 +9664,10 @@ Object.defineProperties(window.__game,{keys:{get:()=>KB},padKeys:{get:()=>PADB},
   bind:{get:()=>({tab:bindTab,r:bindR,c:bindC,s:bindS,msg:bindMsg&&bindMsg.text})},pauseSel:{get:()=>pauseSel},shakeLv:{get:()=>shakeLv},SET:{value:SET},hintMsg:{get:()=>hintMsg&&txt(hintMsg.text)},
   lastDev:{get:()=>lastDev,set:v=>{lastDev=v;}},buf:{get:()=>buf},hitstop:{get:()=>hitstop,set:v=>{hitstop=v;}},buzzLog:{get:()=>buzzLog},setTab:{get:()=>setTab},setRows:{value:()=>setRows().map(r=>r.name)},kl:{value:kl},klk:{value:klk},klp:{value:klp},drawSettings:{value:drawSettings},hint:{value:hint},flashFx:{get:()=>flashFx,set:v=>{flashFx=v;}},shake:{get:()=>shake,set:v=>{shake=v;}}});
 Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>loreTab}});
+// 觸控配置 hooks: touch (the stored layout: o opacity level, l / r cluster places or null, size = SET.pad), hitAt(x, y, tol) the tap resolver,
+// padKeep (the zones the clusters keep clear), openTouchCfg(), tcSel, touchUI
+Object.defineProperties(window.__game,{touch:{get:()=>({o:TL.o,l:TL.l&&TL.l.slice(),r:TL.r&&TL.r.slice(),size:SET.pad})},hitAt:{value:(x,y,t)=>hitAt(x,y,t)},padKeep:{value:PAD_KEEP},
+  openTouchCfg:{value:()=>openTouchCfg()},tcSel:{get:()=>tcSel},touchUI:{value:touchUI}});
 // 山河圖 hooks: the interlude is story.map; mapSel (the chosen place), mapPause (the map open over the pause screen), mapState(), openMapPause()
 Object.defineProperties(window.__game,{mapSel:{get:()=>mapSel},mapPause:{get:()=>mapPause},mapState:{value:()=>mapState()},mapBookD:{value:()=>mapBookD()},openMapPause:{value:openMapPause},MT:{value:MT}});
 // Boss 挑戰 records and grades: rushRes (the last clear), rushRec (the stored entries and the menu's 周目 switch), rushGrade(c,d,v,t,taken,perfect), ngLv()
