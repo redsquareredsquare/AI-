@@ -133,7 +133,8 @@ H.test(async t=>{
    for(let i=0;i<6&&__game.rushSel!==4;i++)__t.tap('left');});
   st=await pg.evaluate(()=>{const p=window.__pad;p.axes[0]=1;__t.run(2);p.axes[0]=0;__t.run(2);const s=__game.rushSel;p.buttons[9].pressed=true;__t.run(1);p.buttons[9].pressed=false;__t.run(1);return{s,mode:__game.mode,trial:!!(__game.run&&__game.run.trial)};});
   t.ok(st.s===5&&st.mode==='play'&&st.trial,'gamepad: stick right → 今日試煉, Start → trial '+JSON.stringify(st));
-  await pg.evaluate(()=>{navigator.getGamepads=()=>[];__t.run(2);__t.tap('pause');__t.tap('down');__t.tap('down');__t.tap('start');});
+  t.ok(await pg.evaluate(()=>{navigator.getGamepads=()=>[];__t.run(2);return __game.paused;}),'unplugging the pad mid-trial pauses');   // 回到標題 from that pause
+  await pg.evaluate(()=>{if(!__game.paused)__t.tap('pause');__t.tap('down');__t.tap('down');__t.tap('start');});
 
   // 戰績 and 成就 tabs
   await pg.evaluate(()=>{__t.tap('dodge');const L=__game.mainLabels,i=L.findIndex(l=>l.startsWith('百妖錄'));for(let k=0;k<10&&__game.titleSel!==i;k++)__t.tap('down');__t.tap('start');__t.tap('right');});

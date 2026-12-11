@@ -57,6 +57,8 @@ H.test(async t=>{
     await t.shot(pg,'d_pick_pad');
     await btn(2);t.ok(await G(pg,o=>!__game.ringPick&&__game.ring.bless[o]>=1,opts2[2]),'pad X takes '+opts2[2]);
     await G(pg,()=>{navigator.getGamepads=()=>[];});
+    await pg.waitForTimeout(200);t.ok(await G(pg,()=>__game.paused),'unplugging the pad mid-wave pauses');
+    await G(pg,()=>{__game.press('pause');__game.release('pause');});await pg.waitForTimeout(100);t.ok(await G(pg,()=>!__game.paused),'pause key resumes');
     // die
     await until(pg,()=>__game.ring.wave===6&&__game.enemies.some(e=>!e.dead),9000);
     await pg.waitForTimeout(600);
