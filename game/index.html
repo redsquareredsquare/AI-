@@ -1012,7 +1012,7 @@ function trialStreak(){const p=trialDate().split('-').map(Number),d=new Date(p[0
 function startTrial(){
   const T=trialDef();
   run={diff:TRIAL_DIFF,ch:T.boss,ng:0,rushNg:T.ng?1:0,up:Object.assign({},T.ng?RUSH_UP_NG:RUSH_UP),ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'rush',rush:true,gauntlet:false,trial:T};
-  trialTry();rushRes=null;hintsSeen={shrine:1,air:1,clone:1,focus:1};gauntletNext=0;startPlay('rush');}
+  trialTry();rushRes=null;hintsSeen={shrine:1,air:1,clone:1,focus:1,spell:1};gauntletNext=0;startPlay('rush');}
 function trialTry(){trialEntry(run.trial).a++;trialSave();}
 // a trial clear: the same 評等 as Boss 挑戰, kept in the day's entry; rushRes carries .trial for the result screen
 function trialFinish(){
@@ -1316,6 +1316,7 @@ function press(k){
   if(k==='shake'){setShake(shakeLv+1);toast('畫面震動：'+SHAKE_N[shakeLv]);return;}
   if(mode==='story'){storyInput(k);return;}
   if(mode==='title'){menuInput(k);return;}
+  if(mode==='win'&&journey&&!run.rush){journeyInput(k);return;}   // 旅程回顧
   if(paused&&setOpen){settingsInput(k);return;}
   if(paused&&mapPause){mapPauseInput(k);return;}   // 山河圖 from the pause screen
   if(shopOpen){shopInput(k);return;}
@@ -1792,7 +1793,7 @@ function startChallenge(c){
   const g=c==='g';statRushTry(diffSel);
   const ng=rushNgFor(c)?1:0;
   run={diff:diffSel,ch:g?1:c,ng:0,rushNg:ng,up:Object.assign({},ng?RUSH_UP_NG:RUSH_UP),ess:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0,taken:0},cp:'rush',rush:true,gauntlet:g};
-  rushTry();rushRes=null;hintsSeen={shrine:1,air:1,clone:1,focus:1};gauntletNext=0;startPlay('rush');
+  rushTry();rushRes=null;hintsSeen={shrine:1,air:1,clone:1,focus:1,spell:1};gauntletNext=0;startPlay('rush');
 }
 function restartChallenge(){if(!run.trial)statRushTry(run.diff);if(run.gauntlet)run.ch=1;run.carry=null;run.timeUp=0;run.stats={hits:0,perfect:0,deaths:0,counters:0,taken:0};if(run.trial)trialTry();else rushTry();rushRes=null;gauntletNext=0;startPlay('rush');}
 function backToRush(){gauntletNext=0;paused=false;mode='title';titleSub='rush';saveCache=loadSave();clearBuf();}
@@ -1913,13 +1914,68 @@ function startOrRetry(){
   if(mode==='dead'&&deadT>1.2){if(run.ring)restartRing();else if(run.rush)restartChallenge();else startPlay(checkpoint);}
   else if(mode==='clear'&&winT>2){const go=()=>{startPlay('start');shopSoon=1.3;};if(mapTripOk())startMapTrip(clearedCh,go);else go();}   // 山河圖 interlude between chapters (never for the bot)
   else if(mode==='win'&&winT>1.2&&run.rush)restartChallenge();
-  else if(mode==='win'&&winT>2){mode='title';titleSub='main';titleSel=0;saveCache=loadSave();clock=0;buzzUntil=0;}
+  else if(mode==='win'&&winT>2)journeyInput('start');   // 旅程回顧: a tap off the list takes the selected entry
   else return;
   clearBuf();
 }
 function showBanner(t,s,d,v){banner={t,s,d,v,life:d};}
 const ngName=n=>cyc(n+1);   // run.ng 1 -> 二周目
-function hint(id,text){if(hintsSeen[id]||(run&&run.dojo))return;/* the dojo has its own tip line */hintsSeen[id]=1;hintQueue.push(text);}
+// 提示 (hint): one short line under the HUD that teaches a verb or an enemy at the moment it matters. Each id is shown
+// once: shown ids are kept in gunpo-hints (so are the 新手教學 cards the player learned), and a continued or new journey
+// does not repeat them; 設定 › 新手教學 開 clears them with the tutorial. hint(id,text,o) queues it (the dojo has its own
+// tip line). o.pri: 1 a verb (waits its turn), 2 about what is on screen now (an enemy, a hit just taken: goes first and
+// cuts a verb line short), 3 right now (replaces the line: 反擊 during the 識破 slow motion). o.ok() is asked again when
+// its turn comes (an enemy gone by then: dropped, and it may come back later); o.done() means the player just did it,
+// so the line leaves early. A tap on the line dismisses it. Text may carry ⟦key⟧ chips (tutK).
+const HINT_KEY='gunpo-hints';
+const hintDone=new Set((()=>{try{const a=JSON.parse(store.get(HINT_KEY)||'[]');return Array.isArray(a)?a.filter(s=>typeof s==='string'):[];}catch(e){return [];}})());
+function hintLearn(id){if(hintDone.has(id))return;hintDone.add(id);store.set(HINT_KEY,JSON.stringify([...hintDone]));}
+const hintKnown=id=>!!hintsSeen[id]||hintDone.has(id),hintAt={};
+function hint(id,text,o){if(hintKnown(id)||(run&&run.dojo)||(hintMsg&&hintMsg.id===id)||hintQueue.some(q=>q.id===id))return;hintQueue.push(Object.assign({id,text,pri:1},o));}
+const hintPlain=t=>txt(t).replace(/[⟦⟧]/g,'');
+// an enemy's first appearance within range: [range, line]
+const HINT_FOE={shield:[520,'盾兵：正面擋得住輕棍；用重棍、落棍破防，或繞到背後'],archer:[640,'弓手：跳躍或閃避躲箭，輕棍可擊落箭矢'],
+  bat:[520,'飛蝠：跳起空中迴旋，或趁牠俯衝時出棍'],imp:[520,'炎靈：靠近會自爆；先手打倒，或在紅光閃爍時閃開'],
+  golem:[700,'熔山魔君：砸地要閃、橫掃要跳，火柱順著腳下噴發；破勢時核心外露'],shade:[700,'心猿：牠會識破亂按的輕棍；等牠出完招再還手'],
+  brute:[520,'石僧：輕棍打不退，用重棍破勢，躲過砸地再進攻'],pango:[440,'穿山甲：地面隆起就往旁閃；重棍、落棍打中土堆能把牠震出來'],
+  bell:[600,'寒鈴僧：搖鈴替同伴罩上霜罩，趁他搖鈴打斷；重棍擊碎霜罩'],ash:[520,'燼魂：輕棍打倒會分裂；用重棍、落棍或反擊收尾就不會'],
+  pine:[600,'松鬼：地上亮起裂痕是根鞭的路，跳起或閃避；繞到背後最安全'],parasol:[560,'紙傘妖：轉傘時輕棍無效，用重棍破傘；地上的圈是牠要刺下的地方'],
+  beetle:[540,'熔甲蟲：熔殼擋輕棍，重擊兩下才碎；蜷起發光就要滾過來了']};
+// the verbs beyond the 新手教學 cards, each when it first matters (every frame of a journey stage once the cards are done)
+function hintVerbs(){
+  let near=0;for(const e of enemies)if(!e.dead&&!e.held&&!e.tut&&Math.abs(e.x-P.x)<420)near++;
+  const brawl=near>=2||!!(bossStarted&&boss&&!boss.dead&&!cine);
+  const hk=()=>(SET.hold?'按一下 ':'按住 ')+tutK('heavy'),rel=()=>(SET.hold?'再按 ':'放開 ')+tutK('heavy');
+  if((!P.ground&&P.vy<0)||run.elapsed>90)hint('air',()=>'空中按 '+tutK('attack')+' 迴旋一棍，按 '+tutK('heavy')+' 往下落棍',{done:()=>P.state==='air'||P.state==='plunge'});
+  if(brawl)hint('spell',()=>tutK('spell')+' 定身術：定住最近的妖怪數秒，趁機痛打',{ok:()=>enemies.some(e=>!e.dead&&!e.tut&&Math.abs(e.x-P.x)<600),done:()=>P.spellCd>0});
+  if((brawl&&hintKnown('spell')&&clock-(hintAt.spell||-99)>20)||run.elapsed>240)hint('clone',()=>tutK('clone')+' 分身術：召出兩道金身，隨你一同出棍',{done:()=>clones.length>0});
+  const shr=SHRINES.some(s=>Math.abs(P.x-s.x)<70)&&!bossStarted&&run.ess>=60;
+  if(shr)hint('shrine',()=>dev()==='touch'?'在土地祠輕觸下方提示，用靈蘊修習技藝':'在土地祠按 '+tutK('interact')+'，用靈蘊修習技藝',{done:()=>shopOpen,ok:()=>!bossStarted&&SHRINES.some(s=>Math.abs(P.x-s.x)<520)});
+  if(P.focus>=1)hint('focus',()=>hintKnown('heavy')?'棍勢滿一格：蓄力重棍會一併打出，傷害大增':'棍勢滿一格：'+hk()+' 蓄力，'+rel()+' 打出重棍',{done:()=>P.state==='heavy'});
+  if(P.hp<P.maxHp*.4&&P.gourd>0&&P.state!=='dead')hint('heal',()=>'氣血不足：站定按 '+tutK('heal')+' 飲一口葫蘆',{pri:2,done:()=>P.state==='heal'});   // taught by the 葫蘆 card unless it was skipped
+  if(ST.pole)hint('pole',()=>dev()==='touch'?'立棍：按住 '+tutK('heavy')+' 往上滑登上棍頂，躲過地波；放開砸下':'立棍：'+hk()+' 蓄力時按 '+tutK('up')+' 登上棍頂，躲過地波；'+rel()+' 砸下',{done:()=>P.state==='perch'});
+  if(ST.thrust)hint('thrust',()=>dev()==='touch'?'戳棍：按住 '+tutK('heavy')+' 往下滑，放開戳出；戳後按 '+tutK('attack')+' 接旋棍':'戳棍：按住 '+tutK('down')+' 再'+hk()+'，'+rel()+' 戳出；戳後按 '+tutK('attack')+' 接旋棍',{done:()=>P.state==='sweep'});
+}
+function hintTick(dt){
+  const free=!banner&&!tutBusy()&&!relicCard&&(!bossStarted||(!cine&&!subtitle&&boss&&!boss.dead&&boss.state!=='dying'));
+  let top=0;for(const q of hintQueue)top=Math.max(top,q.pri);
+  if(hintMsg){if(!relicCard&&!banner)hintMsg.life-=dt;const age=hintMsg.max-hintMsg.life;
+    if(hintMsg.life>.4&&age>1&&((hintMsg.done&&hintMsg.done())||(top>hintMsg.pri&&age>1.6)))hintMsg.life=.4;   // done it, or something more pressing is waiting
+    if(top>=3&&hintMsg.pri<3&&free)hintMsg=null;
+    else if(hintMsg.life<=0)hintMsg=null;}
+  if(hintMsg||!free||!hintQueue.length)return;
+  for(let i=hintQueue.length-1;i>=0;i--){const q=hintQueue[i];if(q.ok&&!q.ok())hintQueue.splice(i,1);}   // stale: may be queued again later
+  let q=null;for(const c of hintQueue)if(!q||c.pri>q.pri)q=c;if(!q)return;
+  hintQueue.splice(hintQueue.indexOf(q),1);
+  const n=[...hintPlain(q.text)].length,life=clamp(2.4+n*.08,3.6,6);
+  hintMsg={id:q.id,text:q.text,pri:q.pri,done:q.done,life,max:life};hintsSeen[q.id]=1;hintAt[q.id]=clock;hintLearn(q.id);
+}
+function drawHint(){const h=hintMsg,s=txt(h.text);let fs=hs(touchUI?17:15),tw=tutRich(s,0,0,fs,'',1);
+  if(tw>W-100){fs=Math.max(11,Math.floor(fs*(W-100)/tw));tw=tutRich(s,0,0,fs,'',1);}
+  const w=Math.round(tw+40),x=Math.round(W/2-w/2),by=132,y=by-fs-9,hh=fs+21;
+  ctx.globalAlpha=clamp(Math.min(h.life*2.5,(h.max-h.life)*4),0,1);inkPanel(x,y,w,hh);tutRich(s,x+20,by,fs,'#e9dfc8');ctx.globalAlpha=1;
+  if(mode==='play'&&!paused&&!shopOpen)hitRects.push({x,y:y-8,w,h:hh+16,act:()=>{h.life=Math.min(h.life,.3);}});   // tap: dismiss
+}
 function toast(text){toastMsg={text,life:1.8};}
 function kickZoom(z,dur,focus){if(z>=zoomT||zoomTimer<=0){zoomT=z;zoomTimer=dur;zoomFocus=focus||null;}}
 function addText(x,y,s,col,size){texts.push({x,y,s:String(s),col,size:size||20,life:.9,vy:-60});}
@@ -2211,7 +2267,7 @@ function bossDefeated(e){
   else{mode='win';winT=0;step=0;newRecord=false;const b=getBest(run.diff);
     if(!run.ng&&!(run.stats&&run.stats.slow<100)&&(!b||run.elapsed<b)){newRecord=true;store.set('gunpo-best-'+run.diff,String(run.elapsed));}
     store.set('gunpo-save',JSON.stringify(Object.assign({},run,{ch:1,ng:(run.ng||0)+1,cp:'start',elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0}})));
-    startEnding(()=>{mode='win';winT=0;step=0;});}
+    startEnding(()=>{mode='win';winT=0;step=0;journeyStart();});}
 }
 
 // ---------- enemies ----------
@@ -2467,7 +2523,7 @@ function updateCrane(e,dt){
       if(e.t>1.8/s){e.state='idle';e.t=0;e.cd=rnd(.5,1)/s;}
       break;
     case 'rise':{const k=clamp((e.t-.35/s)/(.55/s),0,1);e.vx=0;if(e.t>=.35/s)e.y=GROUND-ease(k)*180;
-      if(k>=1){e.state='sky';e.t=0;e.fired=0;sfx.screech();hint('crane','玄鶴升空時，跳起空中迴旋可擊中牠；定身術能讓牠直接墜地');}break;}
+      if(k>=1){e.state='sky';e.t=0;e.fired=0;sfx.screech();hint('crane',()=>'玄鶴升空時，跳起空中迴旋打得到牠；'+tutK('spell')+' 定身術能讓牠直接墜地',{pri:2});}break;}
     case 'sky':{const tx=P.x+Math.sin(e.t*1.7)*140;e.vx+=(clamp((tx-e.x)/80,-1,1)*260*s-e.vx)*Math.min(1,dt*3);face();
       e.y=GROUND-180+Math.sin(e.t*4)*10;
       if(e.mirror){if(!e.fired){e.fired=1;spawnMirror(e);}if(e.t>1.5)craneDive(e);break;}   // the mirror clone replaces the volleys
@@ -2806,7 +2862,7 @@ function spawnMirror(e){let sd=P.x>e.x?1:-1;if(P.x+sd*250<arena.l+70||P.x+sd*250
   sfx.mirrorClone();sfx.screech();burst(x,GROUND-200,26,'#d8f0ff',220,.7);ring(x,GROUND,120,'rgba(190,230,255,.7)');addText(x,GROUND-270,'霜鏡','#cfeeff',24);}
 function updateNg(dt){
   if(!P)return;const pb=playerBox(),dodged=()=>P.state==='dodge'&&P.t<.28,bz=boss&&!boss.dead?boss:null,held=bz&&bz.frozen>0;
-  if(mode==='play'&&!bossStarted&&run.ng>0)for(const e of enemies)if(e.elite&&!e.dead&&Math.abs(e.x-P.x)<560){hint('elite','精英：身燃赤焰、頂「精」印的妖怪氣血更厚，各有一手新招；擊倒得雙倍靈蘊');break;}
+  if(mode==='play'&&!bossStarted&&run.ng>0)for(const e of enemies)if(e.elite&&!e.dead&&Math.abs(e.x-P.x)<560){hint('elite','精英：身燃赤焰、頂「精」印的妖怪更耐打，各有新招；擊倒得雙倍靈蘊',{pri:2});break;}
   for(const e of enemies)if(e.elite&&!e.auraS&&!e.dead&&Math.abs(e.x-P.x)<520){e.auraS=1;sfx.aura();}   // an elite closing in: a faint flame crackle
   for(const p of proj){
     switch(p.kind){
@@ -3065,11 +3121,11 @@ function hurtPlayer(dmg,fromX){
   if(dodging||P.inv>0){
     if(dodging&&!P.perfect&&P.t<ST.perfect){P.perfect=true;run.stats.perfect++;achUnlock('perfect');P.focus=Math.min(3,P.focus+.6*ST.focus);P.counterT=.75;P.lastAtkX=fromX;
       timeScale=.3;slowT=.45;kickZoom(1.1,.4);sfx.perfect();buzz('perfect');addText(P.x,P.y-120,'識破','#ffd36b',30);flashFx=.14;speedLines=.4;burst(P.x,P.y-50,24,'#ffd36b',200,.6);impactFx(P.x,P.y-56,'perfect',P.face);
-      hint('counter',()=>'識破之後立刻按 '+kl('attack')+'，可施展「反擊」');}
+      hint('counter',()=>'識破了！立刻按 '+tutK('attack')+' 反擊',{pri:3,done:()=>P.state==='counter'});}
     return false;
   }
   dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*ngLv())*(run.ring?ringDmgK():1)*(run.trial&&run.trial.dmgIn||1)));
-  P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;sfx.hurt();buzz('hurt');shake=Math.max(shake,7);hitstop=.07*stopK();
+  P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;if(!tutBusy())hint('dodge',()=>'按 '+tutK('dodge')+' 閃避；在對方出手的一瞬閃避，即是「識破」',{pri:2});   /* taught by the 閃避 card unless it was skipped */sfx.hurt();buzz('hurt');shake=Math.max(shake,7);hitstop=.07*stopK();
   if(SET.dmg)addText(P.x,P.y-110,'-'+dmg,'#e0614f',22);burst(P.x,P.y-50,14,'#b8322a',180,.5,300);
   if(run.dojo&&P.hp<=0){P.hp=P.maxHp;addText(P.x,P.y-170,'木人手下留情','#9fd18b',16);}   // the dojo never knocks you out
   if(tutOn()&&P.hp<=0)P.hp=1;   // nor does the 新手教學
@@ -3148,7 +3204,7 @@ function update(rdt){
   if(slowT>0){slowT-=rdt;if(slowT<=0)timeScale=1;}
   if(banner){banner.life-=rdt;if(banner.life<=0)banner=null;}
   if(cine){cine.t+=rdt;if(cine.t>=cine.dur)cine=null;}
-  if(hintMsg){if(!relicCard)hintMsg.life-=rdt;if(hintMsg.life<=0)hintMsg=null;}else if(hintQueue.length&&!banner&&!tutBusy()&&!relicCard&&(!bossStarted||(!cine&&!subtitle&&boss&&!boss.dead&&boss.state!=='dying')))hintMsg={text:hintQueue.shift(),life:5};   // hints queue up behind the 新手教學 cards
+  hintTick(rdt);   // hints queue up behind banners, the 新手教學 cards and boss lines
   if(TUT||tutAfter>0)tutTick(rdt);
   fadeIn=Math.max(0,fadeIn-rdt*1.5);
   zoomTimer-=rdt;if(zoomTimer<=0)zoomT=1;zoom+=(zoomT-zoom)*Math.min(1,rdt*7);if(zoomTimer<=0&&Math.abs(zoom-1)<.003){zoom=1;zoomFocus=null;}
@@ -3195,28 +3251,11 @@ function update(rdt){
   for(const d of decals)d.life-=rdt;keepLive(decals,30);
   if(mode==='play'){
     if(!shrineLit&&P.x>SHRINE_X-20){shrineLit=true;checkpoint='shrine';P.hp=P.maxHp;P.gourd=P.maxGourd;sfx.shrine();saveRun('shrine');
-      burst(SHRINE_X,GROUND-40,40,'#ffd36b',160,1.2);showBanner('土地祠','歇息片刻 · 氣血與葫蘆已補滿',2.4);
-      hint('shrine',()=>dev()==='touch'?'靠近土地祠輕觸下方提示，可用靈蘊修習技藝':'靠近土地祠按 '+kl('interact')+'，可用靈蘊修習技藝');}
+      burst(SHRINE_X,GROUND-40,40,'#ffd36b',160,1.2);showBanner('土地祠','歇息片刻 · 氣血與葫蘆已補滿',2.4);}
     if(!bossStarted&&P.x>BOSS_TRIGGER)startBoss();
-    for(const e of enemies){if(e.dead)continue;const ad=Math.abs(e.x-P.x);
-      if(e.type==='shield'&&ad<520)hint('shield','盾兵：正面輕棍會被格擋；用重棍、落棍破防，或繞到背後');
-      if(e.type==='archer'&&ad<640)hint('archer','弓手：跳躍或閃避躲箭，輕棍可擊落箭矢');
-      if(e.type==='bat'&&ad<520)hint('bat','飛蝠：跳起空中迴旋，或趁牠俯衝時出棍');
-      if(e.type==='imp'&&ad<520)hint('imp','炎靈：靠近會自爆，先手擊殺，或在紅光閃爍時閃避、跳開');
-      if(e.type==='golem'&&ad<700)hint('golem','熔山魔君：砸地可閃避，橫掃要跳起，火柱順著腳下逐一噴發；打到破勢時核心外露');
-      if(e.type==='shade'&&ad<700)hint('shade','心猿：牠會識破亂按的輕棍；等牠出完招再還手');
-      if(e.type==='brute'&&ad<520)hint('brute','石僧：輕棍打不退，用重棍破勢，躲過砸地再進攻');
-      if(e.type==='pango'&&ad<440)hint('pango','穿山甲：地面隆起時往旁閃開；落棍或重棍打中土堆，能把牠震出地面');
-      if(e.type==='bell'&&ad<600)hint('bell','寒鈴僧：搖鈴會替附近的妖怪罩上霜罩，打斷或先擊倒他；重棍可擊碎霜罩');
-      if(e.type==='ash'&&ad<520)hint('ash','燼魂：輕棍打倒會分成兩團燼星；用重棍、落棍或反擊收尾就不會分裂');
-      if(e.type==='pine'&&ad<600)hint('pine','松鬼：紮根不動。地上亮起裂痕就是根鞭的路：跳起、立棍或閃避，繞到背後最安全');
-      if(e.type==='parasol'&&ad<560)hint('parasol','紙傘妖：挨了輕棍就撐傘旋轉擋棍，用重棍破傘；地上出現圈，就是牠要刺下來的地方');
-      if(e.type==='beetle'&&ad<540)hint('beetle','熔甲蟲：熔殼擋輕棍，重棍、落棍或反擊敲兩下才會碎；蜷起發光就要滾過來');}
-    if(P.focus>=1)hint('focus',()=>'棍勢滿一格：'+holdL()+' 蓄力，'+(SET.hold?'再按一下':'放開')+'打出重棍');
-    if(ST.pole)hint('pole',()=>dev()==='touch'?'立棍：按住 重 往上滑，登上棍頂避開地波；放開 重 自棍頂砸下':'立棍：'+holdL()+' 蓄力時按 '+kl('up')+'，登上棍頂避開地波與橫掃；'+relL()+' 自棍頂砸下');
-    if(ST.thrust)hint('thrust',()=>dev()==='touch'?'戳棍：按住 重 往下滑擺出戳式，蓄力越久戳得越遠；戳後按 棍 接旋棍':'戳棍：按住 '+kl('down')+' 再'+holdL()+' 擺出戳式，蓄力越久戳得越遠；戳後按 '+kl('attack')+' 接旋棍');
-    if(run.elapsed>7)hint('air',()=>'空中按 '+kl('attack')+' 迴旋一棍，按 '+kl('heavy')+' 往下落棍');
-    if(run.elapsed>20)hint('clone',()=>kl('clone')+' 分身術：召出兩道金身，隨你一同出棍');
+    for(const e of enemies){if(e.dead)continue;const F=HINT_FOE[e.type];   // an enemy's first appearance
+      if(F&&!hintKnown(e.type)&&Math.abs(e.x-P.x)<F[0])hint(e.type,F[1],{pri:2,ok:()=>enemies.some(f=>f.type===e.type&&!f.dead&&Math.abs(f.x-P.x)<F[0]+260)});}
+    if(!tutBusy())hintVerbs();
   }
   const tx=P.x-W*.4+P.face*40,cl=arena?arena.l-20:0,cr=arena?arena.r+20-W:WORLD-W;
   camX+=(clamp(tx,cl,cr)-camX)*Math.min(1,rdt*5);
@@ -6460,14 +6499,6 @@ function drawOverlay(){
     ctx.font='500 14px '+FONT;ctx.fillText(run.ng?'進度已存。下一回開始時可先於土地祠修習。':'進度已存。獲得精魄「'+SPIRITS[clearedCh].name+'」：'+SPIRITS[clearedCh].desc+'（'+kl('spirit')+'）',W/2,H/2+58);
     if(winT>2){ctx.fillStyle='#ffe6a0';ctx.font='900 18px '+FONT;ctx.fillText('進入'+CH[clearedCh+1].name+' · '+CH[clearedCh+1].place+'（'+okK()+'）',W/2,H/2+102);}ctx.globalAlpha=1;}
   if(mode==='win'&&run.rush)drawRushWin();
-  else if(mode==='win'){const a=Math.min(1,winT*.8);ctx.fillStyle=`rgba(0,0,0,${.6*a})`;ctx.fillRect(0,0,W,H);ctx.globalAlpha=a;ctx.textAlign='center';
-    ctx.fillStyle='#c9bfa8';ctx.font='500 20px '+FONT;ctx.fillText('全劇終',W/2,H/2-96);
-    brushStroke(W/2-185,H/2-54,370*ease(winT/.7),74,'rgba(0,0,0,.6)',5.3);ctx.fillStyle='#d9a441';ctx.font='900 58px '+FONT;ctx.fillText(CH[3].clear,W/2,H/2-36);
-    ctx.fillStyle='#e9dfc8';ctx.font='500 18px '+FONT;const st=run.stats;
-    ctx.fillText(`${DIFF[run.diff].name}　總用時 ${fmtTime(run.elapsed)}　命中 ${st.hits}　識破 ${st.perfect}　反擊 ${st.counters}　倒下 ${st.deaths}`,W/2,H/2+8);
-    const b=getBest(run.diff);ctx.fillStyle=newRecord?'#ffd36b':'#c9bfa8';ctx.fillText(run.ng?ngName(run.ng)+'不計入最佳紀錄':run.stats&&run.stats.slow<100?'遊戲速度 '+run.stats.slow+'% · 不列入最佳紀錄':newRecord?'新紀錄！':b?'最佳紀錄 '+fmtTime(b):'尚無最佳紀錄',W/2,H/2+40);
-    ctx.fillStyle='#d9a441';ctx.font='500 15px '+FONT;ctx.fillText('技藝與靈蘊已保留，可從標題「繼續旅程」進入'+ngName(run.ng+1)+(run.ng?'（敵人更強，精英更多）':'（精英妖怪現身，三王各添新招）'),W/2,H/2+66);
-    if(winT>2){ctx.fillStyle='#c9bfa8';ctx.font='500 18px '+FONT;ctx.fillText(okK()+' 回到標題',W/2,H/2+104);}ctx.globalAlpha=1;}
   if(paused&&setOpen)drawSettings();
   else if(paused&&mapPause)drawMapPause();
   else if(paused){ctx.fillStyle='rgba(6,6,8,.8)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
@@ -6504,7 +6535,7 @@ function ownedSpirits(){if(!run)return[];if(run.rush||run.ng||run.dojo||run.ring
 function curSpirit(){const own=ownedSpirits();if(!own.length)return 0;if(!own.includes(run.spirit))run.spirit=own[own.length-1];return run.spirit;}
 function soulTick(){
   if(!P||!run)return;const st=run.stats;
-  if(P._h===undefined){P._h=st.hits;P._p=st.perfect;P._c=st.counters;P.soul=P.soul||0;if(ownedSpirits().length)hint('spirit',()=>dev()==='touch'?'命中與識破會積蓄「魄」，魄滿時輕觸 魄 施展精魄；未滿時輕觸可切換':'命中與識破會積蓄「魄」，魄滿時按 '+kl('spirit')+' 施展精魄；未滿時按 '+kl('spirit')+'（或 '+kl('down')+' + '+kl('spirit')+'）切換');}
+  if(P._h===undefined){P._h=st.hits;P._p=st.perfect;P._c=st.counters;P.soul=P.soul||0;if(ownedSpirits().length)hint('spirit',()=>'命中與識破會積蓄「魄」，魄滿時按 '+tutK('spirit')+' 施展精魄'+(ownedSpirits().length>1?'；未滿時按它切換':''),{done:()=>P.state==='spirit'});}
   const g=(st.hits-P._h)*3+(st.perfect-P._p)*14+(st.counters-P._c)*6;P._h=st.hits;P._p=st.perfect;P._c=st.counters;
   if(g>0&&ownedSpirits().length&&P.state!=='spirit'){const was=P.soul;P.soul=Math.min(100,P.soul+g*ST.soul);   // ST.soul: 法寶 魄念珠
     if(was<100&&P.soul>=100){addText(P.x,P.y-140,'魄滿','#ffd36b',22);ring(P.x,P.y-40,70,'rgba(255,211,107,.8)');}}
@@ -7291,7 +7322,7 @@ const tutK=a=>'⟦'+kl(a)+'⟧';   // a key chip naming the current binding on t
 const tutSkipK=()=>dev()==='touch'?'':klb('interact');
 function tutToggle(){   // 設定 › 新手教學: 關 ends a running tutorial; 開 makes it due again on the next new journey
   if(tutPref()){store.set(TUT_KEY,'off');tutFinish('quiet');}
-  else{store.del(TUT_KEY);toast('下次開新旅程時，重新教學');}
+  else{store.del(TUT_KEY);hintDone.clear();store.del(HINT_KEY);toast('下次開新旅程時，重新教學');}   // the in-game hints come back too
 }
 function tutDesc(){
   if(tutOn())return'教學進行中：切到「關」立即結束';
@@ -7358,8 +7389,10 @@ function tutNext(T){
   if(T.i>=TUT_STEPS.length){tutFinish('done');return;}
   T.ph='step';const S=TUT_STEPS[T.i];if(S.enter)S.enter(T);
 }
+const TUT_HINTS={dodge:['dodge'],perfect:['dodge'],counter:['counter'],heavy:['heavy'],heal:['heal']};   // card → the hint ids it teaches
 function tutLearn(T){
   const S=TUT_STEPS[T.i];T.learned[T.i]=1;T.stampT=clock;sfx.buy();
+  for(const id of TUT_HINTS[S.id]||[])hintLearn(id);   // learned here: the matching in-game hints stay quiet
   if(S.id==='heal')P.gourd=P.maxGourd;   // the lesson's sip is on the house
   if(S.id==='perfect'){tutNext(T);return;}   // straight on: the 反擊 window is open right now (the seal lands on the next card)
   T.ph='stamp';T.st=0;
@@ -8531,7 +8564,7 @@ function endChrome(){const s=story;
   ctx.textAlign='center';ctx.font='500 13px '+FONT;
   if(s.back>0){ctx.fillStyle='#ffe6a0';ctx.fillText(touchUI?'再按一次「略過」，略過終章':'再按一次 '+kl('dodge')+'，略過終章',W/2,H-10);}
   else if(s.hint>0){ctx.globalAlpha=Math.min(1,s.hint);ctx.fillStyle='rgba(201,191,168,.75)';
-    ctx.fillText(touchUI?'輕觸 下一幕　長按 略過終章':navHint({ok:'下一幕'})+'　長按 略過終章　'+(dev()==='pad'?'Start':'Esc')+' 暫停',W/2,H-10);ctx.globalAlpha=1;}
+    const nx=s.credits?'繼續':'下一幕';ctx.fillText(touchUI?'輕觸 '+nx+'　長按 略過終章':navHint({ok:nx})+'　長按 略過終章　'+(dev()==='pad'?'Start':'Esc')+' 暫停',W/2,H-10);ctx.globalAlpha=1;}
   if(s.hold&&s.holdT>.2&&!paused){const k=clamp((s.holdT-.2)/(END_HOLD-.2),0,1),x=W-30,y=H-15;
     ctx.strokeStyle='rgba(201,191,168,.3)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.stroke();
     ctx.strokeStyle='#ffd36b';ctx.beginPath();ctx.arc(x,y,8,-Math.PI/2,-Math.PI/2+k*Math.PI*2);ctx.stroke();
@@ -8540,7 +8573,7 @@ function endChrome(){const s=story;
     ctx.fillStyle='#efe6d2';ctx.font='900 44px '+FONT;ctx.fillText('暫停',W/2,H/2-44);
     ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText('終章 · '+(s.credits?'謝幕':'第 '+(s.pi+1)+' / '+s.ids.length+' 幕'),W/2,H/2-12);
     panelText('繼續',H/2+40,'#ffe6a0',16,()=>{paused=false;});panelText('略過終章',H/2+88,'#c9bfa8',15,endingSkip);
-    ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;ctx.fillText(touchUI?'輕觸畫面繼續':'確認鍵或暫停鍵 繼續　返回鍵 略過終章',W/2,H/2+128);}
+    ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;ctx.fillText(touchUI?'輕觸畫面繼續':dev()==='pad'?klp('attack')+' / Start 繼續　'+klp('dodge')+' 略過終章':'Enter / Esc 繼續　'+klk('dodge')+' 略過終章',W/2,H/2+128);}
 }
 // vertical calligraphy, columns right to left from o.x, one character at a time, ending in a small seal
 const END_CAP={lamps:{x:W-66,y:62},seasons:{x:W-70,y:66,ink:1},shrines:{x:W-66,y:64},peak:{x:W-74,y:70},kids:{x:W-64,y:62,ink:1},staff:{x:W-78,y:70,ink:1},shade:{x:150,y:70,ink:1}};
@@ -8902,6 +8935,85 @@ function crLine(s,y){ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='50
 function crThanks(y){ctx.textAlign='center';ctx.save();ctx.globalAlpha*=.85;brushStroke(W/2-150,y+52,300,76,'rgba(0,0,0,.6)',4.4);ctx.restore();
   ctx.fillStyle='#efe6d2';ctx.font='900 48px '+FONT;ctx.fillText('謝謝遊玩',W/2,y+70);
   ctx.fillStyle='#a8261e';ctx.fillRect(W/2+118,y+24,24,24);ctx.fillStyle='#f3e4d0';ctx.font='900 13px '+FONT;ctx.fillText('終',W/2+130,y+41);}
+// ---------- 旅程回顧 (the win screen after the ending) ----------
+// mode 'win' of a journey (Boss 挑戰 keeps drawRushWin): a look back at the run (difficulty, time and record, falls,
+// 識破 / 反擊 / 命中, 法寶 and 百妖錄 found, achievements, the best Boss 挑戰 grade) under a seal that names the run, and
+// a 下一步 list of what is open now: the next 周目 (the save is already there), 心猿 while unbeaten, Boss 挑戰, 今日試煉,
+// 百妖擂台 and the 修行場. Each entry leads to its menu on the title screen (the 修行場 starts directly); the back key,
+// the 回到標題 button, or confirm on the first entry return to the title with 繼續旅程 selected (the balance bot does this).
+// Painted over the credits' night sky, so the scroll flows into it.
+let journey=null;
+function journeyStart(){
+  const st=run.stats,ng=run.ng||0,TD=trialDef(),rb=ringBestAll();let bg=-1;for(const k in RREC.r)bg=Math.max(bg,RREC.r[k].g|0);
+  const items=[{id:'ng',name:ngName(ng+1)+'　繼續旅程',desc:(ng?'敵人更強、精英更多':'精英妖怪現身，三王各添新招')+'；技藝與靈蘊都保留',go:()=>journeyTitle('main',0)}];
+  if(shadeOpen()&&!achHas('shade'))items.push({id:'shade',name:'心猿　隱藏妖王',desc:'墨池深處的影子，在 Boss 挑戰裡等你',go:()=>journeyTitle('rush',3)});
+  items.push({id:'rush',name:'Boss 挑戰',desc:(ng?'':'妖王的二周目形態已開放；')+(bg>=0?'最佳評等「'+GRADE_N[bg]+'」':'重戰三王，取得評等'),go:()=>journeyTitle('rush',0)},
+    {id:'trial',name:'今日試煉',desc:'今日：'+CH[TD.boss].boss+'　'+TD.mods.map(id=>trialMod(id).name).join('、'),go:()=>journeyTitle('rush',5)},
+    {id:'ring',name:'百妖擂台',desc:rb?'最遠撐過 '+rb+' 陣，再守一回':'無盡守擂，每三陣擇一加持',go:()=>journeyTitle('ring')},
+    {id:'dojo',name:'修行場',desc:'木人樁前練熟識破、反擊與棍式',go:()=>{journeyTitle('main');startDojo();}});
+  const ep=st.deaths===0?['不倒','一路未曾倒下']:run.diff===2?['渡劫','以渡劫難度走完全程']:st.perfect>=60?['明察','識破 '+st.perfect+' 次，看穿妖招']
+    :st.counters>=30?['後發','反擊 '+st.counters+' 次，後發先至']:st.deaths>=15?['百折','倒下 '+st.deaths+' 次，仍走到了最後']:['行者','三回妖境，一棍走完'];
+  journey={sel:0,items,ep,bg,stamped:false};
+}
+function journeyTitle(sub,sel){mode='title';titleSub=sub;saveCache=loadSave();clock=0;buzzUntil=0;journey=null;clearBuf();
+  if(sub==='main')titleSel=0;else if(sub==='rush'){rushSel=sel;diffSel=clamp(run?run.diff:diffSel,0,2);}else if(sub==='ring')diffSel=clamp(run?run.diff:diffSel,0,2);}
+function journeyInput(k){const J=journey;if(!J||winT<1)return;   // a beat for the page to settle: presses from the credits do not carry over
+  const n=J.items.length;
+  if(k==='up'||k==='jump'||k==='left'){J.sel=(J.sel+n-1)%n;sfx.menu(k);}
+  else if(k==='down'||k==='right'){J.sel=(J.sel+1)%n;sfx.menu(k);}
+  else if(k==='start'||k==='attack'||k==='interact'){sfx.menu(k);J.items[J.sel].go();}
+  else if(k==='dodge'||k==='pause'||k==='heal'){sfx.menu(k);journeyTitle('main');}
+}
+function drawJourney(){const J=journey;if(!J)return;const t=winT,st=run.stats,T=dev()==='touch';
+  const ap=(d,s)=>clamp((t-d)/(s||.45),0,1);
+  endSky([[0,'#04060b'],[.55,'#0b1220'],[1,'#191b25']]);endStars(0,.8,clock);
+  END_LAMP.forEach(([x,rgb])=>endLamp(x*.5+240,20,rgb,2.6,.7,clock));
+  drawLayers(30+clock*5,[{f:.1,seed:6.3,amp:70,base:480,col:'#111620',a:.9}],'rgba(60,70,90,.15)');
+  ctx.fillStyle='rgba(5,6,9,.42)';ctx.fillRect(0,0,W,H);vignette(H*.4,H*.98,.5);
+  ctx.textAlign='center';
+  // header: 全劇終 · 旅程回顧, and the chapter's close
+  ctx.globalAlpha=ap(0);ctx.fillStyle='#c9bfa8';ctx.font='500 14px '+FONT;ctx.fillText('全劇終',W/2,50);
+  brushStroke(W/2-130,58,260*ease(ap(.1,.6)),46,'rgba(0,0,0,.55)',5.3);
+  ctx.fillStyle='#efe6d2';ctx.font='900 34px '+FONT;ctx.fillText('旅程回顧',W/2,92);
+  ctx.fillStyle='#a8261e';ctx.fillRect(W/2+82,66,20,20);ctx.fillStyle='#f3e4d0';ctx.font='900 12px '+FONT;ctx.fillText('終',W/2+92,80);
+  ctx.fillStyle='#d9a441';ctx.font='500 14px '+FONT;ctx.fillText(CH[3].clear+' · 三盞明燈已回天上',W/2,116);
+  // left: the run
+  const cx=44,cy=146,cw=404,ch=330;ctx.globalAlpha=ap(.25);inkPanel(cx,cy,cw,ch);
+  ctx.textAlign='left';ctx.fillStyle='#d9a441';ctx.font='900 16px '+FONT;ctx.fillText(DIFF[run.diff].name+' · '+cyc((run.ng||0)+1),cx+22,cy+30);
+  const b=getBest(run.diff),slow=st.slow<100,rec=run.ng?ngName(run.ng)+'不計入最佳紀錄':slow?'遊戲速度 '+st.slow+'% · 不列入最佳紀錄':newRecord?'新紀錄！':b?'最佳紀錄 '+fmtTime(b):'';
+  ctx.textAlign='right';ctx.fillStyle=newRecord&&!run.ng&&!slow?'#ffd36b':'#c9bfa8';ctx.font=(newRecord?'900 ':'500 ')+'14px '+FONT;ctx.fillText(rec,cx+cw-22,cy+30);
+  ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('總用時',cx+22,cy+60);
+  const cnt=ease(ap(.5,1.1)),num=v=>String(Math.round(v*cnt));
+  ctx.fillStyle='#efe6d2';ctx.font='900 34px '+FONT;ctx.fillText(fmtTime(run.elapsed*cnt),cx+22,cy+98);
+  brushLine(cx+22,cy+116,cx+cw-22,1.1,'rgba(217,164,65,.4)');
+  const cells=[['倒下',num(st.deaths)],['識破',num(st.perfect)],['反擊',num(st.counters)],['命中',num(st.hits)],['法寶',relicCount()+' / '+RELICS.length],['百妖錄',loreCount()+' / '+LORE.length]];
+  ctx.textAlign='center';cells.forEach(([l,v],i)=>{const x=cx+70+(i%3)*132,y=cy+146+Math.floor(i/3)*62;
+    ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText(l,x,y);ctx.fillStyle='#efe6d2';ctx.font='900 23px '+FONT;ctx.fillText(v,x,y+28);});
+  brushLine(cx+22,cy+252,cx+cw-22,1.1,'rgba(217,164,65,.4)');
+  // the seal that names the run
+  const sk=(t-1.5)/1.3;if(sk>=0&&!J.stamped){J.stamped=true;sfx.buy();}
+  tutSeal(cx+62,cy+296,54,J.ep[0],Math.min(.8,sk));
+  ctx.globalAlpha=ap(1.6);ctx.textAlign='left';ctx.fillStyle='#efe6d2';ctx.font='900 17px '+FONT;ctx.fillText('「'+J.ep[0]+'」'+J.ep[1],cx+104,cy+290);
+  ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText('成就 '+achSet.size+' / '+ACH.length+'　Boss 挑戰最佳評等 '+(J.bg>=0?'「'+GRADE_N[J.bg]+'」':'—'),cx+104,cy+314);
+  // right: what next
+  const rx=476,rw=440,rh=T?50:46,ry0=170+Math.round(Math.max(0,6-J.items.length)*rh/2);   // at most six entries
+  ctx.globalAlpha=ap(.6);ctx.textAlign='left';ctx.fillStyle='#d9a441';ctx.font='900 17px '+FONT;ctx.fillText('下一步',rx+4,ry0-14);
+  ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;ctx.fillText('已為你開啟',rx+64,ry0-14);
+  J.items.forEach((it,i)=>{const y=ry0+i*rh,a=ap(.8+i*.08,.35),sel=i===J.sel;if(a<=0)return;ctx.globalAlpha=a;
+    ctx.fillStyle=sel?'rgba(217,164,65,.16)':'rgba(8,8,10,.5)';ctx.fillRect(rx,y,rw,rh-6);
+    ctx.strokeStyle=sel?'rgba(217,164,65,.85)':'rgba(217,164,65,.22)';ctx.lineWidth=1;ctx.strokeRect(rx+.5,y+.5,rw-1,rh-7);
+    if(sel){ctx.fillStyle='#d9a441';ctx.fillRect(rx,y,3,rh-6);}
+    ctx.textAlign='left';ctx.fillStyle=sel?'#ffe6a0':it.id==='shade'?'#e9c9c0':'#e9dfc8';fitText(it.name,rx+16,y+(T?20:19),rw-60,T?18:17,900);
+    ctx.fillStyle=sel?'#e9dfc8':'#c9bfa8';fitText(it.desc,rx+16,y+(T?40:37),rw-40,T?14:13,500);
+    ctx.textAlign='right';ctx.fillStyle=sel?'#ffd36b':'rgba(217,164,65,.45)';ctx.font='900 18px '+FONT;ctx.fillText('›',rx+rw-14,y+(rh-6)/2+6);
+    if(t>=1)hitRects.push({id:it.id,x:rx,y,w:rw,h:rh-6,act:()=>{J.sel=i;it.go();}});});
+  // back to the title, and the footer
+  ctx.globalAlpha=ap(1);ctx.textAlign='left';ctx.fillStyle='#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText('‹ 回到標題',30,52);
+  if(t>=1)hitRects.push({id:'title',x:10,y:16,w:150,h:56,act:()=>journeyTitle('main')});
+  ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.75)';ctx.font='500 13px '+FONT;
+  ctx.fillText(T?'輕觸選項前往':navHint({ud:'選擇',ok:'前往',back:'回到標題'}),W/2,H-16);
+  ctx.globalAlpha=1;
+}
 function wrapText(text,x,y,maxW,lh){
   let line='';
   for(const ch of text){
@@ -9548,6 +9660,7 @@ function render(){
   if(mode==='title'||mode==='story')ctx.clearRect(0,0,W,H);   // in play the opaque sky + ground repaint every pixel
   if(mode==='title'){drawTitle();if(titleSub!=='lore')drawAmbient(false);if(SET.fx)grainFx(.04);if(toastMsg)panelText(toastMsg.text,hs(26),'#e9dfc8',hs(14));return;}
   if(mode==='story'){drawStory();if(toastMsg)panelText(toastMsg.text,40,'#e9dfc8',hs(14));return;}
+  if(mode==='win'&&journey&&!run.rush){drawJourney();if(SET.fx)grainFx(.04);if(toastMsg)panelText(toastMsg.text,H-40,'#e9dfc8',hs(14));return;}   // 旅程回顧 replaces the stage (toasts sit above its footer)
   const p2=boss&&boss.phase===2&&!boss.dead;
   envTick();   // 場景互動: grass springs, breakable props, weather (visual only, reads the game state)
   const sk=shake*SHAKE_K[shakeLv],sx=sk?(Math.random()-.5)*sk:0,sy=sk?(Math.random()-.5)*sk:0;   // 設定 › 畫面震動 關 / 弱 / 標準
@@ -9600,7 +9713,7 @@ function render(){
   if(run.ring)drawRingHUD();
   if(run.dojo)drawDojo();
   if(TUT)drawTut();
-  if(hintMsg&&!paused&&!shopOpen&&!relicCard&&!ringPick&&!(mode==='dead'&&run&&run.ring)){ctx.globalAlpha=Math.min(1,hintMsg.life*2,(5-hintMsg.life)*4);panelText(txt(hintMsg.text),132,'#e9dfc8',hs(15));ctx.globalAlpha=1;}
+  if(hintMsg&&!banner&&!paused&&!shopOpen&&!relicCard&&!ringPick&&!(mode==='dead'&&run&&run.ring))drawHint();   // a banner hides it and holds its clock
   const sh=!shopOpen&&!paused&&nearShrine();
   if(sh)panelText(dev()==='touch'?'輕觸此處：歇息 · 修習':'按 '+kl('interact')+' 歇息 · 修習',H-70,'#ffe6a0',hs(15),()=>{if(P.ground&&['idle','run','jump'].includes(P.state))openShop(sh);});
   drawRelicUI();
@@ -9661,9 +9774,9 @@ Object.defineProperties(window.__game,{dojo:{get:()=>D},dojoUI:{get:()=>dojoUI},
   startDojo:{value:startDojo},setDojoMode:{value:setDojoMode},MOVES:{value:MOVES}});
 // input / settings hooks: bindings, the 按鍵設定 page and the accessibility options
 Object.defineProperties(window.__game,{keys:{get:()=>KB},padKeys:{get:()=>PADB},keyCap:{get:()=>keyCap},setPage:{get:()=>setPage},setSel:{get:()=>setSel},setOpen:{get:()=>setOpen},
-  bind:{get:()=>({tab:bindTab,r:bindR,c:bindC,s:bindS,msg:bindMsg&&bindMsg.text})},pauseSel:{get:()=>pauseSel},shakeLv:{get:()=>shakeLv},SET:{value:SET},hintMsg:{get:()=>hintMsg&&txt(hintMsg.text)},
+  bind:{get:()=>({tab:bindTab,r:bindR,c:bindC,s:bindS,msg:bindMsg&&bindMsg.text})},pauseSel:{get:()=>pauseSel},shakeLv:{get:()=>shakeLv},SET:{value:SET},hintMsg:{get:()=>hintMsg&&hintPlain(hintMsg.text)},
   lastDev:{get:()=>lastDev,set:v=>{lastDev=v;}},buf:{get:()=>buf},hitstop:{get:()=>hitstop,set:v=>{hitstop=v;}},buzzLog:{get:()=>buzzLog},setTab:{get:()=>setTab},setRows:{value:()=>setRows().map(r=>r.name)},kl:{value:kl},klk:{value:klk},klp:{value:klp},drawSettings:{value:drawSettings},hint:{value:hint},flashFx:{get:()=>flashFx,set:v=>{flashFx=v;}},shake:{get:()=>shake,set:v=>{shake=v;}}});
-Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>loreTab}});
+Object.defineProperties(window.__game,{stats:{get:()=>stats},loreTab:{get:()=>loreTab},journey:{get:()=>journey&&{sel:journey.sel,items:journey.items.map(it=>it.id),ep:journey.ep[0]}}});
 // 觸控配置 hooks: touch (the stored layout: o opacity level, l / r cluster places or null, size = SET.pad), hitAt(x, y, tol) the tap resolver,
 // padKeep (the zones the clusters keep clear), openTouchCfg(), tcSel, touchUI
 Object.defineProperties(window.__game,{touch:{get:()=>({o:TL.o,l:TL.l&&TL.l.slice(),r:TL.r&&TL.r.slice(),size:SET.pad})},hitAt:{value:(x,y,t)=>hitAt(x,y,t)},padKeep:{value:PAD_KEEP},
@@ -9686,7 +9799,7 @@ Object.defineProperties(window.__game,{env:{get:()=>ENV},envEvent:{value:k=>envE
 Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
   RELICS:{value:RELICS},RELIC_SITES:{value:RELIC_SITES},relicToggle:{value:relicToggle},ST:{get:()=>ST}});
 // 新手教學 hooks: tutorialOff() turns the tutorial off for this page without touching storage (the balance bot calls it)
-Object.defineProperties(window.__game,{tut:{get:()=>TUT},tutorialOff:{value:()=>{tutNoBot=true;tutFinish('quiet');}},tutSkip:{value:()=>tutFinish('skip')},hintQueue:{get:()=>hintQueue},
+Object.defineProperties(window.__game,{tut:{get:()=>TUT},tutorialOff:{value:()=>{tutNoBot=true;tutFinish('quiet');}},tutSkip:{value:()=>tutFinish('skip')},hintQueue:{get:()=>hintQueue.map(q=>hintPlain(q.text))},hintDone:{get:()=>[...hintDone]},
   tutCard:{get:()=>{const T=TUT;if(!T||T.done||T.i<0)return null;const S=TUT_STEPS[T.i];return{id:S.id,ph:T.ph,line:S.line(),sub:S.sub(),gentle:S.gentle(),fb:T.fb&&T.fb.text,soft:T.soft,skip:tutSkipK()};}},tutSteps:{value:TUT_STEPS}});   // perf hooks: automatic quality, pending cache warm-up
 })();
 </script>
