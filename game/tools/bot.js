@@ -250,7 +250,7 @@ function installBot(opts){
    else if(st==='fissure'){if(!e.did){const f=t<w*.8-.03?tw:e.face;for(const d of e.phase===2?[f,-f]:[f])T(list,src+'>wave',e.x+d*40-18,GR-42,36,42,w-t,w-t+m.life,{vx:d*m.v*s});}}
    else if(st==='embers'){if(!e.did)rainT(m.spread.map(o=>clamp(P.x+o,ar.l+40,ar.r-40)),m.gap,m.warn);}
    else if(st==='drain'){if(!e.did)T(list,src+'>burst',e.x-m.r,GR-80,2*m.r,80,w-t,w-t+.12,{once:true});}
-   else if(st==='dive'&&!e.landed){const t1=w+m.rise/s,t2=t1+m.hang/s,t3=t2+m.on/s,tx=e.tx!==undefined?e.tx:clamp(P.x,ar.l+50,ar.r-50),pad=t<t2-.08?30:0;
+   else if(st==='dive'&&!e.landed){const t1=w+m.rise/s,t2=t1+m.hang/s,t3=t2+m.on/s,tx=e.tx!==undefined?e.tx:clamp(P.x,ar.l+50,ar.r-50),pad=t<t2-.14?30:0;
     T(list,src+'>body',tx-35-pad,GR-150,70+2*pad,150,Math.max(0,t2-t),t3-t,M);
     T(list,src+'>burst',tx-m.r-pad,GR-80,2*(m.r+pad),80,t3-t,t3-t+.12,{once:true});}
   }
@@ -302,7 +302,7 @@ function installBot(opts){
   const list=[],P=g.P,react=.1*b.SKILL;
   for(const e of g.enemies){
    if(!alive(e)||e.frozen>0||Math.abs(e.x-P.x)>1200)continue;
-   if(e.t<react&&!/lunge|thrust|slam|dash|roll|dive|swoop/.test(e.state))continue; // takes a moment to read a new tell
+   if(e.t<react&&!/lunge|thrust|slam|dash|roll|dive|swoop/.test(e.state)&&!(e.hitN>0&&(e.type==='axeman'||e.type==='hanba')))continue; // takes a moment to read a new tell (a 頭目's follow-up blow restarts e.t but is the same, already-read move)
    if(MISS){let m=b.emiss.get(e);if(!m||m.s!==e.state||e.t<m.t){m={s:e.state,x:Math.random()<MISS};b.emiss.set(e,m);}m.t=e.t;if(m.x)continue;} // overlooked this attack (miss=)
    try{enemyThreats(b,e,list);}catch(err){b.errs.add('threat '+e.type+': '+err.message);}
   }

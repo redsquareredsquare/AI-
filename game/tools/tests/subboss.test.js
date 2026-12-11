@@ -133,7 +133,9 @@ H.test(async t=>{
     t.ok(z.got.includes('subs')&&z.prog===3,'beating all three unlocks 斬將奪關 ('+z.prog+' / 3)');}
 
   t.section('phone (844×390, touch): the card and a tell');
-  {const pg=await t.page(H.TOUCH,{tag:'phone'});await boot(pg,3);await wake(pg);
+  {const pg=await t.page(H.TOUCH,{tag:'phone'});await boot(pg,3);
+    const W=await E(pg,()=>__game.SUB_AT);await walk(pg,W.trig+12);await E(pg,()=>{for(let i=0;i<70;i++)__game.step(1/60);__game.render();});await t.shot(pg,'phone_card_hanba');
+    await E(pg,()=>{for(let i=0;i<60*1.2;i++)__game.step(1/60);});
     await E(pg,()=>{const g=__game;g.subMove('dive',1);for(let i=0;i<60;i++)g.step(1/60);g.render();});await t.shot(pg,'phone_hanba_dive');
     const r=await E(pg,()=>({on:__game.sub.on,mode:__game.mode}));t.ok(r.on&&r.mode==='play','the fight runs on a phone '+JSON.stringify(r));}
 });
