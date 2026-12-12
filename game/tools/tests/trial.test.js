@@ -196,7 +196,7 @@ H.test(async t=>{
  {const pg=await t.page(H.DESKTOP,{tag:'qa7 timer',init:()=>{window.__texts=[];const f=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(s){if(window.__spy)window.__texts.push(String(s));return f.apply(this,arguments);};}});
   await t.boot(pg,{'gunpo-daily':{v:1,d:{'2026-12-01':{t:50,g:2,h:0,w:1,a:1,b:1,m:['glass','fog']}}}},{halt:true});await pg.addScriptTag({content:INPAGE});
   const texts=f=>pg.evaluate(()=>{window.__texts.length=0;window.__spy=1;__game.render();window.__spy=0;return window.__texts.slice();});
-  const tm=await pg.evaluate(()=>{const g=__game;g.trialDate='2026-12-09';g.startTrial();__t.run(60*4.5);return{limit:g.run.trial.limit,mods:g.run.trial.mods.join()};});
+  const tm=await pg.evaluate(()=>{const g=__game;g.trialDate='2026-12-09';g.startTrial();__t.run(60*4.5+60*2.5);   /* +2.5 s: the 13b boss entrance (a fresh player sees it whole) */return{limit:g.run.trial.limit,mods:g.run.trial.mods.join()};});
   t.ok(tm.limit>0,'2026-12-09 is a 計時 trial for a fresh player ('+tm.mods+', limit '+tm.limit+')');
   const inPlay=(await texts()).filter(s=>/^限時 \d+ 秒$/.test(s));
   t.ok(inPlay.length===1,'the countdown draws while fighting '+JSON.stringify(inPlay));
