@@ -1,7 +1,9 @@
 // 手感 (task 12b): the three 收招 from light 1 / 2 / 3 on keyboard, gamepad stub and touch (a tap; a hold is still light → 蓄力,
 // down + heavy still 戳棍, 蓄力方式「切換」), the 迴身掃 window after a dodge (識破 still counters), boss recoil that never moves
 // the boss or its hitbox (all four bosses, the 二周目 forms), 棍勢-level heavy feel under 頓格 / 減少閃光 / 畫面震動, and the hit ink
-// under 畫面效果 高 / 低. Halted pages stepped with __game.step.
+// under 畫面效果 高 / 低; 13a: the inverted-ink impact frame only on 勢 2–3 / 收招 / 反擊 (低 / 減少閃光 variants), the directional
+// shake, the eased hitstop tail costing the same time, small-foe flinch / launch / wall bounce drawn only, the final-blow slow
+// motion (妖王 and the last of a band) returning to timeScale 1. Halted pages stepped with __game.step.
 'use strict';
 const H=require('./harness');
 const fs=require('fs');
@@ -213,5 +215,75 @@ H.test(async t=>{
       g.press('heavy');run(.08);g.release('heavy');run(1.2);return tr.filter(s=>s!=='idle'&&s!=='run').join(' → ');},gap);
     for(const gap of [.3,.37,.42]){const r=await chain(gap);t.ok(r==='attack:0 → attack:1 → finish:1','whiffed lights '+gap+' s apart still chain into 震岳 ('+r+')');}
     const late=await chain(.6);t.ok(late==='attack:0 → attack:0 → finish:0','… but 0.6 s apart starts a new chain ('+late+')');
+    await pg.context().close();t.contexts=t.contexts.filter(c=>c!==pg.context());}
+  // ---------- 7. 打擊感 13a: impact frames, directional shake, hitstop tail, small-foe reactions, the final blow ----------
+  t.section('打擊感 13a');
+  {const pg=await t.page(H.DESKTOP,{tag:'impact'});await t.boot(pg,BASE,{halt:true});await dojo(pg);
+    // one blow on the 木人: what the frame it lands shows, the next two frames' flash, and whether the frame is gone 0.6 s later
+    const blow=(kind,lv,set,face)=>E(pg,([kind,lv,set,face])=>{const g=__game,P=g.P,d=g.enemies.find(e=>e.type==='dummy');Object.assign(g.SET,{fx:true,flash:false,stop:2},set||{});
+      for(let i=0;i<60;i++)g.step(1/60);P.x=d.x-face*(kind==='heavy'?90:kind==='counter'?60:85);P.face=face;P.vx=0;P.state='idle';P.t=0;P.st=P.maxSt;P.exhaust=false;P.focus=lv;P.counterT=0;
+      if(kind==='heavy'){g.press('heavy');for(let i=0;i<80;i++)g.step(1/60);g.release('heavy');}
+      else if(kind==='counter'){P.counterT=.75;P.lastAtkX=d.x;g.press('attack');g.release('attack');}
+      else if(kind==='fin0'){g.press('attack');g.release('attack');for(let i=0;i<14;i++)g.step(1/60);g.press('heavy');g.release('heavy');}
+      else{g.press('attack');g.release('attack');}
+      let f=null,n=0;for(let i=0;i<60&&!f;i++){const h0=g.dojo.st.total;g.step(1/60);g.render();if(g.dojo.st.total>h0)f=Object.assign({},g.feel);}
+      if(!f)return null;const fl=[];let held=0,tail=0;
+      for(let i=0;i<40;i++){g.step(1/60);g.render();const q=g.feel;if(i<3)fl.push(q.impFlash);if(q.hitstop>0)(q.hsHold?held++:tail++);if(![P.x,P.y,P.t,g.camZoom().z,g.camZoom().fx].every(Number.isFinite))n++;}
+      for(let i=0;i<20;i++)g.step(1/60);
+      return Object.assign(f,{fl,held,tail,after:g.feel.impact,nan:n});},[kind,lv,set,face||1]);
+    const L=await blow('light',0),H2=await blow('heavy',2),H3=await blow('heavy',3),C=await blow('counter',0),F0=await blow('fin0',0);
+    t.ok(L&&H2&&H3&&C&&F0,'the blows land');
+    t.ok(!L.impact&&!L.impFlash,'a light hit: no impact frame ('+L.impact+' / '+L.impFlash+')');
+    t.ok(H2.impact==='surge2'&&H2.impFlash==='invert'&&H3.impact==='surge'&&H3.impFlash==='invert'&&H3.impS>H2.impS,'勢 2 / 勢 3: an inverted-ink frame, stronger on 勢 3 ('+[H2.impact,H3.impact,H2.impS.toFixed(2),H3.impS.toFixed(2)]+')');
+    t.ok(C.impact==='counter'&&C.impFlash==='invert','反擊: the impact frame ('+C.impact+')');
+    t.ok(F0.impact==='rise'&&F0.impFlash==='invert','撩雲: its own local frame ('+F0.impact+')');
+    t.ok([H2,H3,C,F0].every(f=>f.fl[0]&&!f.fl[1]&&!f.fl[2]&&!f.after),'the flash lasts two frames, the whole frame is gone soon after ('+H3.fl+' / '+H3.after+')');
+    t.ok([L,H2,H3,C,F0].every(f=>!f.nan),'no NaN in the monkey or the camera');
+    const lo=await blow('heavy',3,{fx:false}),fl=await blow('heavy',3,{flash:true});
+    t.ok(lo.impFlash==='lo'&&fl.impFlash==='veil','畫面效果 低: the cheap flat disc; 減少閃光: a dim veil, nothing bright ('+lo.impFlash+' / '+fl.impFlash+')');
+    t.ok(L.shDir&&L.shDir.x>.9&&H3.shDir.x>.8&&H3.shDir.y>0,'the shake kicks along the blow ('+JSON.stringify([L.shDir,H3.shDir])+')');
+    const Lr=await blow('light',0,{},-1);t.ok(Lr.shDir.x<-.9,'… the other way from the right ('+Lr.shDir.x.toFixed(2)+')');
+    t.ok(H3.held>=10&&H3.tail>=2&&H3.held+H3.tail<=Math.ceil(.22*60)+4,'a 勢 3 hitstop: the freeze, then an ease-out tail of a few frames ('+H3.held+' + '+H3.tail+')');
+    t.ok(L.tail===0,'a light hitstop is a plain freeze (tail '+L.tail+')');
+    // the whole heavy plays out exactly as late as before: frames from the press to the end of the swing
+    const swing=()=>E(pg,()=>{const g=__game,P=g.P,d=g.enemies.find(e=>e.type==='dummy');for(let i=0;i<60;i++)g.step(1/60);P.x=d.x-90;P.face=1;P.state='idle';P.t=0;P.st=P.maxSt;P.focus=3;
+      g.press('heavy');for(let i=0;i<80;i++)g.step(1/60);g.release('heavy');let n=0;while(P.state!=='idle'&&n<300){g.step(1/60);n++;}return n;});
+    const s1=await swing();await E(pg,()=>{__game.SET.stop=0;});const s0=await swing();await E(pg,()=>{__game.SET.stop=2;});
+    t.ok(s1-s0>=13&&s1-s0<=14,'the eased hitstop still costs the whole 0.22 s (勢 3 swing '+s1+' frames vs '+s0+' with 頓格 關)');
+    await pg.context().close();t.contexts=t.contexts.filter(c=>c!==pg.context());}
+  {const SAVE=JSON.stringify({diff:1,ch:1,ng:0,up:{},ess:0,elapsed:600,stats:{},cp:'start'});
+    const pg=await t.page(H.DESKTOP,{tag:'final'});await t.boot(pg,Object.assign({'gunpo-save':SAVE},DONE),{halt:true});
+    const r=await E(pg,()=>{const g=__game,tap=k=>{g.press(k);g.release(k);};tap('start');for(let k=0;k<4000&&g.mode!=='play';k++){g.step(1/60);if(k%10===0)tap('start');}
+      const out={},P=g.P;
+      const stage=(types,gap)=>{g.enemies.length=0;P.x=900;P.face=1;P.vx=0;P.state='idle';P.t=0;P.inv=99;P.st=P.maxSt;P.exhaust=false;
+        types.forEach((t,i)=>{const e=g.mkFoe(t,P.x+gap+i*60);e.face=-1;e.state='idle';e.cd=99;g.enemies.push(e);});for(let i=0;i<20;i++){for(const e of g.enemies)e.cd=99;g.step(1/60);}};
+      const kill=e=>{e.hp=1;P.x=e.x-85;P.face=1;P.state='idle';P.t=0;tap('attack');for(let i=0;i<40&&!e.dead;i++){for(const o of g.enemies)o.cd=99;g.step(1/60);}};
+      // a lone foe, the first fall in a while: no slow motion
+      for(let i=0;i<60*7;i++)g.step(1/60);stage(['wolf'],85);kill(g.enemies[0]);out.lone={ts:g.feel.timeScale,push:!!g.feel.push,dead:g.enemies.every(e=>e.dead)};
+      // a light hit on a living foe: drawing never moves it; the killing blow throws the body (launchXf), the foe itself stays put
+      for(let i=0;i<60*7;i++)g.step(1/60);stage(['wolf','imp'],85);const a=g.enemies[0],b=g.enemies[1];a.hp=500;P.x=a.x-85;tap('attack');
+      let moved=false;for(let i=0;i<20;i++){a.cd=b.cd=99;g.step(1/60);const s=[a.x,a.y,JSON.stringify(g.enemyBox(a))].join();g.render();if(s!==[a.x,a.y,JSON.stringify(g.enemyBox(a))].join())moved=true;}
+      out.moved=moved;a.hp=1;kill(a);const x0=a.x;let ok=true;for(let i=0;i<10;i++){g.step(1/60);g.render();const X=g.launchXf(a);if(!X||![X.dx,X.dy,X.rot].every(Number.isFinite))ok=false;}
+      out.launch={ok,lch:!!a.lch,x:a.x===x0,X:g.launchXf(a)};
+      // …and the second of the band falls: the lighter final blow, which runs out again
+      kill(b);out.last={ts:g.feel.timeScale,push:!!g.feel.push};let back=0;while(g.feel.timeScale!==1&&back<120){g.step(1/60);back++;}out.last.back=back;let pb=0;while(g.feel.push&&pb<120){g.step(1/60);pb++;}out.last.pushAfter=pb;
+      // a wall right behind: the bounce flag
+      stage(['wolf'],85);const w=g.enemies[0];w.x=g.arena?g.arena.r-40:30;w.hp=500;P.x=w.x+(g.arena?-85:85);P.face=g.arena?1:-1;tap('attack');for(let i=0;i<20&&!w.hitK;i++)g.step(1/60);out.wall=w.hitW;
+      // the boss's last blow: 0.25× for the first beat, the push-in, then back to full speed; the collapse and its reward still come
+      g.enemies.length=0;g.startBoss();for(let i=0;i<60*6;i++){P.inv=9;P.hp=P.maxHp;g.step(1/60);}
+      const B=g.boss;B.hp=1;B.state='idle';B.cd=99;P.x=B.x-80;P.face=1;P.state='idle';P.t=0;tap('attack');for(let i=0;i<60&&B.state!=='dying';i++){B.cd=99;if(B.state!=='dying')B.state='idle';g.step(1/60);}
+      out.boss={st:B.state,ts:g.feel.timeScale,dip:g.feel.slowDip>0,push:!!g.feel.push};
+      for(let i=0;i<30;i++)g.step(1/60);out.boss.ts2=g.feel.timeScale;
+      let n=0;while(g.feel.timeScale!==1&&n<300){g.step(1/60);n++;}out.boss.back=n;out.boss.push2=!!g.feel.push;
+      for(let i=0;i<60*8&&!B.dead;i++)g.step(1/60);out.boss.dead=B.dead;out.boss.mode=g.mode;out.boss.nan=![P.x,g.camZoom().z,g.camZoom().fx,g.camZoom().fy].every(Number.isFinite);
+      return out;});
+    t.ok(r.lone.dead&&r.lone.ts===1&&!r.lone.push,'a lone foe falling: no slow motion ('+JSON.stringify(r.lone)+')');
+    t.ok(!r.moved,'a small foe\'s flinch is drawn only: its position and box never move for it');
+    t.ok(r.launch.ok&&r.launch.lch&&r.launch.x&&Math.abs(r.launch.X.dx)>5,'the killing blow throws the body (drawn), the foe stays where it fell ('+JSON.stringify(r.launch.X)+')');
+    t.ok(r.last.ts===.45&&r.last.push&&r.last.back>5&&r.last.back<30&&r.last.pushAfter<40,'the last of the band: a short, light slow motion and push-in, back to full speed ('+JSON.stringify(r.last)+')');
+    t.ok(r.wall===1,'hit against the arena wall: the bounce');
+    t.ok(r.boss.st==='dying'&&r.boss.ts===.25&&r.boss.dip&&r.boss.push&&r.boss.ts2===.3,'妖王 final blow: 0.25× first, then the old 0.3× ('+JSON.stringify(r.boss)+')');
+    t.ok(r.boss.back>0&&r.boss.back<80&&!r.boss.push2,'… back to timeScale 1 after 1.2 s, the push-in gone');
+    t.ok(r.boss.dead&&!r.boss.nan,'… the collapse and dissolve still end in the boss defeated (mode '+r.boss.mode+')');
     await pg.context().close();t.contexts=t.contexts.filter(c=>c!==pg.context());}
 });
