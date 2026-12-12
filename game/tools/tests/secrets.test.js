@@ -361,5 +361,10 @@ H.test(async t=>{
     const fx=await G(pg,()=>__game.SET?__game.SET.fx:null);
     await place(pg,420);await step(pg,32);t.ok((await sec(pg)).prompt==='走進水簾','G: 畫面效果 低 ('+fx+'): the waterfall works');await t.shot(pg,'lowfx_fall');
     await tap(pg,'KeyF');await waitTr(pg);await step(pg,30);t.ok((await sec(pg)).in,'G: 畫面效果 低: inside');await t.shot(pg,'lowfx_room');
+    // ↑ works at the 秘境 prompts as at a 土地祠 (and does not jump there)
+    await place(pg,1320);await step(pg,6);let pr=(await sec(pg)).prompt;await tap(pg,'ArrowUp');await waitTr(pg);await step(pg,20);
+    t.ok(pr&&pr.k==='out'&&!(await sec(pg)).in,'H: ↑ at the way out leaves the room ('+JSON.stringify(pr)+')');
+    await place(pg,420);await step(pg,32);const y0=await G(pg,()=>__game.P.y);await tap(pg,'ArrowUp');await step(pg,2);const y1=await G(pg,()=>__game.P.y);await waitTr(pg);await step(pg,20);
+    t.ok((await sec(pg)).in&&y1>=y0-1,'H: ↑ behind the waterfall goes in instead of jumping');
     await pg.close();}
 },{timeout:900000});

@@ -205,5 +205,13 @@ H.test(async t=>{
     t.ok(hiL&&hiL.dir===-1&&hiL.vx<0,'… and the other way when struck from the right ('+JSON.stringify(hiL)+')');
     t.ok(lo&&lo.drops<hi.drops,'畫面效果 低: fewer drops ('+(lo&&lo.drops)+' < '+(hi&&hi.drops)+')');
     await E(pg,()=>{__game.SET.fx=true;});
+    // a light pressed just after a whiffed light ends (no hitstop to stretch it) still chains: light 1 → light 2 → 重 tap = 震岳
+    const chain=gap=>E(pg,gap=>{const g=__game,P=g.P;g.enemies.forEach(e=>e.dead=true);P.x=900;P.state='idle';P.t=0;P.st=P.maxSt;for(let i=0;i<40;i++)g.step(1/60);
+      const tr=[];let last='';const rec=()=>{const s=P.state+(P.state==='attack'?':'+P.combo:'')+(P.state==='finish'?':'+P.fin:'');if(s!==last){tr.push(s);last=s;}};
+      const run=s=>{for(let i=0;i<Math.round(s*60);i++){g.step(1/60);rec();}};
+      g.press('attack');g.step(1/60);g.release('attack');rec();run(gap);g.press('attack');g.step(1/60);g.release('attack');rec();run(.15);
+      g.press('heavy');run(.08);g.release('heavy');run(1.2);return tr.filter(s=>s!=='idle'&&s!=='run').join(' → ');},gap);
+    for(const gap of [.3,.37,.42]){const r=await chain(gap);t.ok(r==='attack:0 → attack:1 → finish:1','whiffed lights '+gap+' s apart still chain into 震岳 ('+r+')');}
+    const late=await chain(.6);t.ok(late==='attack:0 → attack:0 → finish:0','… but 0.6 s apart starts a new chain ('+late+')');
     await pg.context().close();t.contexts=t.contexts.filter(c=>c!==pg.context());}
 });

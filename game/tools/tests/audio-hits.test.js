@@ -127,7 +127,8 @@ H.test(async t=>{
       const r=await ev(async([mv,ph])=>{const g=__game,e=g.sub.e,P=g.P,sleep=ms=>new Promise(r=>setTimeout(r,ms));g.proj.length=0;e.state='idle';e.cd=99;e.y=g.GROUND;e.air=0;e.frozen=0;e.hp=e.maxHp;e.poise=100;
         e.x=(g.arena.l+g.arena.r)/2+60;P.x=e.x-(mv==='tongue'?240:mv==='log'||mv==='fissure'?260:130);P.vx=0;P.inv=99;P.state='idle';
         __log.length=0;window.__frame=0;let live=-1,duck=1;g.subMove(mv,ph);const want=g.SUBM[e.type][mv].cue;
-        await __run(2.4,i=>{const hot=g.enemyHit(e)||g.proj.some(p=>p.sub&&p.life>0&&(p.kind==='rain'?p.t>=p.warn:true));if(hot&&live<0)live=i;P.inv=99;duck=Math.min(duck,__gameAudio.duckG.gain.value);});
+        await __run(2.4,i=>{if(e.state==='idle')e.cd=99;   // the AI must not pick a move of its own in the window (a same-kind cue within 0.3 s is rate-limited, by design)
+          const hot=g.enemyHit(e)||g.proj.some(p=>p.sub&&p.life>0&&(p.kind==='rain'?p.t>=p.warn:true));if(hot&&live<0)live=i;P.inv=99;duck=Math.min(duck,__gameAudio.duckG.gain.value);});
         const c=__log.filter(x=>x.k===want);e.state='idle';e.cd=99;g.proj.length=0;
         return{want,n:c.length,sound:c.length?c[0].n:0,first:c.length?c[0].f:-1,live,duck:+duck.toFixed(2),d:c.length&&typeof c[0].a==='number'?+c[0].a.toFixed(2):null};},[mv,P2[mv]||1]);
       t.ok(ok&&r.n>=1&&r.sound>0&&r.first<=1&&(r.live<0||r.first<r.live-6)&&r.duck<.9,SUBS[ch]+' '+mv+': its own wind-up '+r.want+(r.d?'('+r.d+' s)':'')+' with sound ('+r.sound+' sources), before the blow (cue f'+r.first+', live f'+r.live+'), music '+r.duck);
