@@ -4287,10 +4287,14 @@ function drawDecals(){
 }
 
 // ---------- drawing: player ----------
-function staffAngle(){
-  const s=P.state,t=P.t;
+// tt: the swing time to evaluate (default P.t); the smear samples it backwards to trace where the tip has been
+function staffAngle(tt){
+  const s=P.state,t=tt===undefined?P.t:tt;
   if(s==='attack'){const a=ATK[P.combo];
-    if(a.spin)return a.a0+(a.a1-a.a0)*clamp((t-a.hs*.5)/(a.he-a.hs*.5),0,1);
+    if(a.spin){const t0=a.hs*.5,pb=.32;   // 旋棍: a short coil back, the turns (fast in, slowing out), then it rocks past and settles
+      if(t<t0)return a.a0-pb*Math.sin(t/t0*Math.PI/2);
+      if(t<a.he){const k=(t-t0)/(a.he-t0);return a.a0-pb+(a.a1-a.a0+pb+.22)*(k<.75?k/.75*.82:.82+.18*Math.sin((k-.75)/.25*Math.PI/2));}
+      const kf=clamp((t-a.he)/(a.dur-a.he),0,1);return a.a1+.22*(1-kf)*(1-kf);}
     // anticipation: draw the staff back against the swing; strike: snap through (ease-out quart) past the end angle; follow-through: settle
     const sg=Math.sign(a.a1-a.a0),pull=-sg*.38,ov=sg*.2,tA=a.hs*.55;
     if(t<tA)return a.a0+pull*Math.sin(t/tA*Math.PI/2);
@@ -4302,7 +4306,7 @@ function staffAngle(){
   if(s==='air')return -1.9+2.9*ease((t-.03)/.17);
   if(s==='plunge')return 1.3;
   if(s==='plungeLand')return 1.45;
-  if(s==='counter')return .02;
+  if(s==='counter')return t<.035?.02-.34*Math.sin(t/.035*Math.PI):.02+.05*Math.exp(-(t-.035)*30)*Math.sin((t-.035)*60);   // a flick back, then the straight strike
   if(s==='spirit'){const k=P.spiritKind;return k===1?.08:k===2?-1.3+2.2*ease((t-.06)/.16):t<.3?-2.7:1.45;}
   if(s==='thrustCharge'){const lv=P.thrLv|0;return .06+Math.sin(t*(30+12*lv))*.012*lv;}
   if(s==='thrust')return .02;
@@ -4374,9 +4378,14 @@ function mkPose(state,anim){
     case 'dsweep':o.lean=.08;o.cr=17;o.ff=[24,0];o.bf=[-22,0];o.two=true;o.tr=1.1;o.bob=0;break;
     case 'finish':o.lean=.3;o.cr=10;o.ff=[30,0];o.bf=[-28,0];o.two=true;o.tr=1.2;o.bob=0;break;
   }
-  if(MKC&&MKC.state===state)mkPhase(o,state,MKC);
+  if(MKC&&MKC.state===state){mkPhase(o,state,MKC);const m=MKC.sm;if(m&&m.bk<1&&m.bp)mkBlend(o,m.bp,m.bk);}
   return o;
 }
+// recovery blend (presentation only): when a swing ends or chains, the body eases out of the pose it was last drawn in
+// instead of snapping to the next state's pose (playerSprings starts it, drawPlayer records the drawn pose and angle)
+function mkBlend(o,b,e){const f=(a,c)=>a+(c-a)*e;o.lean=f(b[0],o.lean);o.cr=f(b[1],o.cr);o.ff=[f(b[2],o.ff[0]),f(b[3],o.ff[1])];o.bf=[f(b[4],o.bf[0]),f(b[5],o.bf[1])];o.tilt=f(b[6],o.tilt);}
+const MK_BLEND_FROM={attack:1,heavy:1,finish:1,counter:1,dsweep:1,sweep:1,thrust:1,plungeLand:1,vaultLand:1,air:1,spirit:1};
+const MK_BLEND_TO={idle:.17,run:.14,jump:.12,attack:.06,finish:.06,charge:.08,heavy:.05,dsweep:.05,thrustCharge:.07};
 // ---- 石猿 key poses over time (only for the player and his clones: drawPlayer sets MKC = P; the 心猿 keeps the static poses).
 // Each key is [time, [lean, crouch, front foot x, back foot x, cape trail, head tilt]]; smoothstep in between.
 // Light combo: coil back (anticipation) → lunge through the strike → overshoot and settle (follow-through); heavy: rise tall,
@@ -4391,7 +4400,7 @@ const MK_ATK=[
 const MK_KEYS={
   heavy:[[0,[-.14,11,23,-24,.3,-.03]],[.07,[-.17,2,22,-21,.2,-.06]],[.2,[.4,13,28,-25,1,.06]],[.32,[.34,15,27,-24,.7,.05]],[.62,[.12,7,22,-20,.35]]],
   dodge:[[0,[.25,8,16,-20,1.2]],[.06,[.48,14,18,-24,1.9,.04]],[.22,[.38,11,16,-22,1.7]],[.36,[.14,6,13,-14,.8]]],
-  counter:[[0,[.36,10,30,-28,1.1]],[.1,[.42,11,32,-29,1.3,.05]],[.24,[.3,9,29,-27,.9]],[.46,[.14,6,20,-17,.4]]],
+  counter:[[0,[.06,12,25,-27,.7,-.03]],[.045,[.44,11,32,-29,1.3,.05]],[.12,[.4,11,31,-28,1.2,.04]],[.26,[.3,9,29,-27,.9]],[.46,[.14,6,20,-17,.4]]],
   hurt:[[0,[-.4,7,6,-18,.7,-.36]],[.1,[-.3,6,7,-17,.5,-.28]],[.34,[-.06,5,10,-12,.3,-.06]]],
   plungeLand:[[0,[0,19,22,-22,.3]],[.12,[0,16,21,-21,.2]],[.42,[.02,6,15,-12,.1]]],
   vaultLand:[[0,[.22,21,26,-25,.6,.04]],[.14,[.2,17,25,-23,.5]],[.5,[.08,7,18,-15,.2]]],
@@ -4614,23 +4623,87 @@ function inkArc(cx,cy,face,r,th,from,to,col,lite,under){
   for(let i=0;i<=14;i++){const u=.25+.75*i/14,a=from+span*u;i?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.stroke();
   ctx.restore();
 }
+// ---- staff smear: the path the staff tip has swept over the last `win` s of the swing, painted as one brush stroke. ----
+// The stroke is thickest and densest at the head (the tip now), thins toward the tail, and the tail breaks into dry-brush
+// strands with gaps; a dark wash under it keeps it readable on light and dark scenes. The trail is traced by evaluating
+// staffAngle() backwards in time (no stored history), from the start of the strike (tS) up to the end of the stroke (tP):
+// past tP the head stops and the tail catches up with it, so the stroke dries up toward the head during the follow-through.
+// 畫面效果「低」: fewer samples, two strands, no wash / edge light / spatter.
+// r = tip radius from the grip, th = width at the head, win = s of trail, a = body alpha, dry = where the solid body starts (0..1),
+// str = strands in the tail, sp = spatter drops flung off the head, wash = under-wash alpha, butt = the far end traces a trail too
+const SMR={
+  light:{r:91,th:31,win:.075,a:.74,dry:.5,str:4,sp:0,wash:.34,col:'240,228,200',edge:'255,250,235'},
+  light2:{r:91,th:33,win:.075,a:.74,dry:.46,str:4,sp:0,wash:.34,col:'240,228,200',edge:'255,250,235'},
+  light3:{r:95,th:42,win:.09,a:.78,dry:.42,str:5,sp:4,wash:.4,col:'244,233,206',edge:'255,252,238'},
+  spin:{r:92,th:23,win:.07,a:.62,dry:.55,str:3,sp:0,wash:.26,col:'236,226,204',edge:'255,250,235',butt:1},
+  air:{r:90,th:30,win:.08,a:.72,dry:.5,str:4,sp:0,wash:.34,col:'240,228,200',edge:'255,250,235'},
+  heavy:{r:101,th:56,win:.1,a:.8,dry:.38,str:6,sp:6,wash:.5,col:'236,224,196',edge:'255,250,235'},
+  rise:{r:96,th:38,win:.1,a:.76,dry:.45,str:5,sp:3,wash:.38,col:'240,228,200',edge:'255,250,235',curl:1},
+  pound:{r:104,th:60,win:.08,a:.82,dry:.36,str:6,sp:7,wash:.55,col:'236,224,196',edge:'255,250,235'},
+  counter:{r:0,th:19,win:0,a:.9,dry:.42,str:4,sp:3,wash:.4,col:'255,214,120',edge:'255,250,230'}};
+const SMR_GOLD='255,214,120',SMR_GOLD_E='255,246,210';
+// one tapered ribbon from pt(u, f): u 0 (tail) … 1 (head) along the stroke, f 0 (leading / outer edge) … 1 (inner edge) across it
+let smearSpy=null;   // test hook: the player state of every smear ribbon drawn is logged here while set to an array
+function smearRibbon(pt,K,al,col,edge,seed,lo){if(smearSpy&&smearSpy.length<4000)smearSpy.push(P.state+(lo?':lo':''));
+  const n=lo?9:22,ga=ctx.globalAlpha;
+  const band=(u0,u1,f0,f1)=>{if(u1-u0<.01)return;const m=Math.max(2,Math.ceil((u1-u0)*n));ctx.beginPath();
+    for(let i=0;i<=m;i++){const q=pt(u0+(u1-u0)*i/m,f0);ctx.lineTo(q[0],q[1]);}
+    for(let i=m;i>=0;i--){const q=pt(u0+(u1-u0)*i/m,f1);ctx.lineTo(q[0],q[1]);}ctx.closePath();ctx.fill();};
+  if(!lo&&K.wash){ctx.globalAlpha=ga*al*K.wash;ctx.fillStyle='rgb(14,10,8)';band(.2,1,-.16,1.1);}
+  ctx.fillStyle=`rgb(${col})`;
+  ctx.globalAlpha=ga*al*K.a*.55;band(K.dry*.55,K.dry+.06,0,1);   // a thin wet base under the strands joins them to the body
+  ctx.globalAlpha=ga*al*K.a*.66;band(K.dry,1,0,1);ctx.globalAlpha=ga*al*K.a*.55;band(K.dry*.85,1,0,.42);   // denser along the leading edge
+  // dry-brush tail: strands, the outer ones (fastest) reaching furthest back, each broken once
+  const S=lo?2:K.str;
+  for(let j=0;j<S;j++){const f0=j/S+.07,f1=(j+1)/S-.07,h=hash1(j+1,seed),us=K.dry*(.02+.7*j/S+.18*h),br=us+(K.dry-us)*(.35+.3*hash1(j+5,seed)),gw=.025+.03*h;
+    ctx.globalAlpha=ga*al*K.a*(.75+.25*hash1(j+9,seed));band(us,br-gw,f0,f1);band(br+gw,K.dry+.04,f0,f1);}
+  if(!lo){ctx.globalAlpha=ga*al*.85;ctx.strokeStyle=`rgb(${edge})`;ctx.lineWidth=1.4;ctx.beginPath();   // light catching the leading edge
+    for(let i=0;i<=12;i++){const q=pt(.3+.7*i/12,.06);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.stroke();
+    ctx.globalAlpha=ga*al*.3;ctx.strokeStyle='rgb(30,20,12)';ctx.lineWidth=1;ctx.beginPath();   // one dry streak through the body
+    for(let i=0;i<=10;i++){const q=pt(K.dry+(1-K.dry)*i/10,.55);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.stroke();}
+  ctx.globalAlpha=ga;
+}
+// the swept-arc smear about the grip pivot; returns false when there is nothing to draw yet
+function staffSmear(x,y,face,mul,K,t,tS,tP,al,gold){
+  const tH=Math.min(t,tP),tT=Math.max(tS,t-K.win);if(tH-tT<.004||al<=0)return false;
+  const lo=!SET.fx,n=lo?9:22,A=new Array(n+1);
+  for(let i=0;i<=n;i++)A[i]=staffAngle(tT+(tH-tT)*i/n);
+  if(Math.abs(A[n]-A[0])<.06)return false;
+  const ang=u=>{const v=u*n,i=Math.min(n-1,Math.floor(v));return A[i]+(A[i+1]-A[i])*(v-i);};
+  const len=Math.min(1,Math.abs(A[n]-A[0])/1.1),th=K.th*(.55+.45*len),wd=u=>th*(.08+.92*Math.pow(u,1.05))*(u>.93?1-(u-.93)*4.5:1);
+  const seed=(P.combo|0)*3.1+(P.fin|0)*1.7+K.r;
+  ctx.save();ctx.translate(x+face*8,y-58);ctx.scale(face,1);
+  const col=gold?SMR_GOLD:K.col,edge=gold?SMR_GOLD_E:K.edge;
+  smearRibbon((u,f)=>{const a=ang(u),r=K.r-wd(u)*f*(1+.09*f*Math.sin(u*29+seed));return[Math.cos(a)*r,Math.sin(a)*r];},K,al*mul,col,edge,seed,lo);
+  if(K.butt){const bu=u=>.35+.65*u;   // 旋棍: the far end of the staff draws its own, shorter trail
+    smearRibbon((u,f)=>{const a=ang(bu(u))+Math.PI,r=44-wd(u)*.55*f;return[Math.cos(a)*r,Math.sin(a)*r];},K,al*mul*.7,col,edge,seed+2,lo);}
+  if(!lo&&K.sp){const sg=Math.sign(A[n]-A[n-1])||1;ctx.fillStyle=`rgba(${gold?'70,40,8':'20,14,10'},${.75*al*mul})`;ctx.beginPath();   // spatter flung off the head
+    for(let i=0;i<K.sp;i++){const a=A[n]+sg*(.04+.08*i+.05*hash1(i,seed)),rr=K.r+4-th*(.1+.6*hash1(i+3,seed))+i*2,dr=(3.2-i*.35)*(.6+.4*len);
+      if(dr>.4){ctx.moveTo(Math.cos(a)*rr+dr,Math.sin(a)*rr);ctx.arc(Math.cos(a)*rr,Math.sin(a)*rr,dr,0,Math.PI*2);}}ctx.fill();}
+  if(!lo&&K.curl){ctx.strokeStyle=`rgba(${col},${.7*al*mul})`;ctx.lineWidth=2;ctx.lineCap='round';   // 撩雲: cloud curls left in the tail
+    for(let i=0;i<2;i++){const u=.25+i*.3,a=ang(u),r=K.r-wd(u)*(.3+.4*i),cx=Math.cos(a)*r,cy=Math.sin(a)*r,R=5+i*3;
+      ctx.beginPath();for(let k=0;k<=14;k++){const q=k/14,b=a+Math.PI*.5+q*Math.PI*1.6,rr=R*(1-q*.6);k?ctx.lineTo(cx+Math.cos(b)*rr,cy+Math.sin(b)*rr):ctx.moveTo(cx+Math.cos(b)*rr,cy+Math.sin(b)*rr);}ctx.stroke();}}
+  ctx.restore();return true;
+}
+// 反擊: the staff shoots straight out; a gold stroke from behind the monkey to the tip, its tail broken into dry strands
+function counterSmear(x,y,face,mul,t){
+  if(t<.035||t>.3)return;const k=clamp((t-.035)/.06,0,1),dk=t>.14?ease((t-.14)/.16):0,al=1-dk*dk,L1=8+87+ease(t/.1)*40,L0=-46+(L1-30+46)*dk*.9,len=(L1-L0)*(.35+.65*ease(k));
+  if(len<6)return;const lo=!SET.fx,K=SMR.counter,th=K.th,x0=L1-len;
+  ctx.save();ctx.translate(x,y-58);ctx.scale(face,1);
+  smearRibbon((u,f)=>{const w=th*(.12+.88*Math.pow(u,.7))*(u>.9?1-(u-.9)*6:1);return[x0+len*u,-w*.62+w*f*1.1-1.5*Math.sin(u*Math.PI)];},K,al*mul,K.col,K.edge,4.4,lo);
+  if(!lo){ctx.globalAlpha=al*mul*.5;ctx.fillStyle='rgb(20,14,10)';ctx.beginPath();for(let i=0;i<3;i++){const px=L1+6+i*9,r=2.6-i*.7;ctx.moveTo(px+r,-1+i);ctx.arc(px,-1+i,r,0,Math.PI*2);}ctx.fill();}
+  ctx.restore();ctx.globalAlpha=1;
+}
 function drawSlash(x,y,face,mul){
-  const s=P.state,t=P.t,ang=staffAngle();let arc=null;
-  // the stroke lingers after the hit window while its tail dries up toward the head (follow-through)
-  if(s==='attack'){const a=ATK[P.combo];if(t>=a.hs*.6&&t<=a.he+.12){const f=a.spin?ang-2.6:a.a0,dk=t>a.he?ease((t-a.he)/.12):0;
-    arc={from:f+(ang-f)*dk*.9,to:ang,r:a.spin?96:86,th:a.spin?30:24,al:1-dk*dk};}}
-  if(s==='heavy'&&t>=.1&&t<=.44){const dk=t>.3?ease((t-.3)/.14):0;arc={from:-2.84+(ang+2.84)*dk*.85,to:ang,r:104,th:38,al:1-dk*dk,gold:true};}
-  if(s==='air'&&t>=.03&&t<=.26)arc={from:-1.9,to:ang,r:88,th:24,al:1};
-  if(s==='vault'&&t>=.08&&t<=.24)arc={from:-2.65,to:ang,r:100,th:34,al:1,gold:P.spent>0};
-  if(s==='vaultLand'&&t<.14)arc={from:-1.1,to:1.45,r:100,th:34,al:1-t/.14,gold:P.spent>0};
-  if(arc){ctx.globalAlpha=Math.max(0,arc.al)*mul;inkArc(x+face*8,y-58,face,arc.r,arc.th,arc.from,arc.to,arc.gold?'rgba(255,214,120,.82)':'rgba(240,228,200,.66)',arc.gold?'rgba(255,246,210,.9)':null,arc.gold?'rgba(46,24,6,.34)':'rgba(14,10,8,.36)');ctx.globalAlpha=1;}
-  if(s==='counter'&&t>.04&&t<.3){const k=1-(t-.04)/.26,yy=y-58,L=190;ctx.globalAlpha=k*mul;
-    ctx.fillStyle='rgba(255,214,120,.85)';ctx.beginPath();ctx.moveTo(x-face*4,yy-5);
-    ctx.quadraticCurveTo(x+face*L*.45,yy-7.5,x+face*L,yy+.5);ctx.quadraticCurveTo(x+face*L*.5,yy+3,x+face*L*.2,yy+6.5);
-    ctx.lineTo(x+face*L*.12,yy+4);ctx.quadraticCurveTo(x+face*L*.05,yy+6,x-face*4,yy+5);ctx.closePath();ctx.fill();
-    ctx.globalAlpha=k*mul*.4;ctx.beginPath();ctx.moveTo(x+face*20,yy+9);ctx.quadraticCurveTo(x+face*L*.5,yy+11,x+face*L*.78,yy+7);ctx.quadraticCurveTo(x+face*L*.45,yy+13,x+face*20,yy+11);ctx.fill();
-    ctx.globalAlpha=k*mul;ctx.strokeStyle='rgba(255,250,230,.9)';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(x+face*10,yy-2);ctx.quadraticCurveTo(x+face*L*.5,yy-3.5,x+face*(L-6),yy);ctx.stroke();
-    ctx.globalAlpha=1;}
+  const s=P.state,t=P.t,ang=staffAngle();
+  if(s==='attack'){const a=ATK[P.combo],tail=a.spin?.12:.14;
+    if(t>=a.hs*.5&&t<=a.he+tail){const dk=t>a.he?ease((t-a.he)/tail):0;
+      staffSmear(x,y,face,mul,a.spin?SMR.spin:P.combo===2?SMR.light3:P.combo===1?SMR.light2:SMR.light,t,a.spin?a.hs*.5:a.hs*.55,a.spin?a.he:a.he+.02,1-dk*dk,false);}}
+  if(s==='heavy'&&t>=.08&&t<=.44){const dk=t>.3?ease((t-.3)/.14):0;staffSmear(x,y,face,mul,SMR.heavy,t,.08,.2,1-dk*dk,P.spent>0);}
+  if(s==='air'&&t>=.03&&t<=.3){const dk=t>.2?ease((t-.2)/.1):0;staffSmear(x,y,face,mul,SMR.air,t,.03,.2,1-dk*dk,false);}
+  if(s==='vault'&&t>=.1&&t<=.3)staffSmear(x,y,face,mul,SMR.heavy,t,.1,.2,1,P.spent>0);
+  if(s==='vaultLand'&&t<.14){ctx.globalAlpha=(1-t/.14)*mul;inkArc(x+face*8,y-58,face,100,34,-1.1,1.45,P.spent>0?'rgba(255,214,120,.82)':'rgba(240,228,200,.66)',P.spent>0?'rgba(255,246,210,.9)':null,P.spent>0?'rgba(46,24,6,.34)':'rgba(14,10,8,.36)');ctx.globalAlpha=1;}
+  if(s==='counter')counterSmear(x,y,face,mul,t);
   if(s==='thrust'&&P.thr&&t>=.05&&t<.3)thrustStroke(x,y,face,mul,P.thr,t);
   if(s==='sweep')sweepRing(x,y,face,mul,false);
   if(s==='dsweep')sweepRing(x,y,face,mul,false,dswPh,.3);
@@ -4664,10 +4737,8 @@ function inkEllipse(cx,cy,face,rx,ry,from,to,th,front,col){
 }
 // the 收招 strokes: 撩雲 an upward brush arc, 震岳 a falling arc and a ground crack, 貫虹 a long gold-tipped line
 function finStroke(x,y,face,mul,ang){const t=P.t,F=FIN[P.fin],gold=P.spent>0;
-  if(P.fin===0&&t>=.07&&t<=F.he+.12){const dk=t>F.he?ease((t-F.he)/.12):0;ctx.globalAlpha=(1-dk*dk)*mul;
-    inkArc(x+face*8,y-58,face,94,30,2.1+(ang-2.1)*dk*.9,ang,gold?'rgba(255,214,120,.82)':'rgba(240,228,200,.7)','rgba(255,250,235,.85)','rgba(14,10,8,.38)');}
-  if(P.fin===1&&t>=.18&&t<=F.he+.14){const dk=t>F.he?ease((t-F.he)/.14):0;ctx.globalAlpha=(1-dk*dk)*mul;
-    inkArc(x+face*8,y-58,face,104,40,-2.95+(ang+2.95)*dk*.85,ang,gold?'rgba(255,214,120,.85)':'rgba(240,228,200,.72)',gold?'rgba(255,246,210,.9)':null,'rgba(14,10,8,.4)');}
+  if(P.fin===0&&t>=.07&&t<=F.he+.14){const dk=t>F.he?ease((t-F.he)/.14):0;staffSmear(x,y,face,mul,SMR.rise,t,.08,F.he,1-dk*dk,gold);}
+  if(P.fin===1&&t>=.18&&t<=F.he+.16){const dk=t>F.he?ease((t-F.he)/.16):0;staffSmear(x,y,face,mul,SMR.pound,t,.2,F.hs,1-dk*dk,gold);}
   if(P.fin===1&&t>=F.hs&&t<F.dur){const k=clamp((t-F.hs)/.08,0,1),a=1-clamp((t-F.hs-.12)/.3,0,1),gx=x+face*45;ctx.globalAlpha=a*mul;ctx.strokeStyle='rgba(20,14,10,.75)';ctx.lineWidth=2.2;ctx.beginPath();   // ground cracks
     for(const [dx,dy] of[[-120,4],[-70,8],[-30,5],[40,7],[85,4],[128,6]]){ctx.moveTo(gx,GROUND+1);ctx.lineTo(gx+dx*k*.5,GROUND+1+dy*.6);ctx.lineTo(gx+dx*k,GROUND+1+dy);}ctx.stroke();}
   if(P.fin===2&&t>=.1&&t<.42)thrustStroke(x,y-26,face,mul,{lv:Math.min(2,P.spent?1+(P.spent>1):0),reach:F.reach},t-.05);
@@ -4700,8 +4771,12 @@ function poleBase(x){ // cracks and a dust ring where the 立棍 staff bites int
 // secondary motion (presentation only, advanced on the render clock): a spring for the cape's trail and one for the
 // vertical drag of cape and plumes. Turning flips the trail in front of the body so it swings round; stops overshoot and settle.
 function playerSprings(){
-  let m=P.sm;if(!m)m=P.sm={tr:0,v:0,up:0,uv:0,f:P.face,c:clock};
+  let m=P.sm;if(!m)m=P.sm={tr:0,v:0,up:0,uv:0,f:P.face,c:clock,key:'',bk:1,bp:null,bA:0,bt:0,bd:1,lp:null,lA:0};
   const dt=clamp(clock-m.c,0,.05);m.c=clock;
+  const key=P.state+(P.state==='attack'?P.combo:P.state==='finish'?P.fin:'');
+  if(key!==m.key){const from=m.key.replace(/\d$/,''),d=MK_BLEND_TO[P.state];
+    if(MK_BLEND_FROM[from]&&d&&m.lp){m.bp=m.lp;m.bA=m.lA;m.bt=clock;m.bd=d;}else m.bk=1;m.key=key;}
+  if(m.bp){const k=clamp((clock-m.bt)/m.bd,0,1);m.bk=k*k*(3-2*k);if(k>=1){m.bk=1;m.bp=null;}}
   if(m.f!==P.face){m.tr=-Math.abs(m.tr)*.6-.5;m.v=0;m.f=P.face;}
   MKC=P;const tgt=mkPose(P.state,P.anim).tr+Math.min(1,Math.abs(P.vx)/420)*.35;MKC=null;
   m.v+=((tgt-m.tr)*95-m.v*9)*dt;m.tr+=m.v*dt;
@@ -4749,7 +4824,10 @@ function drawPlayer(){
   const glow=s==='charge'||s==='perch'||s==='poleUp'?Math.min(1,P.charge):s==='thrustCharge'?(P.thrLv?.45+.25*P.thrLv:0)
     :(s==='heavy'&&P.spent)||(s==='finish'&&P.spent)||s==='counter'||((s==='vault'||s==='vaultLand')&&P.spent)||(s==='thrust'&&P.thr&&P.thr.lv)?1:0;
   // 旋棍: when the staff swings behind, the hands follow it; while it passes in front it is drawn over the body
-  const swph=s==='sweep'?sweepPh(P.t):s==='dsweep'?dswPh(P.t):0,swC=s==='sweep'||s==='dsweep'?Math.cos(swph):1,sAng=swC<0?Math.PI-ang:ang,staffFront=(s==='sweep'||s==='dsweep')&&Math.sin(swph)>0;
+  const swph=s==='sweep'?sweepPh(P.t):s==='dsweep'?dswPh(P.t):0,swC=s==='sweep'||s==='dsweep'?Math.cos(swph):1,staffFront=(s==='sweep'||s==='dsweep')&&Math.sin(swph)>0;
+  let sAng=swC<0?Math.PI-ang:ang;
+  {const m=P.sm;if(m.bp){let d=sAng-m.bA;d-=Math.round(d/(Math.PI*2))*Math.PI*2;sAng=m.bA+d*m.bk;}   // recovery blend of the staff
+    const po=mkPose(s,P.anim);m.lp=[po.lean,po.cr,po.ff[0],po.ff[1],po.bf[0],po.bf[1],po.tilt];m.lA=sAng;}
   for(const c of clones){const a=.5+(P.cloneT<1.5?(SET.flash?-.15:Math.sin(clock*30)*.2):0);
     if(pole)poleBase(c.x+P.face*8);
     drawSlash(c.x,c.y,P.face,.6);ctx.globalAlpha=a;if(!staffFront)drawStaff(c.x,c.y,P.face,sAng,.6,sg.ext,sg.ends);drawMonkey(c.x,c.y,P.face,s==='dead'?'idle':s,P.anim+c.off,a,true,s==='dead'?undefined:sAng);
@@ -5176,7 +5254,7 @@ function bladeAngle(e){
   if(e.state==='dash')return e.dashStarted?.5:-.3-.25*clamp(t/(.3/s),0,1);
   if(e.state==='leap')return e.landed?.9:-2.2;
   if(e.state==='howl'||e.state==='roar')return -2.8;
-  if(e.state==='dying')return .05;
+  if(e.state==='dying')return .05+1.25*ease(clamp((e.t-.3)/.5,0,1));   // the glaive droops as the king goes over
   if(e.state==='stagger')return .5;
   return -.6+Math.sin(e.anim*2)*.05;
 }
@@ -6002,10 +6080,40 @@ function drawAshCloud(p){
   ctx.fillStyle='rgba(255,130,50,.9)';for(let i=0;i<5;i++){const ph=(t*1.7+i*.2)%1;ctx.globalAlpha=a*(1-ph)*(.5+.5*Math.sin(t*20+i*3));ctx.fillRect(p.x+Math.sin(i*2.7+t*2)*r*.6,p.y+Math.cos(i*1.9+t*2.4)*r*.4-ph*8,2.2,2.2);}
   ctx.restore();
 }
-// faceted basalt plate: fill + lit top edge
-function golemPlate(pts,fill,lit){ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);ctx.closePath();ctx.fill();
-  if(lit){ctx.strokeStyle=lit;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(pts[0],pts[1]);ctx.lineTo(pts[2],pts[3]);ctx.stroke();}}
-// glowing magma vein polyline (pulse 0..1)
+// ---- 熔山魔君: a hunched giant of broken basalt held together by magma ----
+// Rock plates are hand-placed polygons whose longer edges get chipped notches (fixed at load, gShape), so the silhouette reads
+// as split stone rather than boxes; the gaps between the plates show the magma body under them, which pulses. Edges facing up
+// catch the light (lit), edges facing down take the lava's glow (rim, 畫面效果 高). Poses, timings and the hitbox are unchanged.
+const gHash=(i,s)=>{const v=Math.sin(i*12.9898+s*78.233)*43758.5453;return v-Math.floor(v);};   // = hash1, which is declared later
+function gShape(pts,seed,depth){const n=pts.length/2;let cx=0,cy=0,ar=0;for(let i=0;i<n;i++){cx+=pts[i*2];cy+=pts[i*2+1];}cx/=n;cy/=n;
+  const p=[];for(let i=0;i<n;i++){const x0=pts[i*2],y0=pts[i*2+1],j1=(i+1)%n,x1=pts[j1*2],y1=pts[j1*2+1],L=Math.hypot(x1-x0,y1-y0);p.push(x0,y0);
+    const k=L>34?2:L>15?1:0;for(let j=1;j<=k;j++){const t=j/(k+1)+(gHash(i*3+j,seed)-.5)*.2,px=x0+(x1-x0)*t,py=y0+(y1-y0)*t,dx=cx-px,dy=cy-py,d=Math.hypot(dx,dy)||1,
+      dd=depth*(.3+.7*gHash(i*7+j,seed+1))*(gHash(i+j*5,seed+2)<.65?1:-.45);p.push(px+dx/d*dd,py+dy/d*dd);}}
+  const m=p.length/2;for(let i=0;i<m;i++){const j=(i+1)%m;ar+=p[i*2]*p[j*2+1]-p[j*2]*p[i*2+1];}const sg=ar>0?1:-1,up=[],dn=[];
+  for(let i=0;i<m;i++){const j=(i+1)%m,ex=p[j*2]-p[i*2],ey=p[j*2+1]-p[i*2+1],L=Math.hypot(ex,ey)||1,ny=-ex/L*sg;   // outward normal's y
+    if(ny<-.4)up.push(p[i*2],p[i*2+1],p[j*2],p[j*2+1]);else if(ny>.5)dn.push(p[i*2],p[i*2+1],p[j*2],p[j*2+1]);}
+  return{p,up,dn};}
+const GS=(()=>{const S=(k,pts,d)=>[k,gShape(pts,k.length*7.3+pts[0]*.13+pts[1]*.07,d||4)];return Object.fromEntries([
+  S('torso',[-40,-62,-58,-96,-72,-140,-88,-176,-86,-206,-64,-232,-30,-245,4,-241,30,-236,62,-239,90,-223,99,-192,86,-160,68,-140,60,-108,46,-80,30,-62],6),
+  S('hump',[-64,-226,-30,-240,2,-236,-6,-214,-40,-206,-62,-206],3),S('chest',[8,-220,40,-224,72,-208,66,-182,32,-178,12,-194],3.5),
+  S('back',[-72,-150,-58,-110,-42,-76,-32,-98,-46,-134,-62,-160],3),S('belly',[-18,-112,22,-114,42,-98,30,-70,-12,-70,-28,-88],3.5),
+  S('head',[-8,-221,8,-236,30,-237,42,-222,45,-202,36,-186,16,-180,0,-186,-8,-200],3),S('brow',[-3,-225,40,-229,47,-213,26,-207,3,-212],2.5),
+  S('jaw',[2,-192,39,-195,35,-182,14,-175,4,-182],2),
+  S('shB',[-88,-186,-80,-214,-54,-234,-24,-232,-14,-208,-30,-186,-60,-172],6),S('shBhi',[-79,-212,-54,-231,-31,-229,-47,-213],2),
+  S('shF',[20,-200,36,-232,66,-241,94,-221,97,-186,76,-164,44,-166],6),S('shFhi',[38,-229,66,-238,90,-220,63,-217],2),
+  S('upper',[-8,-20,22,-24,50,-19,56,0,50,18,22,22,-8,18,-14,0],4),S('fore',[56,-21,82,-28,106,-27,115,0,106,27,82,29,56,21,51,0],5),
+  S('fist',[-26,-22,0,-31,24,-26,34,-6,31,18,12,31,-14,28,-31,8],5),S('knk',[8,-24,26,-18,32,-2,24,4,10,-6],2),S('knk2',[10,4,28,6,28,20,12,26,6,16],2),
+  S('boulder',[-62,6,-50,-34,-14,-62,30,-56,58,-30,64,10,44,46,4,64,-36,52],7)]);})();
+const GVEIN=[[-6,-236,-2,-221,-12,-206,-7,-190,-16,-174,-12,-158],[-12,-206,-30,-198,-44,-203,-58,-192],[36,-221,30,-204,42,-190,36,-174,24,-160],
+  [-56,-162,-46,-149,-51,-131,-41,-116],[44,-152,36,-134,47,-118,38,-100,45,-86],[-31,-101,-22,-88,-29,-74],[12,-101,5,-90,14,-77],
+  [-22,-141,-35,-146,-49,-141],[21,-131,35,-127,47,-133],[-8,-114,-4,-104,-11,-96]];
+const GVEIN2=[[-74,-182,-62,-170,-70,-158],[60,-212,74,-196,70,-184],[-36,-226,-22,-220,-18,-206],[52,-120,62,-126],[-48,-92,-38,-84]];
+function gPath(p){ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.closePath();}
+function gSegs(s){ctx.beginPath();for(let i=0;i<s.length;i+=4){ctx.moveTo(s[i],s[i+1]);ctx.lineTo(s[i+2],s[i+3]);}ctx.stroke();}
+// one plate: fill, light along the upper edges, the lava's glow along the lower ones
+function gPlate(S,fill,lit,rim){gPath(S.p);ctx.fillStyle=fill;ctx.fill();
+  if(lit&&S.up.length){ctx.strokeStyle=lit;ctx.lineWidth=1.6;gSegs(S.up);}
+  if(rim&&S.dn.length){ctx.strokeStyle=rim;ctx.lineWidth=2;gSegs(S.dn);}}
 // glowing magma veins: one or more polylines, stroked in 2-3 batched passes (pulse 0..1)
 function golemVein(pts,col,w,pulse,hi){
   ctx.beginPath();const L=typeof pts[0]==='number'?[pts]:pts;
@@ -6013,19 +6121,29 @@ function golemVein(pts,col,w,pulse,hi){
   if(hi){const ga=ctx.globalAlpha,go=ctx.globalCompositeOperation;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=ga*(.25+.25*pulse);ctx.strokeStyle=col;ctx.lineWidth=w*3;ctx.stroke();ctx.globalAlpha=ga;ctx.globalCompositeOperation=go;}
   ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke();
   ctx.strokeStyle=`rgba(255,236,170,${.35+.5*pulse})`;ctx.lineWidth=Math.max(1,w*.35);ctx.stroke();}
-function golemFist(r,rock,rockL,rockD,lava,heat,hi,fl){
-  ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<8;i++){const q=i/8*Math.PI*2+.2,rr=r*(i%2?.92:1.05);i?ctx.lineTo(Math.cos(q)*rr,Math.sin(q)*rr):ctx.moveTo(Math.cos(q)*rr,Math.sin(q)*rr);}ctx.closePath();ctx.fill();
-  golemPlate([-r*.7,-r*.8,r*.4,-r*.95,r*.9,-r*.2,r*.1,r*.1,-r*.6,-r*.1],rock,rockL);
-  golemPlate([r*.2,r*.25,r*.95,0,r*.75,r*.7,r*.05,r*.9],rock,null);
-  ctx.fillStyle=rockL;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(r*.92,-r*.45+i*r*.42,r*.2,0,Math.PI*2);ctx.fill();}
-  if(!fl)golemVein([-r*.6,r*.05,r*.15,r*.18,r*.9,-r*.05],lava,2.5,heat,hi);
+// a fist: a knuckled rock mass (scaled to r), the knuckles catching the light, a vein, and the heat of a wind-up
+function golemFist(r,rock,rockL,rockD,lava,heat,hi,fl,rim){
+  ctx.save();ctx.scale(r/30,r/30);
+  gPlate(GS.fist,rockD,null,rim);
+  gPlate(GS.knk,rock,rockL,null);gPlate(GS.knk2,rock,null,rim);
+  ctx.fillStyle=rockL;ctx.beginPath();for(const [x,y,q] of [[29,-12,5],[31,3,5],[28,17,4.5]]){ctx.moveTo(x+q,y);ctx.arc(x,y,q,0,Math.PI*2);}ctx.fill();
+  if(!fl)golemVein([[-24,0,-12,6,-2,2,8,10,20,8],[-8,-24,-2,-12,-12,-4]],lava,2.4,Math.max(heat,.3),false);   // (the additive halo only on the torso's veins: cheaper)
+  ctx.restore();
   if(heat>.05&&!fl){ctx.save();if(hi)ctx.globalCompositeOperation='lighter';ctx.globalAlpha*=heat*.6;ctx.fillStyle=lava;ctx.beginPath();ctx.arc(0,0,r*1.15,0,Math.PI*2);ctx.fill();ctx.restore();}
+}
+// an arm in its own space (shoulder at 0,0, pointing along +x): upper arm, the magma elbow, the heavy forearm, the fist
+function golemArm(c,cL,cD,lava,pulse,heat,hi,fl,rim,back){
+  gPlate(GS.upper,c,cL,rim);gPlate(GS.fore,back?c:cL===null?c:c,cL,rim);
+  if(!fl){ctx.fillStyle=lava;const ga=ctx.globalAlpha;ctx.globalAlpha=ga*(.55+.4*pulse);ctx.beginPath();ctx.ellipse(54,0,7,15,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=ga;
+    if(!back)golemVein([[2,-14,14,-6,26,-10,38,2,48,-4],[60,12,72,4,84,10,96,-2,108,4],[78,-24,84,-12,94,-16],[88,10,92,22]],lava,2.2,pulse,false);}
+  ctx.translate(122,0);golemFist(back?27:30,c,cL||cD,cD,lava,heat,hi,fl,rim);
 }
 function drawGolem(e){
   const fz=e.frozen>0,fl=e.flash>0,p2=e.phase===2,st=e.state,a=e.anim,hi=SET.fx;
   const rock=fl?'#f3e9dc':fz?'#9a8450':p2?'#3d2621':'#3b3836',rockL=fl?'#fff':fz?'#c4ac70':p2?'#5a3a30':'#56514d',rockD=fl?'#e0d6c8':fz?'#6a5a30':p2?'#241411':'#211e1d';
   const dark=fl?'#fff':fz?'#6a5a30':'#1d1a19',lava=fz?'#ffd36b':p2?'#ff7a2a':'#e0561f',seam=fl?'#fff':fz?'#5a4a20':p2?'#3a0d06':'#2a0c07';
-  const pulse=.5+.5*Math.sin(clock*(p2?5:3)),atk=['slam','sweep','geyser','meteor','roll'].includes(st);
+  const lit=fl?null:fz?'#e0cc90':p2?'#8a5a48':'#7d7670',rim=hi&&!fl&&!fz?(p2?'rgba(255,120,50,.55)':'rgba(240,96,40,.45)'):null;
+  const pulse=.5+.5*Math.sin(clock*(p2?5:3)),atk=['slam','sweep','geyser','meteor','roll','pound','core','magma'].includes(st);
   ctx.save();ctx.translate(e.x,e.y);ctx.scale(e.face,1);ctx.globalAlpha=e.alpha;
   if(st==='roll'&&e.rolling){
     ctx.translate(0,-64);
@@ -6035,9 +6153,12 @@ function drawGolem(e){
       ctx.restore();}
     ctx.rotate(a*14);
     if(hi&&!fl){ctx.shadowColor=lava;ctx.shadowBlur=22;}
-    ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<11;i++){const q=i/11*Math.PI*2,rr=62+((i*37)%7);i?ctx.lineTo(Math.cos(q)*rr,Math.sin(q)*rr):ctx.moveTo(rr,0);}ctx.closePath();ctx.fill();ctx.shadowBlur=0;
-    golemPlate([-50,-30,-6,-58,30,-44,10,-8,-30,0],rock,rockL);golemPlate([16,4,52,-14,54,30,20,44],rock,rockL);golemPlate([-46,10,-6,14,-10,52,-40,38],rock,rockL);
-    if(!fl)golemVein([[-58,12,-18,-20,10,30,56,-10],[-20,-56,-6,-10,40,-40]],lava,4,pulse,hi);
+    gPlate(GS.boulder,rock,null,null);ctx.shadowBlur=0;
+    ctx.save();ctx.scale(.9,.9);ctx.translate(30,206);gPlate(GS.hump,rockL,lit,null);ctx.restore();
+    ctx.save();ctx.rotate(2.4);ctx.scale(.8,.8);ctx.translate(-30,190);gPlate(GS.chest,rockL,lit,null);ctx.restore();
+    ctx.save();ctx.rotate(-1.9);ctx.translate(8,26);ctx.scale(.6,.6);gPlate(GS.fist,rockD,lit,null);ctx.restore();
+    if(!fl){golemVein([[-54,-8,-36,-2,-22,-14,-6,-6,10,-18,28,-12,44,-22],[-8,-44,-4,-28,-12,-14],[18,6,30,20,22,36,28,50],[-34,18,-20,28,-26,44],[44,-36,50,-18,60,-8],[-40,-34,-30,-26]],lava,2.6,pulse,hi);
+      ctx.fillStyle='#ffc860';ctx.globalAlpha*=.6+.4*pulse;ctx.beginPath();ctx.ellipse(4,4,7,3.5,.5,0,Math.PI*2);ctx.fill();}
     ctx.restore();return;
   }
   const walk=Math.abs(e.vx)>10?Math.sin(a*5):0,dying=st==='dying',stag=st==='stagger'||dying;
@@ -6050,64 +6171,50 @@ function drawGolem(e){
   else if(st==='meteor'||st==='roar'){rot=-.06;heat=.5;}
   else if(stag){rot=.13;dy=14;}
   if(dying){const k=ease(e.t/1.2);rot=.13+k*.12;dy=14+k*40;}
+  // breathing: the chest heaves (slower and deeper when it is spent), the shoulders ride on it
+  const br=Math.sin(a*(stag?3.2:1.7))*(atk?.4:1)*(stag?1.6:1),by=-1.8*br,sy2=-2.6*br;
   const hipY=-70+dy;
   // heat glow
   if(hi&&!fl&&!fz){ctx.save();ctx.globalCompositeOperation='lighter';const gg=ctx.createRadialGradient(0,-140,10,0,-140,170);gg.addColorStop(0,`rgba(255,110,40,${.16+.08*pulse+(p2?.06:0)})`);gg.addColorStop(1,'rgba(255,80,20,0)');ctx.fillStyle=gg;ctx.fillRect(-170,-310,340,320);ctx.restore();}
-  // back arm (segmented)
-  ctx.save();ctx.translate(-50,-170+dy);ctx.rotate(1.35+rot);
-  golemPlate([0,-16,50,-15,50,15,0,16],dark,null);golemPlate([56,-18,100,-16,100,16,56,18],dark,null);
-  if(!fl){ctx.fillStyle=lava;ctx.globalAlpha*=.5+.4*pulse;ctx.beginPath();ctx.arc(53,0,8,0,Math.PI*2);ctx.fill();ctx.globalAlpha=e.alpha;}
-  ctx.translate(112,0);golemFist(24,dark,rockD,dark,lava,0,false,fl);ctx.restore();
-  // legs
-  const leg=(x,front)=>{const c=front?rock:dark,cl=front?rockL:null,kneeY=(hipY-0)*.5;
-    golemPlate([x-2,hipY,x+36,hipY,x+34,kneeY-4,x,kneeY-4],c,cl);
-    golemPlate([x-4,kneeY+2,x+38,kneeY+2,x+40,-10,x-6,-10],c,cl);
-    golemPlate([x-10,-12,x+46,-12,x+50,0,x-12,0],front?rockD:dark,cl);
-    if(!fl){ctx.fillStyle=lava;ctx.globalAlpha*=.55+.45*pulse;ctx.fillRect(x+4,kneeY-3,26,4);ctx.globalAlpha=e.alpha;}};
-  leg(-46+walk*6,false);leg(12-walk*6,true);
+  // back arm
+  ctx.save();ctx.translate(-50,-170+dy+sy2);ctx.rotate(1.35+rot);ctx.scale(.92,.92);golemArm(dark,null,dark,lava,pulse,0,false,fl,null,true);ctx.restore();
+  // legs: thick columns on wide slab feet; the lifted foot of a stride comes off the ground
+  const leg=(x,front,lift)=>{const c=front?rock:dark,cl=front?lit:null,ky=hipY*.5,fy=-lift;
+    gPlate(gShape([x-8,hipY-6,x+20,hipY-10,x+42,hipY-4,x+40,ky-2,x+28,ky+4,x+2,ky+2,x-6,ky-6],x+3.1,4),c,cl,null);
+    gPlate(gShape([x-6,ky+2,x+18,ky-2,x+42,ky+2,x+44,-16+fy,x+30,-12+fy,x-2,-12+fy,x-8,-20+fy],x+5.7,4),c,cl,front?rim:null);
+    gPlate(gShape([x-16,-14+fy,x+8,-20+fy,x+44,-18+fy,x+60,-6+fy,x+58,1+fy,x-18,1+fy,x-20,-6+fy],x+8.3,3),front?rockD:dark,front?rockL:null,null);
+    if(!fl){ctx.fillStyle=lava;const ga=ctx.globalAlpha;ctx.globalAlpha=ga*(.55+.45*pulse);ctx.beginPath();ctx.ellipse(x+18,ky,15,3.2,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=ga;}};
+  leg(-46+walk*6,false,Math.max(0,-walk)*7);leg(12-walk*6,true,Math.max(0,walk)*7);
   ctx.rotate(rot);ctx.translate(0,dy);
-  // torso: lava seams under faceted plates
-  ctx.fillStyle=seam;ctx.beginPath();ctx.moveTo(-64,-192);ctx.lineTo(64,-192);ctx.lineTo(48,-70);ctx.lineTo(-48,-70);ctx.closePath();ctx.fill();
-  if(!fl){ctx.save();ctx.globalAlpha*=.35+.45*pulse;ctx.strokeStyle=lava;ctx.lineWidth=5;ctx.beginPath();
-    ctx.moveTo(0,-190);ctx.lineTo(-4,-150);ctx.moveTo(-58,-140);ctx.lineTo(-14,-150);ctx.moveTo(56,-136);ctx.lineTo(14,-150);ctx.moveTo(-14,-118);ctx.lineTo(-16,-72);ctx.moveTo(14,-118);ctx.lineTo(16,-72);ctx.stroke();ctx.restore();}
-  golemPlate([-62,-190,-4,-190,-12,-152,-56,-140],rockL,fl?null:'#7a726c');
-  golemPlate([4,-190,62,-190,54,-136,14,-152],rock,fl?null:'#6a645f');
-  golemPlate([-55,-134,-14,-120,-18,-73,-47,-73],rock,null);
-  golemPlate([14,-120,52,-132,46,-73,18,-73],rockD,null);
-  golemPlate([-10,-114,10,-114,13,-73,-13,-73],rockD,null);
-  // cracks/veins on plates
-  if(!fl)golemVein([[-42,-182,-24,-162,-36,-146],[44,-178,28,-160,40,-142],[-36,-126,-28,-104,-38,-84],[36,-124,26,-100,34,-80]],lava,2.3,pulse,hi);
+  // torso: the magma body, then the plates over it (they part a little over the core while it staggers)
+  const gape=st==='stagger'?ease(Math.min(1,e.t/.2))*(1-ease(clamp((e.t-.85)/.25,0,1))):0;
+  ctx.save();ctx.translate(0,by);
+  gPlate(GS.torso,rock,null,rim);
+  ctx.save();ctx.translate(-4*gape,-3*gape);gPlate(GS.hump,rockL,lit,null);ctx.restore();
+  ctx.save();ctx.translate(5*gape,-3*gape);gPlate(GS.chest,rockL,lit,null);ctx.restore();
+  gPlate(GS.back,rockD,null,null);gPlate(GS.belly,rockD,null,rim);
+  if(!fl){const cw=2.4+gape*2.2+(p2?.6:0);   // the magma seams: cracks running out from the core, wider while it staggers
+    golemVein(GVEIN,lava,cw,pulse,hi);
+    if(p2)golemVein(GVEIN2,'#ff9a40',1.8,1-pulse,hi);}
   // core
   const cb=st==='core'?coreBeat(e):0,open=st==='stagger'||p2,cr=(open?21:12)*(1+.06*pulse+.45*cb);
-  ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<10;i++){const q=i/10*Math.PI*2,rr=cr+8+(i%2)*4;i?ctx.lineTo(Math.cos(q)*rr,-136+Math.sin(q)*rr):ctx.moveTo(rr,-136);}ctx.closePath();ctx.fill();
+  ctx.translate(0,-by);
+  ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<10;i++){const q=i/10*Math.PI*2,rr=cr+8+(i%2)*4;i?ctx.lineTo(Math.cos(q)*rr,-136+by+Math.sin(q)*rr):ctx.moveTo(rr,-136+by);}ctx.closePath();ctx.fill();
   if(hi&&!fl){ctx.save();ctx.globalCompositeOperation='lighter';const cg=ctx.createRadialGradient(0,-136,2,0,-136,cr*3);cg.addColorStop(0,'rgba(255,220,140,.8)');cg.addColorStop(.4,fz?'rgba(255,211,107,.35)':'rgba(255,100,30,.35)');cg.addColorStop(1,'rgba(255,60,20,0)');ctx.fillStyle=cg;ctx.fillRect(-cr*3,-136-cr*3,cr*6,cr*6);ctx.restore();}
   ctx.fillStyle=lava;ctx.beginPath();ctx.arc(0,-136,cr,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=fl?'#fff':fz?'#fff4c8':'#ffc860';ctx.beginPath();ctx.arc(0,-136,cr*.62,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=fl?'#fff':'#fff3d0';ctx.beginPath();ctx.arc(-cr*.15,-138,cr*.28,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=rockD;ctx.beginPath();for(let i=0;i<6;i++){const q=i*1.047+.4,r1=cr*1.04,r2=cr*(i%2?.72:.8);ctx.moveTo(Math.cos(q-.22)*r1,-136+Math.sin(q-.22)*r1);ctx.lineTo(Math.cos(q)*r2,-136+Math.sin(q)*r2);ctx.lineTo(Math.cos(q+.22)*r1,-136+Math.sin(q+.22)*r1);}ctx.fill();
-  // lava drips
+  ctx.translate(0,by);
+  // lava drips from the seams
   if(!fl&&!fz){ctx.fillStyle=lava;
-    for(let i=0;i<4;i++){const px=[-6,8,-30,32][i],py=[-118,-120,-74,-74][i],f=(clock*.8+i*.29)%1;ctx.globalAlpha=e.alpha*(1-f);
+    for(let i=0;i<4;i++){const px=[-22,24,-30,32][i],py=[-118,-120,-74,-74][i],f=(clock*.8+i*.29)%1;ctx.globalAlpha=e.alpha*(1-f);
       ctx.beginPath();ctx.ellipse(px,py+f*f*60,2.2,3.6,0,0,Math.PI*2);ctx.fill();}
     ctx.globalAlpha=e.alpha;}
-  // head
-  const hd=dying?10:stag?8:0;
-  ctx.save();ctx.translate(0,hd);
-  ctx.fillStyle=dark;ctx.beginPath();ctx.moveTo(-18,-232);ctx.quadraticCurveTo(-40,-244,-38,-270);ctx.quadraticCurveTo(-30,-250,-6,-236);ctx.moveTo(18,-232);ctx.quadraticCurveTo(40,-244,38,-270);ctx.quadraticCurveTo(30,-250,6,-236);ctx.fill();
-  ctx.strokeStyle=rockL;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-22,-238);ctx.quadraticCurveTo(-36,-248,-38,-268);ctx.moveTo(22,-238);ctx.quadraticCurveTo(36,-248,38,-268);ctx.stroke();
-  golemPlate([-26,-190,26,-190,24,-222,12,-236,-12,-236,-24,-222],rock,null);
-  golemPlate([-24,-222,24,-222,20,-214,-20,-214],rockD,null);
-  golemPlate([-12,-236,12,-236,8,-226,-8,-226],rockL,null);
-  const eye=(p2||atk)?'#ffd36b':lava;ctx.fillStyle=fl?'#fff':eye;
-  ctx.beginPath();ctx.moveTo(-15,-216);ctx.lineTo(-4,-210);ctx.lineTo(-14,-211);ctx.closePath();ctx.moveTo(18,-217);ctx.lineTo(3,-210);ctx.lineTo(16,-210);ctx.closePath();ctx.fill();
-  if(hi&&!fl){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle=atk||p2?'rgba(255,200,100,.35)':'rgba(255,90,30,.3)';ctx.beginPath();ctx.arc(-9,-212,6,0,Math.PI*2);ctx.arc(10,-212,6,0,Math.PI*2);ctx.fill();ctx.restore();}
-  const mo=atk||st==='roar'||stag?4:1.5;
-  ctx.fillStyle=fl?'#fff':lava;ctx.globalAlpha*=fl?1:.7+.3*pulse;ctx.beginPath();ctx.moveTo(-14,-200);ctx.lineTo(-7,-202-mo*.3);ctx.lineTo(0,-199);ctx.lineTo(7,-202-mo*.3);ctx.lineTo(14,-200);ctx.lineTo(10,-197+mo);ctx.lineTo(-10,-197+mo);ctx.closePath();ctx.fill();ctx.globalAlpha=e.alpha;
-  ctx.fillStyle=rockL;ctx.beginPath();for(let i=0;i<4;i++){const x=-10+i*6.5;ctx.moveTo(x,-200);ctx.lineTo(x+2,-196.5);ctx.lineTo(x+4,-200);}ctx.fill();
   ctx.restore();
   // back shoulder boulder
-  golemPlate([-76,-182,-60,-204,-30,-206,-22,-186,-40,-168,-68,-166],rockL,fl?null:'#7a726c');
-  if(!fl)golemVein([-64,-196,-50,-186,-40,-190],lava,2,pulse,hi);
+  ctx.save();ctx.translate(0,sy2);gPlate(GS.shB,rockL,lit,rim);if(lit)gPlate(GS.shBhi,fz?'#d4bc80':p2?'#6a463a':'#64605b',null,null);
+  if(!fl)golemVein([[-76,-196,-66,-192,-60,-200,-50,-194,-44,-200],[-36,-224,-32,-214,-36,-206]],lava,2,pulse,hi);ctx.restore();
   // front arm
   let A=1.1+Math.sin(a*2)*.05;
   if(st==='slam'){A=e.t<e.wind?1.1-3.0*ease(e.t/(e.wind*.9)):-1.9+3.1*ease((e.t-e.wind)/.12);}
@@ -6117,24 +6224,34 @@ function drawGolem(e){
   else if(st==='core')A=-.6-coreBeat(e)*.4;
   else if(st==='meteor'||st==='roar')A=-1.6;
   else if(stag||st==='recover')A=1.25;
-  ctx.save();ctx.translate(52,-170);ctx.rotate(A);
-  golemPlate([0,-17,52,-15,52,15,0,17],rock,fl?null:'#6a645f');
-  golemPlate([58,-19,104,-17,104,17,58,19],rockL,fl?null:'#7a726c');
-  if(!fl){ctx.fillStyle=lava;ctx.globalAlpha*=.6+.4*pulse;ctx.beginPath();ctx.arc(55,0,9,0,Math.PI*2);ctx.fill();ctx.globalAlpha=e.alpha;
-    golemVein([[16,-8,30,6,46,-6],[64,8,80,-6,98,6]],lava,2.5,pulse,hi);}
-  ctx.translate(118,0);golemFist(27,rock,rockL,rockD,lava,heat,hi,fl);
-  ctx.restore();
+  ctx.save();ctx.translate(52,-170+sy2);ctx.rotate(A);golemArm(rock,lit,rockD,lava,pulse,heat,hi,fl,rim,false);ctx.restore();
   // front shoulder boulder
-  golemPlate([30,-186,48,-206,76,-200,80,-178,64,-160,38,-164],rock,fl?null:'#6a645f');
-  if(!fl)golemVein([44,-196,58,-184,70,-190],lava,2,1-pulse,hi);
+  ctx.save();ctx.translate(0,sy2);gPlate(GS.shF,rock,lit,rim);if(lit)gPlate(GS.shFhi,fz?'#cdb47a':p2?'#5e3e33':'#58534e',null,null);
+  if(!fl)golemVein([[40,-210,50,-204,56,-212,66,-202,78,-206],[84,-196,82,-184,90,-176]],lava,2,1-pulse,hi);ctx.restore();
+  // head: thrust forward and low in front of the shoulders (hunched), a heavy brow over the eyes, horns sweeping back
+  const hd=(dying?10:stag?8:0)+sy2*.6;
+  ctx.save();ctx.translate(30,-199+hd);ctx.scale(1.12,1.12);ctx.translate(-16,205);
+  ctx.fillStyle=dark;mkTaper(mkQuad(2,-226,-14,-250,-34,-258,8),11,1.5);mkTaper(mkQuad(28,-232,30,-256,14,-270,8),10,1.5);
+  if(lit){ctx.strokeStyle=lit;ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-2,-232);ctx.quadraticCurveTo(-16,-252,-32,-257);ctx.moveTo(26,-238);ctx.quadraticCurveTo(28,-256,15,-268);ctx.stroke();}
+  gPlate(GS.head,rock,null,rim);
+  const mo=atk||st==='roar'||stag?4:1.5;
+  ctx.fillStyle=fl?'#fff':lava;ctx.globalAlpha*=fl?1:.75+.25*pulse;ctx.beginPath();ctx.moveTo(6,-194);ctx.lineTo(38,-197);ctx.lineTo(34,-190+mo*.6);ctx.lineTo(10,-189+mo*.6);ctx.closePath();ctx.fill();ctx.globalAlpha=e.alpha;
+  ctx.save();ctx.translate(0,mo*.7);gPlate(GS.jaw,rockD,null,null);
+  ctx.fillStyle=rockL;ctx.beginPath();for(let i=0;i<4;i++){const x=10+i*7;ctx.moveTo(x,-193);ctx.lineTo(x+2.2,-196.5);ctx.lineTo(x+4.4,-193);}ctx.fill();ctx.restore();
+  gPlate(GS.brow,rockD,lit,null);
+  const eye=(p2||atk)?'#ffd36b':lava;ctx.fillStyle=fl?'#fff':eye;
+  ctx.beginPath();ctx.moveTo(8,-209);ctx.lineTo(21,-205);ctx.lineTo(9,-204);ctx.closePath();ctx.moveTo(41,-210);ctx.lineTo(27,-205);ctx.lineTo(39,-204);ctx.closePath();ctx.fill();
+  if(hi&&!fl){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle=atk||p2?'rgba(255,200,100,.35)':'rgba(255,90,30,.3)';ctx.beginPath();ctx.arc(14,-206,6,0,Math.PI*2);ctx.arc(34,-206,6,0,Math.PI*2);ctx.fill();ctx.restore();}
+  ctx.restore();
   // dying: crumbling chunks
-  if(dying&&!fl){ctx.fillStyle=rockD;for(let i=0;i<6;i++){const f=(e.t*1.4+i*.17)%1,x=-50+i*20,y=-200+i*14+f*f*150;ctx.globalAlpha=e.alpha*(1-f);ctx.fillRect(x,y,7+i%3*3,6+i%2*3);}ctx.globalAlpha=e.alpha;}
+  if(dying&&!fl){ctx.fillStyle=rockD;for(let i=0;i<6;i++){const f=(e.t*1.4+i*.17)%1,x=-50+i*20,y=-200+i*14+f*f*150,q=4+i%3*2;ctx.globalAlpha=e.alpha*(1-f);
+    ctx.beginPath();ctx.moveTo(x-q,y);ctx.lineTo(x-q*.3,y-q*.9);ctx.lineTo(x+q,y-q*.4);ctx.lineTo(x+q*.7,y+q*.8);ctx.lineTo(x-q*.5,y+q*.7);ctx.closePath();ctx.fill();}ctx.globalAlpha=e.alpha;}
   ctx.restore();
   if(fz)drawSeal(e.x,e.y-120,84);
   if(st==='pound'&&!fz){for(const p of proj)if(p.kind==='nova'&&p.fire&&!p.core&&p.t<p.warn&&p.warn-p.t<.25){glint(p.x,GROUND-150,e.t,'#ffd36b');break;}}   // a glint over each fist point
   if(st==='core'&&!fz){const C=CORE;if(e.t>C.at-.25&&e.t<C.at)glint(e.x,e.y-136,e.t,'#fff0c0');
     if(e.t<C.at){ctx.save();ctx.globalAlpha=.25+.4*coreBeat(e);ctx.strokeStyle='#ffb45a';ctx.lineWidth=2;for(let i=0;i<3;i++){const ph=((clock*1.4+i/3)%1);ctx.beginPath();ctx.ellipse(e.x,GROUND+3,CORE.pullR*(1-ph)*.6+40,8,0,0,Math.PI*2);ctx.stroke();}ctx.restore();}}   // the pull: rings drawn inward
-  if((st==='slam'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='sweep'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='roll'&&!e.rolling&&e.t>.4)||(st==='geyser'&&e.t>.2&&e.t<.45))glint(e.x+e.face*10,e.y-232,e.t);
+  if((st==='slam'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='sweep'&&e.t>e.wind-.3&&e.t<e.wind)||(st==='roll'&&!e.rolling&&e.t>.4)||(st==='geyser'&&e.t>.2&&e.t<.45))glint(e.x+e.face*20,e.y-226,e.t);
 }
 // 三連崩拳 arm: raise over the 0.45 s before each fist lands, crash down on it; the third wind-up is longer and hotter
 function poundArm(e){const s=e.spd,t=e.t,Q=POUND;let A=1.1,rot=0,dy=0,heat=0;
@@ -10229,6 +10346,31 @@ function landPuff(x,vy){const n=vy>900?3:2;for(let i=0;i<n;i++)for(const d of[-1
 // drawEnemy wraps every enemy drawer: on a hit the body snaps back away from the blow (lean, squash, small shove) and settles
 // over ~0.25 s; while the hitstop holds it shivers. 破勢 / 破防 get ink commas circling the head, a boss turning (怒) sends out
 // ragged ink rings, and the fallen sink into ink and break apart (drawDissolve; 畫面效果「低」keeps the plain fade).
+// ---- boss collapse (presentation only, inside the dying state): the killing blow throws the boss back, it reels, its legs
+// give and it topples away from the blow about its far heel, lands with a small bounce and lies there while the ink dissolve
+// (drawDissolve, 畫面效果 高) takes it. T scales the beats; ang = how far it goes over; the golem mostly sinks where it stands.
+const COLLAPSE={boss:{T:1,ang:1.32,piv:34,dy:4},crane:{T:1,ang:.5,piv:40,dy:16,fwd:1},golem:{T:1.15,ang:.36,piv:50,dy:22,fwd:1},shade:{T:.95,ang:1.12,piv:20,dy:4}};
+function collapseXf(e){const C=COLLAPSE[e.type]||COLLAPSE.boss,t=e.t/C.T,h=e.cD||(e.cD=e.hitD||(P&&e.x<P.x?-1:1)),d=C.fwd?-h:h,a=.16,b=.5,c=.85,A=C.ang;
+  // h: away from the blow (the throw and the reel); d: the way it falls (the crane and the golem pitch forward onto their faces)
+  let r1=0,r2=0,sy=1;
+  if(t<a)r1=.22*ease(t/a);
+  else if(t<c){const k=(t-a)/(b-a);r1=t<b?.22-.14*ease(k)+.05*Math.sin(k*Math.PI*2)*(1-k):.08*(1-(t-b)/(c-b));}
+  if(t>=b&&t<c){const k=(t-b)/(c-b);r2=(A-(C.fwd?0:.08))*k*k+(C.fwd?0:.08)*k;}
+  else if(t>=c){const u=(t-c)*C.T;r2=A*(1-.07*Math.exp(-u*7)*Math.sin(u*22));}
+  const dx=t<a?18*ease(t/a):18+14*ease(clamp((t-a)/(c-a),0,1));
+  if(t>a)sy-=.07*ease(clamp((t-a)/(b-a),0,1));
+  if(t>c&&t<c+.14)sy-=.07*(1-(t-c)/.14);
+  return{d,rot:h*r1+d*r2,dx:h*dx*(C.fwd?.6:1),dy:C.dy*ease(clamp((t-b)/(c-b),0,1)),sx:1+(1-sy)*.6,sy,px:d*C.piv,land:(t-c)*C.T};}
+function drawBossBody(e){if(e.state!=='dying'||!COLLAPSE[e.type]){DRAWERS[e.type](e);return;}
+  const c=collapseXf(e),px=e.x+c.px;ctx.save();ctx.translate(px+c.dx,e.y+c.dy);ctx.rotate(c.rot);ctx.scale(c.sx,c.sy);ctx.translate(-px,-e.y);
+  try{DRAWERS[e.type](e);}finally{ctx.restore();}}
+// where the toppled boss meets the ground: a low puff of dust and ink rolls out from both sides of the fall
+function collapseDust(e){const c=collapseXf(e),u=c.land;if(u<0||u>.9)return;const bx=enemyBox(e),C=COLLAPSE[e.type],H=bx.h*(e.type==='golem'?.5:.85),
+    x0=e.x+c.px+c.dx+c.d*H*Math.sin(Math.abs(c.rot))*.75,k=ease(u/.9),a=(1-k)*(u<.06?u/.06:1),spr=puffSprite(worldCh===3?'120,80,60':worldCh===2?'200,215,225':'150,140,120');
+  ctx.save();for(let i=0;i<6;i++){const s=(i-2.5)/2.5,r=(18+16*hash1(i,e.x*.01))*(1+k*1.4),x=x0+s*(40+k*90)*(1+.2*hash1(i+3,2)),y=GROUND-r*.35-k*10*hash1(i+6,1);
+    ctx.globalAlpha=a*.75;ctx.drawImage(spr,x-r*1.4,y-r,r*2.8,r*2);}
+  if(e.type!=='crane'||C){ctx.globalAlpha=a*.5;ctx.strokeStyle=`rgba(${INK_COL[worldCh]||INK_COL[1]},1)`;ctx.lineWidth=2.4*(1-k)+.6;ctx.beginPath();ctx.ellipse(x0,GROUND+3,40+k*120,5+k*6,0,0,Math.PI*2);ctx.stroke();}
+  ctx.restore();}
 function drawEnemy(e){
   const boss=isBig(e);
   if(e.dead&&!boss){if(SET.fx)drawDissolve(e,clamp(e.t/.8,0,1));else DRAWERS[e.type](e);return;}
@@ -10238,8 +10380,10 @@ function drawEnemy(e){
   else if(k>0&&!dying&&e.type!=='dummy'){const hv=e.hitH?1.5:1,a=e.frozen>0?0:Math.pow(k,1.5)*hv,d=e.hitD||1,
       jx=hitstop>0&&k>.5?((Math.floor(clock*60)&1)?2.2:-2.2)*hv:0;
     ctx.save();ctx.translate(e.x+jx+d*a*4,e.y);ctx.rotate(d*a*.12);ctx.scale(1+a*.07,1-a*.09);ctx.translate(-e.x,-e.y);tr=true;}
-  if(boss&&dying&&SET.fx){const E=e.type==='golem'?2.4:2.2,kd=clamp((e.t-(E-1.15))/1.15,0,1);if(kd>0)drawDissolve(e,kd);else DRAWERS[e.type](e);}
+  if(boss&&dying&&SET.fx){const E=e.type==='golem'?2.4:2.2,kd=clamp((e.t-(E-1.15))/1.15,0,1);if(kd>0)drawDissolve(e,kd);else drawBossBody(e);}
+  else if(boss&&dying)drawBossBody(e);
   else DRAWERS[e.type](e);
+  if(boss&&dying&&COLLAPSE[e.type])collapseDust(e);
   if(boss&&!dying)drawBossFlash(e);
   if(tr)ctx.restore();
   if(e.dead)return;
@@ -10269,13 +10413,13 @@ function roarRings(e){const col=worldCh===2?'200,230,245':worldCh===3?'255,150,7
 const DIS={pool:[],clk:-1,n:0};
 const disCanvas=()=>{const c=document.createElement('canvas');c.width=c.height=1;return c;};
 function drawDissolve(e,k){
-  const boss=isBig(e),bx=enemyBox(e),res=cacheRes(),hw=boss?230:130,L=e.x-hw,T=Math.min(bx.y-(boss?110:60),e.y-(boss?240:90)),Wd=hw*2,Hd=Math.max(e.y,GROUND)+16-T;
+  const boss=isBig(e),bx=enemyBox(e),res=cacheRes(),hw=boss?(e.state==='dying'&&isBoss(e)?290:230):130,L=e.x-hw,T=Math.min(bx.y-(boss?110:60),e.y-(boss?240:90)),Wd=hw*2,Hd=Math.max(e.y,GROUND)+16-T;
   const w=Math.ceil(Wd*res),h=Math.ceil(Hd*res);
   if(DIS.clk!==clock){DIS.clk=clock;DIS.n=0;}const slot=DIS.pool[DIS.n++%4]||(DIS.pool[(DIS.n-1)%4]={a:disCanvas(),b:disCanvas()});
   const c=slot.a;if(c.width<w)c.width=w;if(c.height<h)c.height=h;
   const g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,w,h);
   g.setTransform(res,0,0,res,-L*res,-T*res);
-  const main=ctx,a0=e.alpha;ctx=g;e.alpha=1;try{DRAWERS[e.type](e);}finally{ctx=main;e.alpha=a0;}
+  const main=ctx,a0=e.alpha;ctx=g;e.alpha=1;try{if(boss)drawBossBody(e);else DRAWERS[e.type](e);}finally{ctx=main;e.alpha=a0;}
   g.setTransform(1,0,0,1,0,0);
   if(k>.1){g.globalCompositeOperation='destination-out';g.fillStyle='#000';g.beginPath();
     const n=boss?30:18,sd=e.dseed||(e.dseed=rnd(1,50)),R=(boss?34:19)*res,sx=bx.w*.5+(boss?50:30);
@@ -10658,28 +10802,73 @@ function drawMist(cx){
     for(let x=x0-1600;x<W+60;x+=1600){const a=Math.max(x,-60),b=Math.min(x+1600,W+60);if(b>a)blit(st,st.res,a-x,0,b-a,80,a,yy-40);}}
   ctx.globalAlpha=1;
 }
+// ---- foreground depth (畫面效果 高 only): a sparse row of dark, slightly out-of-focus pieces along the bottom edge (grass,
+// fallen branches, rocks, bamboo stumps, embers' rocks, ink reeds per chapter) that slide past faster than the world (parallax
+// 1.35). Each piece stays below the ground line (its top never above GROUND+FG_TOP, so fighters and ground tells stay clear) and
+// fades out wherever it would reach a kept zone: the bottom HUD (boss bar, subtitles, prompts), the touch pad clusters, a fighter.
+// Pieces are cached sprites at the cache resolution (keys end in '|res', pruned on resize like the other VIS caches).
+const FG_TOP=22,FG_W=210,FG_H=64,FG={rects:[],ex:[],al:new Map(),c:0};
+const FG_COL={1:'9,8,9',2:'6,11,12',3:'14,6,3',4:'10,10,13'};
+function fgSprite(ch,v){const res=cacheRes(),k='fg'+ch+'.'+v+'|'+res.toFixed(4);if(VIS[k])return VIS[k];
+  const c=mkCanvas(FG_W*res,FG_H*res),g=c.getContext('2d'),R=vrng(ch*31+v*7+3),col=FG_COL[ch]||FG_COL[1];g.scale(res,res);c.res=res;
+  g.filter=`blur(${(.7*res).toFixed(2)}px)`;g.fillStyle=`rgb(${col})`;g.strokeStyle=`rgb(${col})`;g.lineCap='round';
+  const B=FG_H+2;   // the sprite's ground line sits just under its bottom edge
+  const blade=(x,h,lean,w)=>{g.beginPath();g.moveTo(x-w,B);g.quadraticCurveTo(x+lean*.35,B-h*.6,x+lean,B-h);g.quadraticCurveTo(x+lean*.3+w*.3,B-h*.5,x+w,B);g.closePath();g.fill();};
+  const tuft=(x,n,hm,sp)=>{mound(x,sp*1.3+20,10);for(let i=0;i<n;i++){const u=i/(n-1||1)-.5;blade(x+u*sp+(R()-.5)*6,hm*(.6+.4*R())*(1-Math.abs(u)*.45),u*hm*.8+(R()-.5)*10,2.6+R()*2.2);}};
+  const mound=(x,w,h)=>{g.beginPath();g.ellipse(x,B,w/2,h,0,Math.PI,0);g.fill();};
+  const rock=(x,w,h)=>{g.beginPath();g.moveTo(x-w/2,B);const n=9;for(let i=0;i<=n;i++){const a=Math.PI*(1-i/n),r=1+(R()-.5)*.28;g.lineTo(x+Math.cos(a)*w/2*r,B-Math.sin(a)*h*r*(i===0||i===n?0:1));}g.closePath();g.fill();};
+  const leaf=(x,y,a,L,w)=>{g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(L*.5,-w,L,0);g.quadraticCurveTo(L*.5,w*.6,0,0);g.fill();g.restore();};
+  if(ch===1){   // 黑松嶺: grass tufts, a fallen pine branch with needle fans, a stone
+    if(v===0){tuft(46,7,54,40);tuft(122,9,62,60);tuft(186,5,44,30);}
+    else if(v===1){g.lineWidth=5;g.beginPath();g.moveTo(10,B);g.quadraticCurveTo(80,B-30,170,B-46);g.stroke();g.lineWidth=2.6;g.beginPath();g.moveTo(90,B-26);g.quadraticCurveTo(110,B-50,128,B-60);g.stroke();
+      for(const [x,y] of [[60,B-20],[110,B-34],[160,B-44],[128,B-60],[36,B-10]])for(let i=0;i<9;i++){const a=-Math.PI*.15-i*.33;leaf(x,y,a,13+R()*7,1.8);}tuft(190,5,40,26);}
+    else if(v===2){rock(96,120,44);tuft(40,6,50,36);tuft(166,6,56,40);}
+    else{tuft(64,10,62,80);tuft(170,6,48,40);}}
+  else if(ch===2){   // 竹海寒寺: broken bamboo stumps, bamboo-leaf sprigs, frosted grass
+    if(v===0){for(const [x,h] of [[70,58],[92,40]]){g.fillRect(x-6,B-h,12,h);g.beginPath();g.moveTo(x-7,B-h);g.lineTo(x+7,B-h-9);g.lineTo(x+7,B-h+3);g.fill();g.fillRect(x-8,B-h*.55,16,3);}tuft(156,7,52,50);}
+    else if(v===1){g.lineWidth=2;g.beginPath();g.moveTo(40,B);g.quadraticCurveTo(70,B-30,120,B-48);g.stroke();for(let i=0;i<8;i++){const u=i/7;leaf(50+u*66,B-12-u*34,-.2-R()*.9+(i%2?.9:0),24+R()*10,4);}tuft(178,6,48,36);}
+    else if(v===2){tuft(56,8,58,60);rock(150,84,30);tuft(150,4,44,20);}
+    else{mound(100,190,12);for(let i=0;i<10;i++){const x=20+i*18;leaf(x,B-6,-1.1-R()*.9,38+R()*20,5);}}}
+  else if(ch===3){   // 焚天谷: jagged rocks and scorched, spiky grass
+    if(v===0){g.beginPath();g.moveTo(20,B);g.lineTo(46,B-34);g.lineTo(70,B-22);g.lineTo(96,B-58);g.lineTo(118,B-30);g.lineTo(150,B-40);g.lineTo(178,B);g.closePath();g.fill();}
+    else if(v===1){rock(80,110,40);mound(170,70,10);for(let i=0;i<7;i++)blade(150+i*9,30+R()*28,(R()-.3)*14,2.4);}
+    else if(v===2){mound(105,190,12);for(let i=0;i<14;i++)blade(30+i*12,30+R()*32,(R()-.5)*20,2.4);}
+    else{g.beginPath();g.moveTo(40,B);g.lineTo(60,B-46);g.lineTo(84,B-54);g.lineTo(96,B-20);g.lineTo(130,B-30);g.lineTo(140,B);g.closePath();g.fill();tuft(180,5,40,24);}}
+  else{   // 心猿 (墨池): ink reeds, brushed
+    mound(110,180,10);for(let i=0;i<(v%2?6:9);i++){const x=30+i*20+R()*8,h=36+R()*26;blade(x,h,(R()-.6)*30,3.2);}
+    if(v>1)rock(140,90,22);}
+  g.filter='none';
+  // a faint cool or warm rim along the tops, as if catching the scene's light
+  g.globalCompositeOperation='source-atop';const lg=g.createLinearGradient(0,B-FG_H,0,B);lg.addColorStop(0,ch===3?'rgba(215,85,28,.55)':ch===2?'rgba(140,180,200,.4)':ch===4?'rgba(150,150,172,.34)':'rgba(176,154,124,.4)');lg.addColorStop(.38,'rgba(0,0,0,0)');
+  g.fillStyle=lg;g.fillRect(0,0,FG_W,FG_H);g.globalCompositeOperation='source-over';
+  return VIS[k]=c;}
+// the zones the foreground keeps clear, in screen space (game units): the bottom HUD band, the touch pad clusters, the fighters
+// (the bottom-centre band only while something is shown there: boss / 頭目 bar, subtitle, name card, prompts, the tutorial / dojo / arena cards, end screens)
+function fgKeep(){const ex=[];
+  if((boss&&!boss.dead&&bossStarted)||(subOn&&subE&&!subE.dead&&subE.state!=='lair'))ex.push({x:150,y:440,w:660,h:100});   // the boss bar / the 頭目 bar
+  else if(subtitle||cine||TUT||paused||mode!=='play'||(run&&(run.dojo||run.ring||run.trial))||nearShrine()||(P&&P.x<300&&P.x>150&&run&&run.elapsed<8))ex.push(PAD_KEEP[1]);
+  if(touchUI&&mode==='play'&&!pad.classList.contains('menu')){const r=cv.getBoundingClientRect(),s=r.width/W;
+    if(s>0)for(const el of [padL,padR]){const b=el.getBoundingClientRect();if(b.width>0)ex.push({x:(b.left-r.left)/s,y:(b.top-r.top)/s,w:b.width/s,h:b.height/s});}}
+  return ex;}
 function drawForeground(cx){
-  const f=1.35,sp=380;ctx.fillStyle=worldCh===4?'rgba(8,8,11,.9)':worldCh===2?'rgba(4,9,8,.93)':worldCh===3?'rgba(12,4,2,.93)':'rgba(7,6,7,.93)';
-  const i0=Math.floor((cx*f-260)/sp),i1=Math.ceil((cx*f+W+260)/sp),wd=ENV.ch===worldCh?ENV.wind:0;
-  // the tall pieces thin out where they would cross the player or the boss (and stay lighter in boss fights), so they never hide a fighter or a tell
-  const fx=[];if(P&&mode!=='title')fx.push(P.x-cx);for(const e of enemies)if(!e.dead&&(isBoss(e)||Math.abs(e.x-P.x)<360))fx.push(e.x-cx);
-  const fade=(a,b)=>{let d=1e9;for(const p of fx)d=Math.min(d,p<a?a-p:p>b?p-b:0);return clamp((d-20)/160,.18,1)*(bossStarted?.7:1);};
-  for(let i=i0;i<=i1;i++){const x=i*sp-cx*f+pmod(i*137,120),h=24+pmod(i*53,36);
-    ctx.beginPath();ctx.moveTo(x-52,H+2);
-    for(let k=0;k<9;k++){const bx=x-48+k*12,bh=h*(.5+.5*Math.abs(Math.sin(k*1.7+i)))+6;ctx.quadraticCurveTo(bx+3+Math.sin(clock*1.5+k+i)*3+wd*12,H-bh,bx+9,H+2);}
-    ctx.lineTo(x+62,H+2);ctx.fill();
-    if(pmod(i*7,5)===0){ctx.save();const fd=worldCh===2?fade(x+17,x+78):worldCh===4?fade(x+6,x+52):worldCh===3?fade(x-34,x+38):fade(x-24,x+140);ctx.globalAlpha=.6*fd;
-      if(worldCh===2){ctx.fillRect(x+20,-10,13,H+20);for(let y=40;y<H;y+=62)ctx.fillRect(x+17,y,19,4);
-        for(let k=0;k<3;k++){ctx.beginPath();ctx.ellipse(x+52+wd*(8+k*4),60+k*30,26,4,-.5+wd*.2,0,Math.PI*2);ctx.fill();}}
-      else if(worldCh===4){ctx.globalAlpha=.5*fd;const L=70+pmod(i*41,80),sw=Math.sin(clock*.8+i)*3;   // ink running down from the top edge
-        ctx.beginPath();ctx.moveTo(x+14,-10);ctx.quadraticCurveTo(x+19+sw,L*.5,x+17+sw,L);ctx.lineTo(x+15+sw,L);ctx.quadraticCurveTo(x+12,L*.4,x+6,-10);ctx.fill();
-        ctx.beginPath();ctx.arc(x+16+sw,L+5,3.6,0,Math.PI*2);ctx.fill();
-        ctx.beginPath();ctx.moveTo(x+48,-10);ctx.quadraticCurveTo(x+51,L*.3,x+50,L*.55);ctx.lineTo(x+46,-10);ctx.fill();}
-      else if(worldCh===3){ctx.beginPath();ctx.moveTo(x-34,H+2);ctx.lineTo(x-8,H-62-pmod(i*31,24));ctx.lineTo(x+20,H-40);ctx.lineTo(x+38,H+2);ctx.fill();}
-      else{const bw=wd*10+Math.sin(clock*.9+i)*1.5;ctx.beginPath();ctx.moveTo(x-20,-10);ctx.quadraticCurveTo(x+40,56,x+140+bw,74);ctx.lineTo(x+132+bw,86);ctx.quadraticCurveTo(x+30,78,x-24,26);ctx.fill();
-        for(let k=0;k<5;k++){ctx.beginPath();ctx.ellipse(x+34+k*22+bw*k/4,66+k*4,20,6,.3,0,Math.PI*2);ctx.fill();}}
-      ctx.restore();}
-  }
+  FG.rects=[];if(!SET.fx||mode==='title'){FG.ex=[];return;}
+  const f=1.35,sp=330,ch=worldCh,i0=Math.floor((cx*f-FG_W)/sp),i1=Math.ceil((cx*f+W)/sp),wd=ENV.ch===worldCh?ENV.wind:0;
+  const m=ctx.getTransform(),k=scale*dpr,toS=(x,y)=>[(m.a*x+m.c*y+m.e)/k,(m.b*x+m.d*y+m.f)/k];
+  const ex=fgKeep();
+  if(P){const q=toS(P.x-cx-24,P.y-100),q2=toS(P.x-cx+24,P.y+4);ex.push({x:q[0],y:q[1],w:q2[0]-q[0],h:q2[1]-q[1]});}
+  for(const e of enemies){if(e.dead)continue;const b=enemyBox(e),q=toS(b.x-cx,b.y),q2=toS(b.x+b.w-cx,b.y+b.h+6);ex.push({x:q[0],y:q[1],w:q2[0]-q[0],h:q2[1]-q[1]});}
+  FG.ex=ex;if(FG.al.size>40)FG.al.clear();
+  for(let i=i0;i<=i1;i++){if(pmod(i*7+3,10)<3)continue;   // gaps: about a third of the slots stay empty
+    const v=pmod(i*5+ch,4),x=i*sp-cx*f+pmod(i*137,90),top=H+2-FG_H;
+    const a0=toS(x-4,top),a1=toS(x+FG_W+4,H+2),r={x:a0[0],y:a0[1],w:a1[0]-a0[0],h:a1[1]-a0[1]};
+    let d=1e9;for(const z of ex){const ov=r.y<z.y+z.h&&r.y+r.h>z.y;if(!ov)continue;const gx=r.x>z.x+z.w?r.x-z.x-z.w:z.x>r.x+r.w?z.x-r.x-r.w:0;d=Math.min(d,gx);}
+    let al=clamp(d/60,0,1)*.94;const fa=FG.al.get(i);   // hidden at once where it would cover something; fades back in
+    if(al>0&&fa!==undefined&&fa<al)al=Math.min(al,fa+clamp(clock-FG.c,0,.1)*3);FG.al.set(i,al);if(al<=.02)continue;
+    const spr=fgSprite(ch,v),sw=Math.sin(clock*1.3+i*1.7)*.012+wd*.02;
+    ctx.save();ctx.globalAlpha=al;ctx.translate(x+FG_W/2,H+2);ctx.transform(1,0,sw,1,0,0);   // the tops sway (a shear about the base)
+    ctx.drawImage(spr,0,0,spr.width,spr.height,-FG_W/2,-FG_H,FG_W,FG_H);ctx.restore();
+    FG.rects.push({x:r.x,y:r.y,w:r.w,h:r.h,a:al,v});}
+  FG.c=clock;
 }
 const grainFrames=[0,1,2].map(()=>{const c=document.createElement('canvas');c.width=320;c.height=180;const g=c.getContext('2d');const d=g.createImageData(320,180);
   for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;}g.putImageData(d,0,0);return c;});
@@ -10904,7 +11093,7 @@ function loop(now){
   .finally(()=>requestAnimationFrame(loop));
 window.__game={get mode(){return mode},get P(){return P},get enemies(){return enemies},get boss(){return boss},get proj(){return proj},get run(){return run},
   get shopOpen(){return shopOpen},get titleSub(){return titleSub},get worldCh(){return worldCh},get story(){return story},get subtitle(){return subtitle},get banner(){return banner},get deadT(){return deadT},get bossStarted(){return bossStarted},get arena(){return arena},get paused(){return paused},
-  get rushSel(){return rushSel},get titleSel(){return titleSel},get ripples(){return ripples},
+  get rushSel(){return rushSel},get camX(){return camX},get fg(){return {rects:FG.rects.slice(),ex:FG.ex.slice(),top:GROUND+FG_TOP,sprite:(c,v)=>fgSprite(c,v)}},toScreen:(x,y)=>{let sx=x-Math.round(camX),sy=y;if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;sx=fx+(sx-fx)*zoom;sy=fy+(sy-fy)*zoom;}return [sx,sy];},get titleSel(){return titleSel},get ripples(){return ripples},
   press,release,startBoss,buy,newRun,closeShop,openShop:(i)=>openShop(SHRINES[i||0]),step:(dt)=>update(dt),render:()=>render(),halt:()=>{halted=true;},UPG,SHRINE_X,BOSS_TRIGGER,GROUND};
 Object.defineProperties(window.__game,{dojo:{get:()=>D},dojoUI:{get:()=>dojoUI},dojoSel:{get:()=>dojoSel},movesTab:{get:()=>movesTab},hitRects:{get:()=>hitRects},
   startDojo:{value:startDojo},setDojoMode:{value:setDojoMode},MOVES:{value:MOVES}});
@@ -10941,7 +11130,7 @@ Object.defineProperties(window.__game,{bossMove:{value:(name,o)=>{o=o||{};const 
     if(name==='redive'){e.y=GROUND-180;e.state='sky';craneDive(e,true);}
     else ({boss:bossAttack,crane:craneAttack,golem:golemAttack,shade:shadeAttack})[e.type](e,name);
     e.forceV=undefined;return e.state;}},
-  enemyHit:{value:e=>enemyHit(e)},damageEnemy:{value:(e,hb,m)=>damageEnemy(e,hb,m||1,P.x,true)},hcSpy:{get:()=>hcSpy,set:v=>{hcSpy=v;}},rageFx:{get:()=>rageFx},RAGE:{value:RAGE},
+  enemyHit:{value:e=>enemyHit(e)},damageEnemy:{value:(e,hb,m)=>damageEnemy(e,hb,m||1,P.x,true)},hcSpy:{get:()=>hcSpy,set:v=>{hcSpy=v;}},smearSpy:{get:()=>smearSpy,set:v=>{smearSpy=v;}},rageFx:{get:()=>rageFx},RAGE:{value:RAGE},
   MOVES12:{value:{WOLF,CRANE_RINGS,POUND,CORE,SH_THR,SH_POLE}},cleaveZone:{value:e=>cleaveZone(e)},fangPath:{value:e=>fangPath(e)}});
 // 手感 hooks: FIN / DSW (收招 and 迴身掃 data), bossRecoil(e) (the presentation offset drawEnemy applies to a boss: dx, dy, rot, sx, sy),
 // feel (what the last blow set, as the player sees it: hitstop, the shake after 畫面震動, the flash alpha after 減少閃光, the zoom target, the impact frame)
