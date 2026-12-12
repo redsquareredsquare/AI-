@@ -1050,6 +1050,10 @@ let mode='title',titleSub='main',titleSel=0,diffSel=clamp(parseInt(store.get('gu
 let run=null,ST={},shopOpen=false,shopSel=0,shopSoon=0,paused=false,worldCh=1,clearedCh=1;
 let P=null,enemies=[],proj=[],parts=[],texts=[],decals=[],clones=[];
 let camX=0,shake=0,hitstop=0,timeScale=1,slowT=0,zoom=1,zoomT=1,zoomTimer=0,zoomFocus=null;
+// 打擊感 13a (presentation): hsEase = the running hitstop ends in an ease-out tail (heavies), hsHold = the world is frozen this frame;
+// slowDip / slowTo = a deeper first beat of a slow-motion (the final blow), then timeScale goes to slowTo until slowT runs out;
+// shDir = the last directional shake kick; zPush = the camera's push-in toward a final blow; grpK = the small-kill streak
+let hsEase=0,hsHold=false,slowDip=0,slowTo=1,shDir=null,zPush=null,grpK={n:0,t:-9};
 let arena=null,bossStarted=false,banner=null,boss=null,deadT=0,winT=0,checkpoint='start',fadeIn=0,clock=0,shrineLit=false;
 let subE=null,subOn=false,subHeld=[],midLit=false,subWall=0;   // 頭目: the one on this stage, its fight, who it holds, its shrine lit, the walls' fade
 let flashFx=0,speedLines=0;
@@ -1681,6 +1685,7 @@ function menuInput(k){sfx.menu(k);
 }
 // ---------- settings (設定) ----------
 const SPEEDS=[100,90,80],STOP_N=['關','弱','標準'],STOP_K=[0,.5,1];
+const HS_TAIL=.025;   // a heavy's hitstop: this much of it (lag) is an ease-out tail instead of the freeze (update)
 const lvPref=(k,n,d)=>{const v=store.get(k);return v!==null&&/^\d$/.test(v)&&+v<n?+v:d;};   // a one-digit level 0…n-1, else the default
 const stopK=()=>STOP_K[SET.stop];   // 頓格: every hitstop is multiplied by this (標準 = 1, the game as it always was)
 const pctPref=k=>{const v=parseInt(store.get(k),10);return isNaN(v)?100:clamp(Math.round(v/10)*10,0,100);};
@@ -2311,7 +2316,7 @@ function subHit(e){
   return e.t>=e.w&&e.t<e.w+m.on?subBox(e,m.box,m.dmg):null;
 }
 function resetWorld(cp){
-  proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];rageFx=null;banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;
+  proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];rageFx=null;banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;hsEase=0;hsHold=false;slowDip=0;slowTo=1;shDir=null;zPush=null;grpK={n:0,t:-9};
   arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;subE=null;subOn=false;subHeld=[];midLit=false;subWall=0;
   applyStats();relicReset();secReset();impact=null;
   if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;if(run.trial&&run.trial.nogourd)P.gourd=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
@@ -2397,6 +2402,44 @@ function drawHint(){const h=hintMsg,s=txt(h.text);let fs=hs(touchUI?17:15),tw=tu
   if(mode==='play'&&!paused&&!shopOpen)hitRects.push({x,y:y-8,w,h:hh+16,act:()=>{h.life=Math.min(h.life,.3);}});   // tap: dismiss
 }
 function toast(text){toastMsg={text,life:1.8};}
+// ---- 打擊感 13a helpers (presentation only) ----
+// a shake that kicks along (dx, dy) and rings down fast (render), on top of the plain jitter; the magnitude is the old `shake`
+function shakeAt(m,dx,dy){shake=Math.max(shake,m);const L=Math.hypot(dx,dy)||1;shDir={x:dx/L,y:dy/L,c:clock};}
+// the final blow (妖王 / 頭目 str ≈ 1, the last of a band of small foes .45): a push of the camera toward the blow and an ink burst;
+// the slow motion itself is set by the caller (timeScale / slowDip / slowT)
+function finalBlow(e,str){const b=enemyBox(e),d=e.hitD||(P&&e.x<P.x?-1:1),x=e.x-d*12,y=b.y+b.h*.45;
+  zPush={x,y,t:0,dur:.35+.4*str,a:.05+.08*str};inkBurst(x,y,Math.round(8+12*str),220+160*str,9+5*str);
+  parts.push({type:'bloom',x,y,vx:0,vy:0,g:0,dir:d,seed:rnd(0,9),life:.3+.25*str,max:.3+.25*str,col:INK_COL[worldCh]||INK_COL[1]});
+  shakeAt(6+8*str,d,.25);}
+const pushEnv=()=>{const t=zPush.t,h=Math.min(.35,zPush.dur*.5);return t<.07?ease(t/.07):t<h?1:1-ease(clamp((t-h)/(zPush.dur-h),0,1));};
+function camZoom(){let z=zoom,f=zoomFocus||{x:P.x,y:P.y-60};
+  if(zPush){const k=pushEnv();z*=1+zPush.a*k;f={x:f.x+(zPush.x-f.x)*k,y:f.y+(zPush.y-f.y)*k};}
+  return{z,fx:clamp(f.x-camX,120,W-120),fy:f.y};}
+// the last small foe of a band (two or more fallen within 6 s, or an arena) with no other foe near and no boss / 頭目 fight on:
+// a lighter final blow, 0.22 s at 45 % speed
+function lastOfGroup(e){if(!P||run.dojo||e.noEss)return;grpK.n=clock-grpK.t<6?grpK.n+1:1;grpK.t=clock;
+  if((bossStarted&&boss&&!boss.dead&&boss.state!=='dying')||(subOn&&subE&&!subE.dead&&subE.state!=='dying'))return;
+  if(enemies.some(o=>o!==e&&!o.dead&&!o.held&&o.state!=='lair'&&o.state!=='dying'&&o.type!=='dummy'&&Math.abs(o.x-P.x)<900))return;
+  if(grpK.n<2&&!arena)return;
+  if(slowT<=0||timeScale>.45)timeScale=.45;slowT=Math.max(slowT,.22);finalBlow(e,.45);}
+// small foes on a blow: dust kicked up at the feet along the shove, a puff and a bounce off a wall right behind them, and on the
+// killing blow the body is thrown (drawEnemy → launchXf). Nothing here moves the foe or its box.
+function wallBehind(e,d){const L=arena?arena.l:0,R=arena?arena.r:WORLD;return d>0&&R-e.x<110?R:d<0&&e.x-L<110?L:null;}
+function smallHitFx(e,bx,hb,main){const d=e.hitD||1,hv=hb.heavy||hb.counter||hb.fin!=null,w=wallBehind(e,d),gr=e.y>=GROUND-6,c=worldCh===3?'120,90,70':worldCh===2?'205,215,222':'150,140,120';
+  e.hitW=w!=null?1:0;
+  if(gr){const n=(hv?4:2)*(SET.fx?1:.5);for(let i=0;i<n;i++)parts.push({type:'wisp',x:e.x-d*rnd(0,14),y:GROUND-3-rnd(0,6),vx:d*rnd(70,hv?220:140),vy:-rnd(6,30),g:0,life:rnd(.3,.5),max:.5,r:rnd(4,hv?9:6),col:c});
+    skid(e.x,(hv?380:220)*d);}
+  if(w!=null){const wy=bx.y+bx.h*.5;for(let i=0;i<(SET.fx?5:2);i++)parts.push({type:'wisp',x:w-d*4,y:wy+rnd(-bx.h*.4,bx.h*.4),vx:-d*rnd(30,90),vy:rnd(-30,30),g:0,life:rnd(.3,.5),max:.5,r:rnd(5,10),col:c});
+    if(main)shakeAt(Math.max(shake,4),-d,0);}
+  if(e.hp<=0)e.lch={h:hv?1:0,w,rk:bx.h>110?.6:bx.w>bx.h*1.15?.45:1,fly:gr?0:1};}   // rk: tall foes tip less, long low ones (狼, 甲蟲) only rear up
+// the thrown body of a fallen small foe, over its 0.8 s fade: a hop (higher on a heavy / 反擊 / 收招) and a slide away from the
+// blow that tips it over about its feet, a small bounce on landing; a wall behind it stops the slide and knocks it back a little
+function launchXf(e){const L=e.lch;if(!L)return null;const t=e.t,d=e.hitD||1,up=L.fly?0:L.h?420:240,G=1800,tl=Math.max(.12,2*up/G);
+  let dy=0;if(t<tl)dy=-(up*t-G*t*t/2);else{const u=t-tl,b=up*.22;dy=-Math.max(0,b*u-G*u*u/2);}
+  let x=(L.h?440:260)*(1-Math.exp(-t*4))/4,rb=0;
+  if(L.w!=null){const room=Math.max(0,Math.abs(L.w-e.x)-22);if(x>room){rb=x-room;x=room-rb*.5;}}
+  const rot=(L.h?1.35:.85)*(L.rk||1)*ease(Math.min(1,t/(tl+.1)))-(rb?Math.min(.25,rb*.02):0);
+  return{dx:d*x,dy,rot:d*rot};}
 function kickZoom(z,dur,focus){if(z>=zoomT||zoomTimer<=0){zoomT=z;zoomTimer=dur;zoomFocus=focus||null;}}
 function addText(x,y,s,col,size){texts.push({x,y,s:String(s),col,size:size||20,life:.9,vy:-60});}
 function burst(x,y,n,col,spd,life,g){for(let i=0;i<n;i++){const a=rnd(0,Math.PI*2),v=rnd(.3,1)*spd;
@@ -2447,7 +2490,7 @@ function startDodgeSweep(){
   P.queued=false;P.midDone=false;P.dsQ=false;P.dsEnd=null;newHit();setP('dsweep');sfx.sweep();return true;}
 // the moment a 收招 strikes (presentation; the hit itself is playerHit): 震岳 bursts on the ground, 貫虹 shoots its line
 function finBoom(F){const sp=P.spent|0;
-  if(F.id==='pound'){const gx=P.x+P.face*45;sfx.slam(sp);shake=Math.max(shake,7+sp*3);kickZoom(1.05+sp*.02,.2);
+  if(F.id==='pound'){const gx=P.x+P.face*45;sfx.slam(sp);shakeAt(7+sp*3,P.face*.15,1);kickZoom(1.05+sp*.02,.2);
     burst(gx,GROUND,20+sp*8,sp?'#ffd36b':'#b9a77f',300,.7,600);ring(gx,GROUND,140+sp*25,sp?'rgba(255,211,107,.9)':undefined);ring(gx,GROUND,80,'rgba(20,14,10,.6)');
     inkSplat(gx,5);for(const d of[-1,1])hitInk(gx+d*30,GROUND-10,d,'ground');}
   else if(F.id==='pierce'){const tx=P.x+P.face*F.reach;shake=Math.max(shake,3+sp*2);ring(tx,P.y-84,30+sp*10,sp?'rgba(255,211,107,.9)':'rgba(233,223,200,.8)');if(sp)inkBurst(tx,P.y-84,2+sp*2,170,7);}
@@ -2693,7 +2736,8 @@ function damageEnemy(e,hb,mult,ox,main){
   if(hb.gain&&main)P.focus=Math.min(3,P.focus+hb.gain*ST.focus);   // 撩雲 builds 棍勢
   if(hb.counter&&main)P.focus=Math.min(3,P.focus+.4*ST.focus);
   const lv=hb.heavy?clamp(hb.lv|0,0,3):0;   // 棍勢 levels spent on this blow: each level hits harder in feel too (heavyFeel)
-  if(main){hitstop=(hb.heavy?.13+.03*lv:.055)*stopK();shake=Math.max(shake,hb.heavy?9+lv*3:3);if(hb.heavy)buzz(lv>=3?'heavy3':lv===2?'heavy2':'heavy');}
+  if(main){hitstop=(hb.heavy?.13+.03*lv:.055)*stopK();hsEase=hb.heavy?1:0;if(hb.heavy)buzz(lv>=3?'heavy3':lv===2?'heavy2':'heavy');
+    const sd=e.hitD;if(hb.fin===1)shakeAt(hb.heavy?9+lv*3:3,sd*.2,1);else if(hb.fin===0)shakeAt(hb.heavy?9+lv*3:3,sd*.45,-1);else shakeAt(hb.heavy?9+lv*3:3,sd,hb.heavy?.3:-.08);}   // the kick goes the way the blow did (震岳 down, 撩雲 up)
   sfx.impact(impKind(hb,lv,main),matOf(e));   // the layered 命中 one-shot, and what it struck
   if(hb.heavy&&e.frozen>0&&!(e.type==='crane'&&e.y<GROUND))e.frozen=0;
   const bx=enemyBox(e);
@@ -2703,6 +2747,8 @@ function damageEnemy(e,hb,mult,ox,main){
   if(main&&lv)heavyFeel(e,e.x-e.hitD*12,bx.y+bx.h*.45,e.hitD,lv);
   if(isBig(e))bossRecoilHit(e,hb,main,bx);   // presentation only: lean-back, shudder, local flash (drawEnemy)
   if(main&&(hb.counter||((P.state==='heavy'||P.state==='vaultLand')&&P.charge>=1)))impactFx(e.x-e.hitD*12,bx.y+bx.h*.45,hb.counter?'counter':'heavy',e.hitD);
+  if(main&&hb.fin!=null)impactFx(e.x-e.hitD*12,bx.y+bx.h*.45,FIN[hb.fin].id,e.hitD,1+.15*(P.spent|0));   // 收招: a local impact frame, harder with 棍勢 spent
+  if(!isBig(e)&&e.type!=='dummy')smallHitFx(e,bx,hb,main);   // presentation: dust, the wall bounce, the launch on a killing blow
   sparks(e.x-Math.sign(e.x-ox)*14,bx.y+bx.h*.45,hb.heavy?14:6,hb.heavy?'#ffd36b':'#efe6d2');
   slashMark(e.x-Math.sign(e.x-ox)*8,bx.y+bx.h*.45,Math.sign(e.x-ox)||1,hb.heavy);if(hb.heavy)inkBurst(e.x,bx.y+bx.h*.5,5,220,9);
   const dir=Math.sign(e.x-ox)||P.face;
@@ -2727,13 +2773,14 @@ function damageEnemy(e,hb,mult,ox,main){
   if(e.hp<=0){e.hp=0;killEnemy(e);}
 }
 function killEnemy(e){
-  if(isSub(e)){const D=SUB_DEF[e.type];subtitle={text:D.name+'：「'+D.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;e.air=0;timeScale=.35;slowT=.9;buzz('kill');cue(e,e.type==='toad'?'tremor':'roar');shake=12;
+  if(isSub(e)){const D=SUB_DEF[e.type];subtitle={text:D.name+'：「'+D.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;e.air=0;timeScale=.25;slowDip=.35;slowTo=.35;slowT=.9;finalBlow(e,.8);buzz('kill');cue(e,e.type==='toad'?'tremor':'roar');shake=12;
     kickZoom(1.14,1.6,{x:e.x,y:GROUND-90});flashFx=.2;proj=proj.filter(p=>!p.sub);{const kb=enemyBox(e);impactFx(e.x,kb.y+kb.h*.45,'kill',e.x>P.x?1:-1);}return;}   // the 頭目 sinks into ink (subCommon 'dying'), then subDefeated
-  if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];if(!run.ring)subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.3;slowT=1.2;buzz('kill');if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
+  if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];if(!run.ring)subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.25;slowDip=.35;slowTo=.3;slowT=1.2;finalBlow(e,1);buzz('kill');if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
     kickZoom(1.18,2,{x:e.x,y:GROUND-100});flashFx=.24;proj=proj.filter(p=>p.kind==='quake');e.hasBlade=true;e.rolling=false;
     {const kb=enemyBox(e);impactFx(e.x,kb.y+kb.h*.45,'kill',e.x>P.x?1:-1);}return;}
   e.dead=true;e.state='dead';e.t=0;sfx.puff();burst(e.x,e.y-30,14,'#3c3f44',200,.9,400);{const kb=enemyBox(e);inkBurst(e.x,kb.y+kb.h*.5,10,260,11);wisps(e.x,kb.y+kb.h,6,kb.w*.4);}inkSplat(e.x,7);P.focus=Math.min(3,P.focus+.3*ST.focus);gainEss(e);unlockLore(e.type);
   if(XEN[e.type]&&XEN[e.type].die)XEN[e.type].die(e);
+  lastOfGroup(e);
   statKill(e.type);if(run.ring)ringKill(e);
   if(ST.killHeal&&e.type!=='cinder'&&!e.noEss&&P&&P.state!=='dead'&&P.hp>0&&P.hp<P.maxHp){const h=Math.min(ST.killHeal,P.maxHp-P.hp);P.hp+=h;addText(P.x,P.y-104,'+'+h,'#9fd18b',15);}   // 福德印
 }
@@ -3720,7 +3767,7 @@ function hurtPlayer(dmg,fromX){
     return false;
   }
   dmg=Math.max(1,Math.round(dmg*DIFF[run.diff].dmg*(1+.25*ngLv())*(run.ring?ringDmgK():1)*(run.trial&&run.trial.dmgIn||1)));
-  P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;if(!tutBusy())hint('dodge',()=>'按 '+tutK('dodge')+' 閃避；在對方出手的一瞬閃避，即是「識破」',{pri:2});   /* taught by the 閃避 card unless it was skipped */sfx.hurt();buzz('hurt');shake=Math.max(shake,7);hitstop=.07*stopK();
+  P.hp-=dmg;P.inv=.7;P.lagHold=.55;run.stats.taken=(run.stats.taken||0)+1;if(!tutBusy())hint('dodge',()=>'按 '+tutK('dodge')+' 閃避；在對方出手的一瞬閃避，即是「識破」',{pri:2});   /* taught by the 閃避 card unless it was skipped */sfx.hurt();buzz('hurt');shakeAt(7,Math.sign(P.x-fromX)||-P.face,.15);hitstop=.07*stopK();hsEase=0;
   if(SET.dmg)addText(P.x,P.y-110,'-'+dmg,'#e0614f',22);burst(P.x,P.y-50,14,'#b8322a',180,.5,300);
   if(run.dojo&&P.hp<=0){P.hp=P.maxHp;addText(P.x,P.y-170,'木人手下留情','#9fd18b',16);}   // the dojo never knocks you out
   if(tutOn()&&P.hp<=0)P.hp=1;   // nor does the 新手教學
@@ -3802,20 +3849,27 @@ function update(rdt){
   if(boss&&boss.phase===2&&!boss.p2fx&&boss.state==='roar'){boss.p2fx=1;impactFx(boss.x,GROUND-(boss.type==='golem'?130:100),'rage',boss.face);}   // 怒: the transformation beat
   if(gauntletNext>0){gauntletNext-=rdt;if(gauntletNext<=0&&mode==='play'){run.carry={hp:Math.min(P.maxHp,P.hp+30),gourd:Math.min(P.maxGourd,P.gourd+1),focus:P.focus,soul:P.soul||0};run.ch++;resetWorld('rush');clearBuf();return;}}
   if(shopSoon>0){shopSoon-=rdt;if(shopSoon<=0&&mode==='play'&&!SEC.in){openShop(SHRINES[0]);return;}}
-  if(slowT>0){slowT-=rdt;if(slowT<=0)timeScale=1;}
+  if(slowDip>0){slowDip-=rdt;if(slowDip<=0&&slowT>0)timeScale=Math.max(timeScale,slowTo);}   // the final blow's deepest beat, then the ordinary slow motion
+  if(slowT>0){slowT-=rdt;if(slowT<=0){timeScale=1;slowDip=0;}}
   if(banner){banner.life-=rdt;if(banner.life<=0)banner=null;}
   if(cine){cine.t+=rdt;if(cine.t>=cine.dur)cine=null;}
   if(rageFx){rageFx.t+=rdt;if(!boss||boss.dead||boss.state==='dying'){rageFx.out=(rageFx.out||0)+rdt;if(rageFx.out>1.2)rageFx=null;}}   // the changed arena fades once the boss falls
   hintTick(rdt);   // hints queue up behind banners, the 新手教學 cards and boss lines
   if(TUT||tutAfter>0)tutTick(rdt);
   fadeIn=Math.max(0,fadeIn-rdt*1.5);
+  if(zPush&&(zPush.t+=rdt)>=zPush.dur)zPush=null;
   zoomTimer-=rdt;if(zoomTimer<=0)zoomT=1;zoom+=(zoomT-zoom)*Math.min(1,rdt*7);if(zoomTimer<=0&&Math.abs(zoom-1)<.003){zoom=1;zoomFocus=null;}
   if(mode==='dead')deadT+=rdt;
   if(mode==='win'||mode==='clear')winT+=rdt;
   if(SEC.tr){secTrTick(rdt);return;}   // 秘境: the ink closes over the screen, the world holds still
-  if(hitstop>0){hitstop-=rdt;return;}
-  for(const k in buf)buf[k]=Math.max(0,buf[k]-rdt);   // after the hitstop: a press made during the freeze still has its whole window when the fight moves again
-  const dt=rdt*timeScale;
+  // hitstop: a hard freeze; a heavy's last HS_TAIL s of it is an ease-out (the fight comes back at 40 %, then 75 %, of speed) and
+  // only the time the world lost is taken off, so the fight ends up exactly as far behind real time as the plain freeze left it
+  let hsR=1;hsHold=false;
+  if(hitstop>0){if(!hsEase||hitstop>HS_TAIL){hitstop-=rdt;hsHold=true;if(hitstop<=0)hsEase=0;return;}
+    hsR=hitstop>HS_TAIL/2?.4:.75;if(hitstop<=rdt*(1-hsR)){hsR=1-hitstop/rdt;hitstop=0;hsEase=0;}else hitstop-=rdt*(1-hsR);}
+  else hsEase=0;
+  for(const k in buf)buf[k]=Math.max(0,buf[k]-rdt*hsR);   // after the hitstop: a press made during the freeze still has its whole window when the fight moves again
+  const dt=rdt*timeScale*hsR;
   if(mode==='play'){if(!(run.trial&&boss&&(boss.dead||boss.state==='dying')))run.elapsed+=rdt;if(run.trial&&run.trial.limit&&run.elapsed>=run.trial.limit&&boss&&!boss.dead&&boss.state!=='dying'){trialTimeUp();return;}}   // 今日試煉 詞條 計時
   updatePlayer(dt);
   for(const e of enemies){
@@ -10620,15 +10674,33 @@ function drawLore(){
 // veil instead) and an ink splash bursts from the point of impact, so the fighters read as cut-outs; brush strokes slash across in front.
 // They run on real time, so slow motion and hitstop don't stretch them.
 let impact=null;
-const IMPACT={perfect:{dur:.22,wash:.5,r:150,n:12},counter:{dur:.18,wash:.42,r:130,n:10,st:[0]},heavy:{dur:.2,wash:.5,r:170,n:13,st:[1.05]},
-  surge:{dur:.24,wash:.5,r:210,n:16,st:[1.05,-.45]},  break:{dur:.26,wash:.4,r:190,n:14,st:[-.62,.72]},kill:{dur:.5,wash:.62,r:260,n:18,st:[-.62,.72]},rage:{dur:.34,wash:0,r:250,n:16,red:1}};
+// s: the strength of the inverted-ink flash in the first two frames (drawImpactFlash); loc: no full-screen wash, the frame stays
+// local to the blow (勢 2 heavies and the three 收招)
+const IMPACT={perfect:{dur:.22,wash:.5,r:150,n:12,s:1},counter:{dur:.18,wash:.42,r:130,n:10,st:[0],s:.9},heavy:{dur:.2,wash:.5,r:170,n:13,st:[1.05],s:1},
+  surge:{dur:.24,wash:.5,r:210,n:16,st:[1.05,-.45],s:1.2},  break:{dur:.26,wash:.4,r:190,n:14,st:[-.62,.72],s:1},kill:{dur:.5,wash:.62,r:260,n:18,st:[-.62,.72],s:1.4},rage:{dur:.34,wash:0,r:250,n:16,red:1},
+  surge2:{dur:.21,loc:1,r:160,n:12,st:[1.05],s:.8},rise:{dur:.2,loc:1,r:150,n:11,st:[-1.2],s:.75},pound:{dur:.22,loc:1,r:170,n:13,st:[1.4],s:.85},pierce:{dur:.2,loc:1,r:160,n:10,st:[0],s:.8}};
 const PAPER={1:'238,229,210',2:'228,235,236',3:'246,229,208',4:'244,241,234'};
 const hash1=(i,s)=>{const v=Math.sin(i*12.9898+s*78.233)*43758.5453;return v-Math.floor(v);};
-function impactFx(x,y,kind,dir){const K=IMPACT[kind];if(!K||(impact&&IMPACT[impact.kind].dur>K.dur&&impact.t<impact.dur*.6))return;
-  impact={x,y,kind,dir:dir||1,t:0,dur:K.dur,seed:rnd(0,50)};}
+function impactFx(x,y,kind,dir,str){const K=IMPACT[kind];if(!K||(impact&&IMPACT[impact.kind].dur>K.dur&&impact.t<impact.dur*.6)||(impact&&impact.kind===kind&&impact.t<.05))return;   // a sweep through a crowd starts one frame, not one per foe
+  impact={x,y,kind,dir:dir||1,t:0,dur:K.dur,seed:rnd(0,50),s:(K.s||0)*(str||1)};}
 function impactTick(rdt){if(impact&&(impact.t+=rdt)>=impact.dur)impact=null;}
 const impactPop=()=>{const u=impact.t/impact.dur;return u<.22?1:1-ease((u-.22)/.78);};
 const impactHold=()=>impact&&impact.t<impact.dur*.22&&IMPACT[impact.kind].wash&&!SET.flash;
+// the inverted-ink flash: about two frames (real time) right at the blow. 畫面效果 高: the disc round the blow is inverted
+// (difference), so the paper goes dark and the ink fighters stand out pale; 低: a flat ink disc (no compositing); 減少閃光: a dim
+// veil, nothing bright. Radial brush strokes close in on the point in all three.
+const IMPF=.03;
+const impactFlashMode=()=>!impact||!impact.s||impact.t>=IMPF?null:SET.flash?'veil':SET.fx?'invert':'lo';
+function drawImpactFlash(){const m=impactFlashMode();if(!m)return;const I=impact,s=I.s,R=(50+75*s)*(1+.3*I.t/IMPF),sd=I.seed,ink=INK_COL[worldCh]||INK_COL[1],np=m==='invert'?18:12;
+  ctx.save();ctx.translate(I.x,I.y);ctx.beginPath();const pt=j=>{const a=j/np*Math.PI*2,rr=R*(.82+.26*hash1(j%np,sd));return[Math.cos(a)*rr*1.12,Math.sin(a)*rr*.92];};
+  let q=pt(0);ctx.moveTo(q[0],q[1]);for(let j=1;j<=np;j++){const n=pt(j),cx=(q[0]+n[0])/2*1.08,cy=(q[1]+n[1])/2*1.08;ctx.quadraticCurveTo(cx,cy,n[0],n[1]);q=n;}ctx.closePath();   // a ragged, brushy rim
+  if(m==='invert'){ctx.globalCompositeOperation='difference';ctx.fillStyle='rgb(244,236,220)';ctx.fill();
+    ctx.globalCompositeOperation='saturation';ctx.fillStyle='#808080';ctx.fill();ctx.globalCompositeOperation='source-over';}   // a monochrome negative: ink and paper swap, no colour
+  else ctx.fillStyle=m==='veil'?'rgba(8,6,6,.26)':`rgba(${ink},.42)`,ctx.fill();
+  const n=Math.round((m==='lo'?5:8)+6*s),col=m==='veil'?'rgba(217,164,65,.45)':m==='invert'?'rgba(250,244,230,.9)':`rgba(${ink},.85)`;ctx.fillStyle=col;ctx.beginPath();
+  for(let i=0;i<n;i++){const a=i/n*Math.PI*2+.5*hash1(i,sd+2),c=Math.cos(a),q=Math.sin(a),r0=R*(.95+.25*hash1(i,sd+4)),r1=r0+R*(.5+.7*hash1(i,sd+6))*s,w=2.2+3.5*s*hash1(i,sd+8);
+    ctx.moveTo(c*r1,q*r1);ctx.lineTo(c*r0-q*w,q*r0+c*w);ctx.lineTo(c*r0+q*w,q*r0-c*w);ctx.closePath();}   // tapered: thick at the rim, a point outward
+  ctx.fill();ctx.restore();}
 // during the hold the fighters (enemies, projectiles, the monkey) are drawn into a scratch layer and washed to ink, so they stand
 // as black cut-outs on the paper (畫面效果「低」skips the layer and keeps their colours)
 const INKL={c:null};
@@ -10643,10 +10715,10 @@ function inkLayerEnd(main){
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.drawImage(INKL.c,0,0);ctx.restore();}
 function drawImpactBack(){   // world space, after the ground decals and before the fighters
   if(!impact)return;const I=impact,K=IMPACT[I.kind],p=impactPop(),u=I.t/I.dur,lo=!SET.fx;
-  ctx.fillStyle=K.wash?(SET.flash?`rgba(8,6,6,${.32*p})`:`rgba(${PAPER[worldCh]||PAPER[1]},${impactHold()&&!lo?Math.min(.86,K.wash+.3):K.wash*p})`):`rgba(10,4,4,${.36*p})`;
-  ctx.fillRect(camX-80,-80,W+160,H+160);
+  if(!K.loc){ctx.fillStyle=K.wash?(SET.flash?`rgba(8,6,6,${.32*p})`:`rgba(${PAPER[worldCh]||PAPER[1]},${impactHold()&&!lo?Math.min(.86,K.wash+.3):K.wash*p})`):`rgba(10,4,4,${.36*p})`;
+  ctx.fillRect(camX-80,-80,W+160,H+160);}
   const ink=K.red?(worldCh===2?'70,120,160':worldCh===4?'150,26,20':'170,46,18'):SET.flash?'217,164,65':(INK_COL[worldCh]||INK_COL[1]);
-  const R=K.r*ease(Math.min(1,u*4.5)),sd=I.seed,n=lo?Math.ceil(K.n*.6):K.n,bias=I.kind==='counter'?(I.dir>0?0:Math.PI):I.kind==='heavy'||I.kind==='surge'?(I.dir>0?1.05:Math.PI-1.05):null;
+  const R=K.r*ease(Math.min(1,u*4.5)),sd=I.seed,n=lo?Math.ceil(K.n*.6):K.n,bias=I.kind==='counter'?(I.dir>0?0:Math.PI):I.kind==='heavy'||I.kind==='surge'||I.kind==='surge2'?(I.dir>0?1.05:Math.PI-1.05):I.kind==='pierce'?(I.dir>0?0:Math.PI):I.kind==='rise'?-Math.PI/2:I.kind==='pound'?Math.PI/2:null;
   ctx.save();ctx.translate(I.x,I.y);ctx.fillStyle=`rgba(${ink},${p*(SET.flash?.5:.88)})`;ctx.beginPath();
   for(let j=0;j<=24;j++){const a=j/24*Math.PI*2,rr=R*.24*(1+.22*Math.sin(a*5+sd)+.12*Math.sin(a*11+sd*2));j?ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):ctx.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);}
   ctx.closePath();
@@ -10684,7 +10756,7 @@ function bossRecoil(e){
   const m=BOSS_MASS[e.type]||1,r=e.rc;
   if(r&&r.k>0){const u=1-r.k,g=u<.1?ease(u/.1):Math.exp(-(u-.1)*5)*Math.cos((u-.1)*10),p=r.p*r.arm*m*(e.frozen>0?.25:1),gp=Math.max(0,g);
     o.dx+=r.d*p*11*g;o.rot+=r.d*p*.13*g;o.sx+=.035*p*gp;o.sy-=.05*p*gp;
-    if(hitstop>0&&r.k>.6){const j=(Math.floor(clock*60)&1)?1:-1;o.dx+=j*(1.4+2.6*r.p);o.dy-=j*.7*r.p;}}
+    if(hsHold&&r.k>.6){const j=(Math.floor(clock*60)&1)?1:-1;o.dx+=j*(1.4+2.6*r.p);o.dy-=j*.7*r.p;}}
   if(e.state==='stagger'){const T=BOSS_STAG[e.type]||1.4,t=e.t,d=e.stD||-e.face,u=clamp(t/T,0,1);
     const back=(t<.14?ease(t/.14):1)*Math.exp(-Math.max(0,t-.14)*2.2),sway=Math.sin(Math.max(0,t-.1)*8.5)*.06*(1-u)*Math.min(1,t/.3);
     const sink=Math.sin(clamp(t/.35,0,1)*Math.PI/2)*(1-ease(clamp((u-.72)/.28,0,1)));
@@ -10705,6 +10777,7 @@ function drawBossFlash(e){const r=e.rc;if(!r||r.k<=.55||e.frozen>0)return;
 function heavyFeel(e,x,y,dir,lv){
   kickZoom(1.03+lv*.03,.16+lv*.05,lv>=3?{x,y}:null);ring(x,y+40,50+lv*28,'rgba(255,211,107,.9)');
   if(lv>=2){inkBurst(x,y,4+lv*3,240+lv*40,9+lv*2);flashFx=Math.max(flashFx,lv>=3?.12:.05);}
+  if(lv===2)impactFx(x,y,'surge2',dir);
   if(lv>=3){impactFx(x,y,'surge',dir);parts.push({type:'bloom',x,y,vx:0,vy:0,g:0,dir,seed:rnd(0,9),life:.42,max:.42,col:INK_COL[worldCh]||INK_COL[1]});}
   if(SET.fx&&lv>=2)for(let i=0;i<lv*3;i++){const a=rnd(-.7,.7)+(dir>0?0:Math.PI);parts.push({x,y,vx:Math.cos(a)*rnd(300,620),vy:Math.sin(a)*rnd(300,620),life:rnd(.15,.3),max:.3,col:'#ffe7a8',type:'streak',g:0});}}
 // ---- hit ink: a direction-aware splash per blow (light: a short spatter and a thin flick; heavy: a fan of drops and a broad
@@ -10775,13 +10848,16 @@ function collapseDust(e){const c=collapseXf(e),u=c.land;if(u<0||u>.9)return;cons
   ctx.restore();}
 function drawEnemy(e){
   const boss=isBig(e);
-  if(e.dead&&!boss){if(SET.fx)drawDissolve(e,clamp(e.t/.8,0,1));else DRAWERS[e.type](e);return;}
+  if(e.dead&&!boss){const X=launchXf(e);if(X){ctx.save();ctx.translate(e.x+X.dx,e.y+X.dy);ctx.rotate(X.rot);ctx.translate(-e.x,-e.y);}   // thrown by the killing blow
+    try{if(SET.fx)drawDissolve(e,clamp(e.t/.8,0,1));else DRAWERS[e.type](e);}finally{if(X)ctx.restore();}return;}
   const k=e.hitK||0,dying=e.state==='dying';let tr=false;
   if(boss&&!dying){const R=bossRecoil(e);   // bosses: recoil / shudder / 破勢 reel (bossRecoil)
     if(R.dx||R.dy||R.rot||R.sx!==1||R.sy!==1){ctx.save();ctx.translate(e.x+R.dx,e.y+R.dy);ctx.rotate(R.rot);ctx.scale(R.sx,R.sy);ctx.translate(-e.x,-e.y);tr=true;}}
-  else if(k>0&&!dying&&e.type!=='dummy'){const hv=e.hitH?1.5:1,a=e.frozen>0?0:Math.pow(k,1.5)*hv,d=e.hitD||1,
-      jx=hitstop>0&&k>.5?((Math.floor(clock*60)&1)?2.2:-2.2)*hv:0;
-    ctx.save();ctx.translate(e.x+jx+d*a*4,e.y);ctx.rotate(d*a*.12);ctx.scale(1+a*.07,1-a*.09);ctx.translate(-e.x,-e.y);tr=true;}
+  else if(k>0&&!dying&&e.type!=='dummy'){const hv=e.hitH?1.5:1,a=e.frozen>0?0:Math.pow(k,1.5)*hv,d=e.hitD||1,u=1-k,
+      jx=hsHold&&k>.5?((Math.floor(clock*60)&1)?2.2:-2.2)*hv:0,
+      w=e.hitW?(u<.25?1:-.7):1,   // a wall right behind: the shove bounces back off it
+      hop=e.hitH&&e.frozen<=0&&e.y>=GROUND-6?Math.sin(clamp(u/.6,0,1)*Math.PI)*13:0;   // a heavy blow knocks it off its feet for a moment
+    ctx.save();ctx.translate(e.x+jx+d*a*8*w,e.y-hop);ctx.rotate(d*a*.17*w);ctx.scale(1+a*.08,1-a*.1);ctx.translate(-e.x,-e.y);tr=true;}
   if(boss&&dying&&SET.fx){const E=e.type==='golem'?2.4:2.2,kd=clamp((e.t-(E-1.15))/1.15,0,1);if(kd>0)drawDissolve(e,kd);else drawBossBody(e);}
   else if(boss&&dying)drawBossBody(e);
   else DRAWERS[e.type](e);
@@ -10922,7 +10998,7 @@ function envBreak(o,ox){
 function envTick(){
   if(P!==ENV.P||worldCh!==ENV.ch)envReset();
   let dt=clamp(clock-ENV.last,0,.05);ENV.last=clock;
-  if(paused||shopOpen||dojoUI||ringPick||hitstop>0||!P||SEC.in||SEC.tr)dt=0;   // 秘境: none of the road's grass or props in a room
+  if(paused||shopOpen||dojoUI||ringPick||hsHold||!P||SEC.in||SEC.tr)dt=0;   // 秘境: none of the road's grass or props in a room
   dt*=timeScale;ENV.dt=dt;if(!dt)return;
   envWeatherTick(dt);
   const imp=ENV.imp,boxes=ENV.boxes,bodies=ENV.bodies;boxes.length=0;bodies.length=0;
@@ -11350,9 +11426,12 @@ function render(){
   if(mode==='win'&&journey&&!run.rush){drawJourney();if(SET.fx)grainFx(.04);if(toastMsg)panelText(toastMsg.text,H-40,'#e9dfc8',hs(14));return;}   // 旅程回顧 replaces the stage (toasts sit above its footer)
   const p2=boss&&boss.phase===2&&!boss.dead;
   envTick();   // 場景互動: grass springs, breakable props, weather (visual only, reads the game state)
-  const sk=shake*SHAKE_K[shakeLv],sx=sk?(Math.random()-.5)*sk:0,sy=sk?(Math.random()-.5)*sk:0;   // 設定 › 畫面震動 關 / 弱 / 標準
+  const sk=shake*SHAKE_K[shakeLv];let sx=0,sy=0;   // 設定 › 畫面震動 關 / 弱 / 標準
+  if(sk){const u=shDir?clock-shDir.c:9,kick=u<.3?Math.exp(-u*16)*Math.cos(u*88)*sk*.8:0,jw=u<.3?.25+.75*clamp((u-.1)/.2,0,1):1;   // the kick along the blow rings down in ~0.15 s, the plain jitter comes back under it
+    sx=(Math.random()-.5)*sk*jw+(kick?shDir.x*kick:0);sy=(Math.random()-.5)*sk*jw+(kick?shDir.y*kick:0);}
+  const CZ=camZoom();
   ctx.save();ctx.translate(sx,sy);
-  if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;ctx.translate(fx,fy);ctx.scale(zoom,zoom);ctx.translate(-fx,-fy);}
+  if(CZ.z!==1){ctx.translate(CZ.fx,CZ.fy);ctx.scale(CZ.z,CZ.z);ctx.translate(-CZ.fx,-CZ.fy);}
   if(SEC.in)drawSecRoom(camX);else{drawBackdrop(camX,p2);drawGround(camX);if(SET.fx)drawMist(camX);}
   ctx.save();ctx.translate(-Math.round(camX),0);
   if(SEC.in)drawSecRoomBack();else drawProps();drawDecals();if(rageFx)drawRageGround(rageFx);drawSkids();
@@ -11385,7 +11464,7 @@ function render(){
       ctx.lineWidth=4;ctx.strokeStyle='rgba(40,24,6,.6)';ctx.strokeText(p.s,p.x,p.y+sz*.35);ctx.fillStyle='rgba(255,214,120,.9)';ctx.fillText(p.s,p.x,p.y+sz*.35);}
     else if(p.type==='orb'){ctx.globalAlpha=1;ctx.fillStyle='rgba(255,211,107,.3)';ctx.beginPath();ctx.arc(p.x,p.y,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffe6a0';ctx.beginPath();ctx.arc(p.x,p.y,2.6,0,Math.PI*2);ctx.fill();}
     else{ctx.fillStyle=p.col;ctx.fillRect(p.x-p.r/2,p.y-p.r/2,p.r,p.r);}}
-  ctx.globalAlpha=1;drawImpactFront();
+  ctx.globalAlpha=1;drawImpactFront();drawImpactFlash();
   for(const t of texts){ctx.globalAlpha=clamp(t.life*2,0,1);ctx.font='900 '+t.size+'px '+FONT;ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.7)';ctx.strokeText(t.s,t.x,t.y);ctx.fillStyle=t.col;ctx.fillText(t.s,t.x,t.y);}
   ctx.globalAlpha=1;
   ctx.restore();
@@ -11395,7 +11474,7 @@ function render(){
   vignette(H*.35,H*.9,.55);
   if(rageFx&&rageFx.t<1.3)drawRageSky(rageFx);
   if(run.trial&&run.trial.fog){trialFog();   // 今日試煉 詞條 霧鎖
-    if(SET.hc){ctx.save();ctx.translate(sx,sy);if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;ctx.translate(fx,fy);ctx.scale(zoom,zoom);ctx.translate(-fx,-fy);}ctx.translate(-Math.round(camX),0);drawHC();ctx.restore();}}   // 預兆高對比 stays readable through the fog
+    if(SET.hc){ctx.save();ctx.translate(sx,sy);if(CZ.z!==1){ctx.translate(CZ.fx,CZ.fy);ctx.scale(CZ.z,CZ.z);ctx.translate(-CZ.fx,-CZ.fy);}ctx.translate(-Math.round(camX),0);drawHC();ctx.restore();}}   // 預兆高對比 stays readable through the fog
   postFx();
   if(timeScale<1){ctx.fillStyle='rgba(217,164,65,.08)';ctx.fillRect(0,0,W,H);}
   if(P.hp<P.maxHp*.3&&mode==='play'){ctx.fillStyle=`rgba(140,20,10,${SET.flash?.1:.12+Math.sin(clock*5)*.06})`;ctx.fillRect(0,0,W,H);}
@@ -11506,7 +11585,7 @@ function loop(now){
   .finally(()=>requestAnimationFrame(loop));
 window.__game={get mode(){return mode},get P(){return P},get enemies(){return enemies},get boss(){return boss},get proj(){return proj},get run(){return run},
   get shopOpen(){return shopOpen},get titleSub(){return titleSub},get worldCh(){return worldCh},get story(){return story},get subtitle(){return subtitle},get banner(){return banner},get deadT(){return deadT},get bossStarted(){return bossStarted},get arena(){return arena},get paused(){return paused},
-  get rushSel(){return rushSel},get camX(){return camX},get fg(){return {rects:FG.rects.slice(),ex:FG.ex.slice(),top:GROUND+FG_TOP,sprite:(c,v)=>fgSprite(c,v)}},toScreen:(x,y)=>{let sx=x-Math.round(camX),sy=y;if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;sx=fx+(sx-fx)*zoom;sy=fy+(sy-fy)*zoom;}return [sx,sy];},get titleSel(){return titleSel},get ripples(){return ripples},
+  get rushSel(){return rushSel},get camX(){return camX},get fg(){return {rects:FG.rects.slice(),ex:FG.ex.slice(),top:GROUND+FG_TOP,sprite:(c,v)=>fgSprite(c,v)}},toScreen:(x,y)=>{let sx=x-Math.round(camX),sy=y;const C=camZoom();if(C.z!==1){sx=C.fx+(sx-C.fx)*C.z;sy=C.fy+(sy-C.fy)*C.z;}return [sx,sy];},get titleSel(){return titleSel},get ripples(){return ripples},
   press,release,startBoss,buy,newRun,closeShop,openShop:(i)=>openShop(SHRINES[i||0]),step:(dt)=>update(dt),render:()=>render(),halt:()=>{halted=true;},UPG,SHRINE_X,BOSS_TRIGGER,GROUND};
 Object.defineProperties(window.__game,{dojo:{get:()=>D},dojoUI:{get:()=>dojoUI},dojoSel:{get:()=>dojoSel},movesTab:{get:()=>movesTab},hitRects:{get:()=>hitRects},
   startDojo:{value:startDojo},setDojoMode:{value:setDojoMode},MOVES:{value:MOVES}});
@@ -11548,7 +11627,9 @@ Object.defineProperties(window.__game,{bossMove:{value:(name,o)=>{o=o||{};const 
 // 手感 hooks: FIN / DSW (收招 and 迴身掃 data), bossRecoil(e) (the presentation offset drawEnemy applies to a boss: dx, dy, rot, sx, sy),
 // feel (what the last blow set, as the player sees it: hitstop, the shake after 畫面震動, the flash alpha after 減少閃光, the zoom target, the impact frame)
 Object.defineProperties(window.__game,{FIN:{value:FIN},DSW:{value:DSW},bossRecoil:{value:e=>bossRecoil(e||boss)},enemyBox:{value:e=>enemyBox(e)},parts:{get:()=>parts},
-  feel:{get:()=>({hitstop,shake,shakeEff:shake*SHAKE_K[shakeLv],flash:flashAlpha(),zoomT,impact:impact&&impact.kind})}});
+  feel:{get:()=>({hitstop,shake,shakeEff:shake*SHAKE_K[shakeLv],flash:flashAlpha(),zoomT,impact:impact&&impact.kind,
+  impFlash:impactFlashMode(),impS:impact?impact.s:0,shDir:shDir&&{x:shDir.x,y:shDir.y},push:zPush&&{a:zPush.a,t:zPush.t,dur:zPush.dur},timeScale,slowT,slowDip,hsHold,hsEase})},
+  mkFoe:{value:(t,x)=>t==='cinder'?cinder(x,1):RING_MAKE[t](x)},launchXf:{value:e=>launchXf(e)},camZoom:{value:()=>camZoom()}});   // 13a: feel of the final blow / impact flash; a road foe made for a test
 Object.defineProperties(window.__game,{perf:{get:()=>({parts:parts.length,texts:texts.length,decals:decals.length,spiritFx:spiritFx.length,ripples:ripples.length,clones:clones.length,vis:Object.keys(VIS).length,achQ:achQ.length,env:ENV?['shards','dust','sparks','ripples','leaves','ash'].map(k=>ENV[k]?ENV[k].length:0):[]})}});   // test hook: effect-list sizes for the long-session test
 // 百妖擂台 hooks: ring (the run's wave state), ringPick (the 加持 choice on screen), ringRes (the last settled run), ringRec (gunpo-arena), mainLabels (title menu rows)
 Object.defineProperties(window.__game,{ring:{get:()=>run&&run.ring||null},ringPick:{get:()=>ringPick},ringRes:{get:()=>ringRes},ringRec:{get:()=>RREC_RING},BLESS:{value:BLESS},
