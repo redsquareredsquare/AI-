@@ -9340,7 +9340,7 @@ function secRoomTick(dt){
   const c=R.ch,D=SECRETS[c],L=SEC_ROOM.l,Rx=SEC_ROOM.r;
   for(const e of enemies)if(!e.dead)e.x=clamp(e.x,L+30,Rx-30);
   if(mode!=='play'||P.state==='dead')return;
-  if(!R.woke&&P.x>SEC_WAKE){R.woke=true;sfx.gong();addText(P.x+160,GROUND-190,'洞裡有東西醒了','#e9dfc8',20);
+  if(!R.woke&&P.x>SEC_WAKE){R.woke=true;sfx.gong();addText(P.x-20,GROUND-160,'洞裡有東西醒了','#e9dfc8',20);
     const F=D.foes();if(run.ng&&F[1])makeElite(F[1]);
     for(const e of F){e.noEss=1;e.sec=1;e.face=e.x<P.x?1:-1;e.home=e.x;e.cd=Math.max(e.cd||0,.6);enemies.push(e);
       const b=enemyBox(e);inkBurst(e.x,b.y+b.h*.5,8,220,10);wisps(e.x,GROUND,5,20);ring(e.x,GROUND,60,'rgba(20,14,10,.6)');}}
