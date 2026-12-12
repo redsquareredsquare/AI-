@@ -1102,7 +1102,7 @@ function loadSave(){try{const s=JSON.parse(store.get('gunpo-save')||'null');
   for(const u of UPG){const v=s.up[u.id];if(Number.isInteger(v)&&v>0)up[u.id]=Math.min(v,u.max);}
   const st=s.stats&&typeof s.stats==='object'&&!Array.isArray(s.stats)?s.stats:{},stats={};
   for(const k in st)if(typeof st[k]==='number'&&isFinite(st[k]))stats[k]=k==='slow'?clamp(st[k],1,100):Math.max(0,Math.min(Math.floor(st[k]),1e7));
-  const o=Object.assign({},s,{ch,diff,up,stats,ng:Math.floor(fin(s.ng,99)),ess:Math.floor(fin(s.ess,1e7)),elapsed:fin(s.elapsed,36e4),cp:s.cp==='shrine'||s.cp==='mid'?s.cp:'start',subs:Number.isInteger(s.subs)?s.subs&14:0});   // subs: the 頭目 beaten this cycle (bit per chapter)
+  const o=Object.assign({},s,{ch,diff,up,stats,ng:Math.floor(fin(s.ng,99)),ess:Math.floor(fin(s.ess,1e7)),elapsed:fin(s.elapsed,36e4),cp:s.cp==='shrine'||s.cp==='mid'?s.cp:'start',subs:Number.isInteger(s.subs)?s.subs&14:0,secOpen:Number.isInteger(s.secOpen)?s.secOpen&14:0,secDone:Number.isInteger(s.secDone)?s.secDone&14:0});   // subs: the 頭目 beaten this cycle (bit per chapter)
   for(const k of ['rush','rushNg','gauntlet','ring','dojo','carry','bossTaken0','trial','timeUp'])delete o[k];
   if(o.tut!==1)delete o.tut;return o;}catch(e){return null;}}
 function saveRun(cp){if(!run||run.rush||run.dojo||run.ring)return;run.cp=cp;store.set('gunpo-save',JSON.stringify(run));}
@@ -1259,7 +1259,8 @@ const ACH=[
   {id:'spiritkill',name:'魄滅群妖',cond:'一次精魄擊倒三隻以上的妖怪'},
   {id:'shade',name:'降伏心猿',cond:'擊敗隱藏妖王心猿'},
   {id:'relic',name:'拾遺',cond:'首次尋得法寶'},
-  {id:'relics',name:'囊括山河',cond:'尋得全部 6 件法寶',goal:6,prog:()=>relicCount()},   // 法寶: see the relic section
+  {id:'relics',name:'囊括山河',get cond(){return '尋得全部 '+RELICS.length+' 件法寶';},get goal(){return RELICS.length;},prog:()=>relicCount()},   // 法寶: see the relic section (earned on the older six is kept)
+  {id:'secrets',name:'洞天尋幽',cond:'找到三回的三處秘境',goal:3,prog:()=>secCount()},   // 秘境: see the 秘境 section
   {id:'grade',name:'上上籤',cond:'Boss 挑戰中取得「上上」評等'},
   {id:'nohitall',name:'心如止水',cond:'Boss 挑戰中無傷擊敗四位妖王',goal:4,prog:()=>rushNHBosses()},
   {id:'ring',name:'十陣不倒',cond:'百妖擂台中撐過第 10 陣',goal:10,prog:()=>ringBestAll()},   // 百妖擂台: see the arena section
@@ -2029,7 +2030,7 @@ function newRun(d){
 }
 function continueRun(){run=loadSave();if(!run){saveCache=null;return;}run.stats=Object.assign({hits:0,perfect:0,deaths:0,counters:0,taken:0},run.stats||{});hintsSeen={};startPlay(run.cp||'start');}
 function startPlay(cp){dojoUI=null;gauntletNext=0;shopSoon=0;mode='play';paused=false;shopOpen=false;checkpoint=cp;resetWorld(cp);clearBuf();for(const k in held)held[k]=false;}
-function nearShrine(){if(mode!=='play'||bossStarted||!P||P.state==='dead')return null;return SHRINES.find(s=>Math.abs(P.x-s.x)<70)||null;}
+function nearShrine(){if(mode!=='play'||bossStarted||!P||P.state==='dead'||SEC.in)return null;return SHRINES.find(s=>Math.abs(P.x-s.x)<70)||null;}
 // the 土地公's line for this visit (pools in CH[].talk): next in turn for this shrine (二周目+: ng lines in place of the
 // first-visit line); a die line instead when the monkey comes back after a fall, three or more on this journey.
 // Turn counts live as long as the run object.
@@ -2065,7 +2066,7 @@ function applyStats(){
   ST={maxHp:120+20*g('hp'),maxSt:100+15*g('st'),stRegen:1+.15*g('st'),dmg:1+.12*g('atk'),focus:1+.25*g('focus'),
     maxGourd:Math.max(1,d.gourd+g('gourd')+R.gourd),heal:Math.round((48+10*g('gourd'))*R.heal),spellCd:14-3*g('spell'),freeze:.6*g('spell'),cloneT:8+2*g('clone'),cloneMult:.45+.15*g('clone'),
     perfect:.22+d.pw+.04*g('parry')+R.pw,counter:1+.3*g('parry'),quake:g('quake')>0,pole:g('pole')>0,thrust:g('thrust')>0,
-    poleDrain:POLE_DRAIN*R.drain,soul:R.soul,chargeK:R.charge,chargeSt:R.chargeSt,counterSt:R.counterSt};
+    poleDrain:POLE_DRAIN*R.drain,soul:R.soul,chargeK:R.charge,chargeSt:R.chargeSt,counterSt:R.counterSt,finK:R.fin,idleSt:R.idleSt,killHeal:R.killHeal};
   if(run.ring)ringApply(ST);   // 百妖擂台 加持
   if(run.trial){ST.dmg*=run.trial.dmgOut||1;ST.soul*=run.trial.soul||1;}   // 今日試煉 詞條 玻璃身 / 精魄減半
   if(P){P.maxHp=ST.maxHp;P.maxSt=ST.maxSt;P.maxGourd=ST.maxGourd;}
@@ -2311,7 +2312,7 @@ function subHit(e){
 function resetWorld(cp){
   proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];rageFx=null;banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;
   arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;subE=null;subOn=false;subHeld=[];midLit=false;subWall=0;
-  applyStats();relicReset();impact=null;
+  applyStats();relicReset();secReset();impact=null;
   if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;if(run.trial&&run.trial.nogourd)P.gourd=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
   if(cp==='dojo'){dojoReset();return;}
   if(cp==='ring'){ringReset();return;}
@@ -2431,7 +2432,7 @@ function startAttack(i){const a=ATK[i];if(P.exhaust&&P.st<a.st)return false;spen
 function startFinisher(i){const F=FIN[i];if(P.exhaust&&P.st<F.st)return false;spend(F.st);
   const mv=(held.right?1:0)-(held.left?1:0);if(mv)P.face=mv;
   const spent=Math.min(F.spend,Math.floor(P.focus));P.focus-=spent;P.spent=spent;P.charge=0;
-  P.fin=i;P.finDmg=Math.round(F.dmg+spent*F.per);P.boomed=false;P.queued=false;P.hvAt=null;P.midDone=false;newHit();setP('finish');
+  P.fin=i;P.finDmg=Math.round((F.dmg+spent*F.per)*(ST.finK||1));P.boomed=false;P.queued=false;P.hvAt=null;P.midDone=false;newHit();setP('finish');
   if(heavyLatch){heavyLatch=null;held.heavy=false;}   // 切換: this press was the finisher, not the start of a charge
   if(i===0)sfx.swing(2);else if(i===1)sfx.swing(5);else sfx.thrust(Math.min(2,1+spent));
   if(i===2){speedLines=Math.max(speedLines,.18);if(spent)stanceMark('貫');}
@@ -2504,7 +2505,7 @@ function updatePlayer(dt){
   if(P.cloneT>0){P.cloneT-=dt;if(P.cloneT<=0)endClones();}
   const move=(held.right?1:0)-(held.left?1:0);
   const busy=['dodge','attack','heavy','charge','counter','air','plunge','plungeLand','poleUp','perch','vault','vaultLand','thrustCharge','thrust','sweep','finish','dsweep'].includes(P.state);
-  if(!busy&&P.state!=='dead'){P.st=Math.min(P.maxSt,P.st+(P.exhaust?20:36)*ST.stRegen*dt);if(P.exhaust&&P.st>=35)P.exhaust=false;}
+  if(!busy&&P.state!=='dead'){P.st=Math.min(P.maxSt,P.st+(P.exhaust?20:36)*ST.stRegen*(P.state==='idle'&&P.ground?ST.idleSt||1:1)*dt);if(P.exhaust&&P.st>=35)P.exhaust=false;}
   if(P.counterT>0&&P.state!=='counter'&&P.state!=='dead'&&take('attack'))startCounter();
   switch(P.state){
     case 'dead':P.vx*=.9;break;
@@ -2513,7 +2514,7 @@ function updatePlayer(dt){
       P.state=!P.ground?'jump':move?'run':'idle';
       const sh=nearShrine();
       if(sh&&P.ground&&(take('interact')||take('up'))){openShop(sh);break;}
-      if(ST.pole&&P.ground&&held.heavy&&take('up')){P.charge=0;startPole();break;}
+      if(ST.pole&&P.ground&&!P.plat&&held.heavy&&take('up')){P.charge=0;startPole();break;}
       if(P.ground&&(take('jump')||take('up'))){P.vy=-640;P.ground=false;P.airUsed=false;dust(P.x,6);sfx.jump();}
       if(take('dodge'))tryDodge(move);
       else if(!P.ground&&!P.airUsed&&take('attack')){P.airUsed=true;newHit();setP('air');spend(6);sfx.swing(4);}
@@ -2555,7 +2556,7 @@ function updatePlayer(dt){
       P.vx=0;P.charge=Math.min(1.4,P.charge+dt*ST.chargeK);
       if(Math.random()<.5)parts.push({x:P.x+rnd(-30,30),y:P.y-rnd(0,110),vx:0,vy:-rnd(40,120),life:.5,max:.5,col:P.charge>1?'#ffd36b':'#d9a441',r:rnd(1,3),g:0});
       if(take('dodge'))tryDodge(move);
-      else if(ST.pole&&take('up'))startPole();
+      else if(ST.pole&&!P.plat&&take('up'))startPole();
       else if(ST.thrust&&(take('down')||(held.down&&P.t<.12)))enterThrust(P.charge*.8);
       else if(!held.heavy){const spent=Math.floor(P.focus);P.focus-=spent;P.spent=spent;P.heavyDmg=Math.round(16+P.charge*16+spent*26);
         spend(14+ST.chargeSt);P.boomed=false;setP('heavy');newHit();sfx.swing(5);}
@@ -2630,8 +2631,10 @@ function updatePlayer(dt){
       if(P.t>=.85)setP('idle');
       break;
   }
+  const y0=P.y;
   if((!P.ground||P.vy<0)&&P.state!=='poleUp'&&P.state!=='perch'){const g=(P.state==='air'&&P.t<.22)?.45:1;P.vy+=1750*g*dt;P.y+=P.vy*dt;}
-  if(P.y>=GROUND){if(!P.ground&&P.vy>300){dust(P.x,5);P.squash=.14;sfx.land();landPuff(P.x,P.vy);}P.y=GROUND;P.vy=0;P.ground=true;}
+  if(P.y>=GROUND){if(!P.ground&&P.vy>300){dust(P.x,5);P.squash=.14;sfx.land();landPuff(P.x,P.vy);}P.y=GROUND;P.vy=0;P.ground=true;P.plat=null;}
+  if(P.plat||SEC.plats)secPlat(y0);   // 秘境 (焚天谷): the branch and the shelf
   P.x+=P.vx*dt;
   const L=arena?arena.l+20:30,R=arena?arena.r-20:TUT&&TUT.wall?TUT_WALL-36:WORLD-30;P.x=clamp(P.x,L,R);   // 新手教學: the 結界 holds the path
   if(['dodge','heavy','counter','plunge'].includes(P.state)||(P.state==='vault'&&P.t>.1)||(P.state==='thrust'&&P.t<.2)||(P.state==='finish'&&P.fin===2&&P.t<.3)||(P.state==='dsweep'&&P.t<.16))P.trail.push({x:P.x,y:P.y,face:P.face,state:P.state,life:.25,c:clock});
@@ -2729,6 +2732,7 @@ function killEnemy(e){
   e.dead=true;e.state='dead';e.t=0;sfx.puff();burst(e.x,e.y-30,14,'#3c3f44',200,.9,400);{const kb=enemyBox(e);inkBurst(e.x,kb.y+kb.h*.5,10,260,11);wisps(e.x,kb.y+kb.h,6,kb.w*.4);}inkSplat(e.x,7);P.focus=Math.min(3,P.focus+.3*ST.focus);gainEss(e);unlockLore(e.type);
   if(XEN[e.type]&&XEN[e.type].die)XEN[e.type].die(e);
   statKill(e.type);if(run.ring)ringKill(e);
+  if(ST.killHeal&&e.type!=='cinder'&&!e.noEss&&P&&P.state!=='dead'&&P.hp>0&&P.hp<P.maxHp){const h=Math.min(ST.killHeal,P.maxHp-P.hp);P.hp+=h;addText(P.x,P.y-104,'+'+h,'#9fd18b',15);}   // 福德印
 }
 function bossDefeated(e){
   if(mode!=='play')return;
@@ -2741,7 +2745,7 @@ function bossDefeated(e){
   if(worldCh<3){mode='clear';winT=0;step=0;clearedCh=worldCh;run.ch=worldCh+1;saveRun('start');}
   else{mode='win';winT=0;step=0;newRecord=false;const b=getBest(run.diff);
     if(!run.ng&&!(run.stats&&run.stats.slow<100)&&(!b||run.elapsed<b)){newRecord=true;store.set('gunpo-best-'+run.diff,String(run.elapsed));}
-    store.set('gunpo-save',JSON.stringify(Object.assign({},run,{ch:1,ng:(run.ng||0)+1,cp:'start',subs:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0}})));
+    store.set('gunpo-save',JSON.stringify(Object.assign({},run,{ch:1,ng:(run.ng||0)+1,cp:'start',subs:0,secOpen:0,secDone:0,elapsed:0,stats:{hits:0,perfect:0,deaths:0,counters:0}})));
     startEnding(()=>{mode='win';winT=0;step=0;journeyStart();});}
 }
 
@@ -3805,6 +3809,7 @@ function update(rdt){
   zoomTimer-=rdt;if(zoomTimer<=0)zoomT=1;zoom+=(zoomT-zoom)*Math.min(1,rdt*7);if(zoomTimer<=0&&Math.abs(zoom-1)<.003){zoom=1;zoomFocus=null;}
   if(mode==='dead')deadT+=rdt;
   if(mode==='win'||mode==='clear')winT+=rdt;
+  if(SEC.tr){secTrTick(rdt);return;}   // 秘境: the ink closes over the screen, the world holds still
   if(hitstop>0){hitstop-=rdt;return;}
   for(const k in buf)buf[k]=Math.max(0,buf[k]-rdt);   // after the hitstop: a press made during the freeze still has its whole window when the fight moves again
   const dt=rdt*timeScale;
@@ -3829,11 +3834,11 @@ function update(rdt){
     else if(!e.whiff&&overlap(hb,playerBox())){if(hurtPlayer(hb.dmg,e.x)||(P.state==='dodge'&&P.t<.28))e.whiff=true;}
   }
   enemies=enemies.filter(e=>!(e.dead&&e.alpha<=0&&!isBoss(e)));
-  updateNg(dt);updateProj(dt);updateSpiritFx(dt);if(worldCh===4)mindTick(dt);relicTick(dt);
+  updateNg(dt);updateProj(dt);updateSpiritFx(dt);if(worldCh===4)mindTick(dt);relicTick(dt);secTick(dt);
   if(run.dojo)dojoTick(dt);
   if(run.ring)ringTick(dt);
   if(boss){if(boss.hpLag===undefined)boss.hpLag=boss.hp;boss.lagHold=Math.max(0,(boss.lagHold||0)-dt);if(boss.hp>=boss.hpLag)boss.hpLag=boss.hp;else if(boss.lagHold<=0)boss.hpLag=Math.max(boss.hp,boss.hpLag-boss.maxHp*.3*dt);}
-  if(worldCh===1&&Math.abs(P.x-PROP_X)<900&&Math.random()<.35)parts.push({x:PROP_X+rnd(-14,14),y:GROUND-12,vx:rnd(-12,12),vy:-rnd(40,90),life:rnd(.8,1.6),max:1.6,col:'#f0a14a',r:rnd(1,2.5),g:0});
+  if(worldCh===1&&!SEC.in&&Math.abs(P.x-PROP_X)<900&&Math.random()<.35)parts.push({x:PROP_X+rnd(-14,14),y:GROUND-12,vx:rnd(-12,12),vy:-rnd(40,90),life:rnd(.8,1.6),max:1.6,col:'#f0a14a',r:rnd(1,2.5),g:0});
   for(const p of parts){
     if(p.type==='ring'){p.life-=dt;continue;}
     if(p.type==='orb'){p.life-=dt;p.delay-=dt;
@@ -3845,7 +3850,7 @@ function update(rdt){
   keepLive(parts,PARTS_CAP);
   for(const t of texts){t.y+=t.vy*dt;t.vy*=.95;t.life-=dt;}keepLive(texts,TEXTS_CAP);
   for(const d of decals)d.life-=rdt;keepLive(decals,30);
-  if(mode==='play'){
+  if(mode==='play'&&!SEC.in){   // inside a 秘境 the road's shrines, 頭目 and boss are elsewhere
     if(!shrineLit&&P.x>SHRINE_X-20){shrineLit=true;checkpoint='shrine';P.hp=P.maxHp;P.gourd=P.maxGourd;sfx.shrine();saveRun('shrine');
       burst(SHRINE_X,GROUND-40,40,'#ffd36b',160,1.2);showBanner('土地祠','歇息片刻 · 氣血與葫蘆已補滿',2.4);}
     if(!midLit&&subHere()&&P.x>SUB_AT.shrine-20){midLit=true;if(checkpoint!=='shrine')checkpoint='mid';P.hp=P.maxHp;P.gourd=P.maxGourd;sfx.shrine();saveRun(checkpoint);   // the 頭目's 土地祠
@@ -8732,7 +8737,15 @@ const RELICS=[
   {id:'ladle',ch:3,glyph:'瓢',name:'涸河瓢',where:'乾涸河床',poem:'河乾了千年，瓢底還留著一口涼。',desc:'每口葫蘆多回 30%，但葫蘆少一次',
    clue:'土地：老朽說過，這裡有過一條河。河床有一段踩上去咚咚響——從上頭砸下去看看。'},
   {id:'coal',ch:3,glyph:'炭',name:'不熄炭',where:'爐心壇試煉',poem:'爐火千年沒睡過，一吹就旺，也燒得快。',desc:'蓄力加快 40%，重棍、戳棍出手多耗 6 體力',
-   clue:'土地：谷裡那座爐心壇，壇上的火千年沒滅。過得了它的試煉，火種才肯跟你走。'}];
+   clue:'土地：谷裡那座爐心壇，壇上的火千年沒滅。過得了它的試煉，火種才肯跟你走。'},
+  // 秘境 (see the 秘境 section): one more per chapter, waiting at the end of the hidden side area. secret: its clue is only told
+  // once that chapter's boss has fallen on some journey (or from 二周目), and the 法寶 pages keep it vague until then.
+  {id:'knife',ch:1,glyph:'刻',name:'刻字刀',where:'松根窟（秘境）',poem:'一冬刻四字，刀口鈍了，字還新。',desc:'收招（撩雲、震岳、貫虹）傷害 +15%',secret:1,
+   clue:'土地：嶺下那面墨痕石壁，老朽總覺得後頭是空的。尋常重棍敲不開——棍、棍之後接一記震岳試試。'},
+  {id:'mat',ch:2,glyph:'坐',name:'舊蒲團',where:'冰簾洞（秘境）',poem:'坐了三年沒聽懂，起身時，心倒是不慌了。',desc:'站定不動時，體力回復加快 60%',secret:1,
+   clue:'土地：竹海入口那道冰簾，水是凍不住的。站到簾子後頭，按一下互動，就知道後面有什麼。'},
+  {id:'seal',ch:3,glyph:'福',name:'福德印',where:'河神龕（秘境）',poem:'守的從來不是山，是山裡走過的人。',desc:'擊倒小妖時回復 4 氣血',secret:1,
+   clue:'土地：谷口那株燒焦的老樹，枝幹伸向崖上一個洞。踩著枝頭跳上去，洞口就在崖邊。'}];
 // where they lie (x on the stage; clear of the 新手教學 結界 at TUT_WALL and of the boss arena). kind: stele / high /
 // crust hide a relic; trial altars summon waves (functions of the altar x) inside a barrier of half-width RELIC_BAR.
 const RELIC_SITES={
@@ -8754,18 +8767,20 @@ function relicSave(){store.set(RELIC_KEY,JSON.stringify({v:1,got:relicData.got,e
 const relicHas=id=>relicData.got.includes(id);
 const relicCount=()=>relicData.got.length;
 const relicById=id=>RELICS.find(r=>r.id===id);
-const relicLive=()=>!!run&&!run.rush&&!run.dojo&&!run.ring&&!(window.__bot&&!window.__bot.relics);   // the bot opts in with window.__bot.relics=true
+const relicLive=()=>!!run&&!run.rush&&!run.dojo&&!run.ring&&!(window.__bot&&!window.__bot.relics&&!window.__bot.secrets);   // the bot opts in with window.__bot.relics=true (or .secrets: only what the 秘境 give)
+const relicSitesLive=()=>relicLive()&&!(window.__bot&&!window.__bot.relics);   // the six road sites: not for a bot that only explores the 秘境
 const relicSlots=()=>run&&run.ng>=1?3:2;
 const relicActive=()=>relicLive()?relicData.eq.slice(0,relicSlots()):[];
 // what the equipped relics change; applyStats() folds this into ST (neutral outside the story, or for the bot)
 function relicMods(){const A=relicActive(),on=id=>A.includes(id);
   return{pw:on('mirror')?.03:0,counterSt:on('fang')?20:0,drain:on('bamboo')?.5:1,soul:on('beads')?1.35:1,
-    heal:on('ladle')?1.3:1,gourd:on('ladle')?-1:0,charge:on('coal')?1.4:1,chargeSt:on('coal')?6:0};}
+    heal:on('ladle')?1.3:1,gourd:on('ladle')?-1:0,charge:on('coal')?1.4:1,chargeSt:on('coal')?6:0,
+    fin:on('knife')?1.15:1,idleSt:on('mat')?1.6:1,killHeal:on('seal')?4:0};}
 function relicNew(){if(!relicLive())return false;const n=relicSlots(),eq=relicData.eq.slice(0,n);return eq.length<n&&relicData.got.some(id=>!eq.includes(id)&&!relicSeen.has(id));}
 // resetWorld: lay out this chapter's sites (none in Boss 挑戰, the 修行場, 心境, or for the bot)
 function relicReset(){
   RSITES=[];relicTrial=null;relicCard=null;
-  if(!relicLive()||!RELIC_SITES[run.ch])return;
+  if(!relicSitesLive()||!RELIC_SITES[run.ch])return;
   for(const s of RELIC_SITES[run.ch]){const S=Object.assign({},s,{ph:Math.random(),crack:0,lastAtk:-1,tapped:0,shake:0,broken:false,hinted:false,won:false,orb:null,done:relicHas(s.id)});
     if(S.kind==='high'&&!S.done)S.orb={x:S.x,y:GROUND-246,t:0,pouch:true};
     RSITES.push(S);}
@@ -8775,7 +8790,7 @@ function relicTalk(sh,said){
   if(!relicLive()||!sh||!sh.id)return '';
   if(relicNew())return '土地：你身上多了一件寶貝？翻到「法寶」那一頁，繫上試試。';
   const T=CH[worldCh]&&CH[worldCh].talk;if(T&&T.die&&T.die.includes(said))return '';   // never over a word of comfort
-  const miss=RELICS.filter(r=>r.ch===worldCh&&!relicHas(r.id));if(!miss.length)return '';
+  const miss=RELICS.filter(r=>r.ch===worldCh&&!relicHas(r.id)&&(!r.secret||secHint(r.ch)));if(!miss.length)return '';
   const s=relicTalk.s||(relicTalk.s={});if(s.run!==run){s.run=run;s.n={};}
   const n=s.n[worldCh]=(s.n[worldCh]||0)+1;
   return n%3===2?miss[Math.floor(n/3)%miss.length].clue:'';
@@ -8791,7 +8806,7 @@ function relicGet(id){
 // ---- per frame (update, after the enemies): reveals, pickups, the trial ----
 function relicTick(dt){
   if(relicCard&&(relicCard.t+=dt)>RELIC_CARD_T)relicCard=null;
-  if(!RSITES.length||mode!=='play'||!P)return;
+  if(!RSITES.length||mode!=='play'||!P||SEC.in)return;
   const pb=playerBox();
   for(const s of RSITES){s.shake=Math.max(0,s.shake-dt);
     const o=s.orb;
@@ -9158,6 +9173,355 @@ function drawRelicBook(){
   ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;
   ctx.fillText(touchUI?'輕觸上方分頁切換':navHint({lr:'切換分頁',back:'返回'})+'　法寶跨旅程保留；Boss 挑戰與修行場不帶法寶',W/2,516);
   ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
+}
+
+// ---------- 秘境 (one hidden side area per chapter of the journey) ----------
+// Each chapter hides one entrance off the road that a curious player finds and a hurried one walks past:
+//  1 黑松嶺 墨痕石壁 (x 575): a rock face with ink stains and a cold light leaking round an arch. Light blows only chip it and
+//    plain heavy blows only make it hum: a 震岳 (light, light, heavy) breaks it open; it stays open for the rest of the 周目.
+//  2 竹海寒寺 冰簾 (x 420): a half-frozen waterfall the road passes in front of. Standing still behind it shows the hollow and
+//    the prompt (互動鍵 / tap); nothing happens while just walking through.
+//  3 焚天谷 崖上洞 (x 300–560): a charred tree whose branch is a one-way ledge (SEC.plats); from it a second jump reaches a shelf
+//    on the cliff, and walking into the cave mouth on the shelf goes in. The shelf is out of reach from the ground (a jump tops
+//    out ~117 px up, the shelf is 198).
+// Going in or out is an ink fade (SEC.tr, SEC_TR s: the world stands still), then the stage is swapped for the room: the road's
+// enemies and projectiles wait in SEC.stash, the room is its own small scene inside SEC_ROOM (arena = SEC_ROOM, so the camera and the
+// monkey stay inside it; enemy code keeps its usual stage clamps, which the room sits within), drawn by drawSecRoom instead of
+// the stage. In it: a few of the chapter's foes wake when the monkey walks in (no 靈蘊: the room can be left and re-entered), the
+// altar at the far end unseals when they are down and gives the chapter's 秘境 法寶 (RELICS with secret:1) once; in a later 周目
+// the foes come back and clearing it again gives a little 靈蘊 instead. A stele beside the altar can be read (碑文, SECRETS[].text).
+// The way out (the opening at the left end: 互動鍵 / tap, or keep walking into it) is open at every moment, fight or not. A fall
+// inside is an ordinary death: resetWorld puts the monkey back at the last 土地祠 on the road and the room resets.
+// Saved per 周目 in gunpo-save as bits per chapter (like subs): secOpen (entered; the wall stays broken) and secDone (cleared).
+// Old saves without them load as 0; a new 周目 clears both. Kept across journeys in gunpo-secrets {v:1, found:[ch], read:[ch]}:
+// the rooms ever entered (成就 洞天尋幽 at three, counters on the 法寶 page, 山河圖 and 旅程回顧) and the steles read.
+// Never in Boss 挑戰, 百妖擂台, 修行場, 今日試煉 or for the balance bot unless it sets window.__bot.secrets.
+const SEC_KEY='gunpo-secrets',SEC_ROOM={l:1250,r:2330},SEC_TR=.42,SEC_DOOR=SEC_ROOM.l+46,SEC_IN_X=SEC_ROOM.l+130,SEC_WAKE=SEC_ROOM.l+300,
+  SEC_STELE=SEC_ROOM.r-290,SEC_ALTAR=SEC_ROOM.r-120;
+const SECRETS={
+  1:{name:'松根窟',kind:'wall',x:575,relic:'knife',sub:'黑松嶺 · 秘境',
+    foes:()=>[wolf(1720),pineGhoul(1930),wolf(2080)],
+    text:['這根鐵，是我在崩山腳下挖出來的。','四個字刻了一整個冬天，','刻完，手也老了。','——持棍人']},
+  2:{name:'冰簾洞',kind:'fall',x:420,relic:'mat',sub:'竹海寒寺 · 秘境',
+    foes:()=>[bat(1700),bellMonk(2000),bat(1900)],
+    text:['在寒寺聽了三年經，一句也沒聽懂，','倒學會了坐。','坐久了才知道：棍，要拿得起，也要放得下。','——持棍人']},
+  3:{name:'河神龕',kind:'ledge',x:500,relic:'seal',sub:'焚天谷 · 秘境',
+    plats:[{l:318,r:405,y:GROUND-92,id:'branch'},{l:452,r:562,y:GROUND-198,id:'shelf'}],mouth:540,
+    foes:()=>[imp(1700),lavaBeetle(1960),imp(2100)],
+    text:['河還在的時候，我把棍埋在崩山下一塊石頭旁。','哪天石頭醒了，就讓它拿去。','我老了，守著這幾座山就好。','——福德']}};
+const secData=(()=>{let d=null;try{d=JSON.parse(store.get(SEC_KEY)||'null');}catch(e){}
+  const ok=a=>Array.isArray(a)?[1,2,3].filter(c=>a.includes(c)):[];
+  return d&&typeof d==='object'&&!Array.isArray(d)?{found:ok(d.found),read:ok(d.read)}:{found:[],read:[]};})();
+function secSave(){store.set(SEC_KEY,JSON.stringify({v:1,found:secData.found,read:secData.read}));}
+const secCount=()=>secData.found.length;
+const secLive=()=>!!run&&!run.rush&&!run.dojo&&!run.ring&&!(window.__bot&&!window.__bot.secrets);
+const secBit=(k,c)=>((((run&&run[k])|0)>>c)&1)===1;
+// the 土地公 tells of a chapter's 秘境 (and the 法寶 pages show its clue) once that boss has fallen on a journey, or from 二周目
+const secHint=c=>!!(run&&run.ng&&!run.rush)||(saveCache&&saveCache.ng>0)||achHas(c<3?'ch'+c:'journey');
+const SEC={in:false,tr:null,site:null,room:null,stash:null,read:null,plats:null};
+// resetWorld: this stage's entrance (if any), and never inside a room
+function secReset(){
+  SEC.in=false;SEC.tr=null;SEC.room=null;SEC.stash=null;SEC.read=null;SEC.site=null;SEC.plats=null;
+  if(!secLive()||!SECRETS[run.ch]||run.ch!==worldCh)return;
+  const D=SECRETS[run.ch];
+  SEC.site={ch:run.ch,kind:D.kind,x:D.x,open:secBit('secOpen',run.ch),crack:0,lastAtk:-1,tapped:0,hum:0,shake:0,ph:(run.ch*.37)%1,still:0,hinted:false,splash:0};
+  if(D.plats)SEC.plats=D.plats;
+}
+function secReady(){return mode==='play'&&!!P&&P.state!=='dead'&&!bossStarted&&!subOn&&!TUT&&!relicTrial&&!SEC.tr&&!shopOpen&&!paused;}
+function secCanGo(){return secReady()&&P.ground&&['idle','run'].includes(P.state);}
+// ---- per frame from update (after the relics) ----
+function secTick(dt){
+  if(SEC.read){SEC.read.t+=dt;if(SEC.read.t>11||!SEC.in||Math.abs(P.x-SEC_STELE)>150)SEC.read=null;}
+  if(SEC.in){secRoomTick(dt);return;}
+  const s=SEC.site;if(!s||!P||mode!=='play')return;
+  s.shake=Math.max(0,s.shake-dt);
+  if(s.kind==='wall'&&!s.open)secWall(s);
+  else if(s.kind==='fall')secFall(s,dt);
+  else if(s.kind==='ledge')secLedge(s);
+  if(secPrompt()&&take('interact'))secGo('in');
+}
+// the prompt to go in (null when there is none): an opened wall, standing still behind the waterfall
+function secPrompt(){const s=SEC.site;if(!s||SEC.in||!secCanGo())return null;
+  if(s.kind==='wall'&&s.open&&Math.abs(P.x-s.x)<52)return '進入'+SECRETS[s.ch].name;
+  if(s.kind==='fall'&&Math.abs(P.x-s.x)<30&&s.still>=.35)return '走進水簾';
+  return null;}
+function secWall(s){   // 墨痕石壁: only a 震岳 opens it
+  const hb=playerHit(P.x,P.face);if(!hb||s.lastAtk===P.atkId||!overlap(hb,{x:s.x-62,y:GROUND-160,w:124,h:160}))return;
+  s.lastAtk=P.atkId;s.shake=.2;
+  if(hb.fin===1){s.open=true;run.secOpen=(run.secOpen|0)|1<<s.ch;saveRun(checkpoint);
+    sfx.erupt();sfx.shard();shake=Math.max(shake,9);burst(s.x,GROUND-70,40,'#5a5248',280,.9,700);inkBurst(s.x,GROUND-60,8,240,10);ring(s.x,GROUND,120,'rgba(190,210,255,.8)');
+    addText(s.x,GROUND-190,'石壁裂開了','#e6eeff',22);return;}
+  if(hb.heavy){sfx.blocked('stone');sparks(s.x-P.face*30,GROUND-70,8,'#c8d4f0');shake=Math.max(shake,3);
+    if(!s.hum++)addText(s.x,GROUND-186,'石壁嗡的一聲……要更沉、更震的一擊','#c9d2e6',16);return;}
+  sparks(s.x-P.face*30,GROUND-60,5,'#d8ccb0');sfx.blocked('stone');if(!s.tapped++)addText(s.x,GROUND-178,'墨痕……','#c9bfa8',16);
+}
+function secFall(s,dt){   // 冰簾: the curtain is drawn in front of the monkey; behind it, standing still, he finds the hollow
+  const inside=Math.abs(P.x-s.x)<34;
+  if(inside&&P.ground&&P.state==='idle')s.still+=dt;else s.still=0;
+  if(inside&&(s.splash-=dt)<=0){s.splash=.08;if(SET.fx||Math.random()<.5)parts.push({x:P.x+rnd(-16,16),y:P.y-rnd(70,100),vx:rnd(-60,60),vy:rnd(-60,20),life:.45,max:.45,col:'#cfeaf5',r:rnd(1.5,3),g:900});}
+  if(s.still>=.35&&!s.hinted){s.hinted=true;addText(s.x,GROUND-160,'水簾後頭……是空的？','#cfeaf5',17);sfx.gust();}
+}
+function secLedge(s){   // 崖上洞: walking into the cave mouth on the shelf
+  const D=SECRETS[s.ch],shelf=D.plats[1];
+  if(!s.hinted&&P.ground&&!P.plat&&P.x>shelf.l&&P.x<shelf.r){s.hinted=true;addText(P.x,GROUND-150,'崖上……有個洞？','#ffd0a8',16);}
+  if(P.plat===shelf&&P.x>=D.mouth&&held.right&&secCanGo())secGo('in');
+}
+// the one-way ledges (焚天谷): land on one from above, walk or jump off it (called from updatePlayer, after gravity)
+function secPlat(y0){
+  if(P.plat){const pl=P.plat;
+    if(P.vy<0||P.x<pl.l-2||P.x>pl.r+2||P.state==='dead'&&P.t>.6){P.plat=null;if(P.vy>=0)P.ground=false;}
+    else{P.y=pl.y;P.vy=0;P.ground=true;}
+    return;}
+  const L=SEC.plats;if(!L||SEC.in||P.ground||P.vy<0)return;
+  for(const pl of L)if(P.x>=pl.l&&P.x<=pl.r&&y0<=pl.y+1&&P.y>=pl.y){
+    const v=P.vy;P.y=pl.y;P.vy=0;P.ground=true;P.plat=pl;if(v>300){P.squash=.12;sfx.land();burst(P.x,pl.y,6,'rgba(150,120,100,.6)',60,.35);}
+    if(P.state==='plunge'){setP('plungeLand');newHit();}
+    break;}
+}
+function secGo(dir){if(SEC.tr)return;SEC.tr={t:0,dir};P.vx=0;if(P.state!=='dead')setP('idle');for(const k in held)held[k]=false;clearBuf();sfx.gust();}
+function secTrTick(dt){const T=SEC.tr;T.t+=dt;if(T.t<SEC_TR)return;SEC.tr=null;if(T.dir==='in')secEnter();else secExit();fadeIn=1;}
+function secClearFx(){parts=[];texts=[];decals=[];proj=[];spiritFx=[];ripples=[];if(clones.length)clones=[];if(P)P.cloneT=0;hintMsg=null;}
+function secEnter(){
+  const s=SEC.site;if(!s||SEC.in)return;const c=s.ch,D=SECRETS[c];
+  SEC.stash={enemies,proj};enemies=[];secClearFx();SEC.in=true;
+  P.x=SEC_IN_X;P.y=GROUND;P.vy=0;P.vx=0;P.ground=true;P.plat=null;P.face=1;P.trail=[];P.inv=Math.max(P.inv,.6);setP('idle');
+  arena={l:SEC_ROOM.l,r:SEC_ROOM.r,sec:true};camX=clamp(P.x-W*.4,arena.l-20,arena.r+20-W);
+  const done=secBit('secDone',c);
+  SEC.room={ch:c,t:0,woke:done,cleared:done,orb:null,exitT:0,paid:done};
+  if(!secBit('secOpen',c)){run.secOpen=(run.secOpen|0)|1<<c;saveRun(checkpoint);}
+  if(!secData.found.includes(c)){secData.found.push(c);secData.found.sort();secSave();if(secCount()>=3)achUnlock('secrets');}
+  showBanner(D.name,D.sub,2.6);
+}
+function secExit(){
+  const s=SEC.site;if(!SEC.in)return;const D=SECRETS[s.ch];
+  enemies=SEC.stash?SEC.stash.enemies:enemies;SEC.stash=null;secClearFx();SEC.in=false;SEC.room=null;SEC.read=null;arena=null;
+  P.vx=0;P.vy=0;P.trail=[];P.inv=Math.max(P.inv,.6);P.face=1;setP('idle');
+  if(s.kind==='ledge'){const sh=D.plats[1];P.x=D.mouth-24;P.y=sh.y;P.ground=true;P.plat=sh;P.face=-1;}
+  else{P.x=s.x;P.y=GROUND;P.ground=true;P.plat=null;}
+  camX=clamp(P.x-W*.4,0,WORLD-W);
+}
+// ---- inside ----
+function secRoomTick(dt){
+  const R=SEC.room;if(!R||!P)return;R.t+=dt;
+  const c=R.ch,D=SECRETS[c],L=SEC_ROOM.l,Rx=SEC_ROOM.r;
+  for(const e of enemies)if(!e.dead)e.x=clamp(e.x,L+30,Rx-30);
+  if(mode!=='play'||P.state==='dead')return;
+  if(!R.woke&&P.x>SEC_WAKE){R.woke=true;sfx.gong();addText(P.x+160,GROUND-190,'洞裡有東西醒了','#e9dfc8',20);
+    const F=D.foes();if(run.ng&&F[1])makeElite(F[1]);
+    for(const e of F){e.noEss=1;e.sec=1;e.face=e.x<P.x?1:-1;e.home=e.x;e.cd=Math.max(e.cd||0,.6);enemies.push(e);
+      const b=enemyBox(e);inkBurst(e.x,b.y+b.h*.5,8,220,10);wisps(e.x,GROUND,5,20);ring(e.x,GROUND,60,'rgba(20,14,10,.6)');}}
+  if(R.woke&&!R.cleared&&!enemies.some(e=>e.sec&&!e.dead&&e.state!=='dying')){R.cleared=true;run.secDone=(run.secDone|0)|1<<c;saveRun(checkpoint);
+    sfx.stagger(.5);addText(SEC_ALTAR,GROUND-200,'封印解開了','#ffd36b',26);burst(SEC_ALTAR,GROUND-70,36,'#ffd36b',240,1);ring(SEC_ALTAR,GROUND,140,'rgba(255,211,107,.85)');
+    if(relicHas(D.relic)&&!R.paid){R.paid=true;const v=Math.round(40*DIFF[run.diff].ess*(1+.5*(run.ng||0)));run.ess+=v;addText(SEC_ALTAR,GROUND-150,'+'+v+' 靈蘊','#d9a441',18);
+      for(let i=0;i<8;i++)parts.push({type:'orb',x:SEC_ALTAR+rnd(-20,20),y:GROUND-80,vx:rnd(-140,140),vy:rnd(-240,-80),life:2.5,max:2.5,col:'#ffd36b',r:3,delay:rnd(.2,.4)});}}
+  if(R.cleared&&!relicHas(D.relic)&&!R.orb)R.orb={x:SEC_ALTAR,y:GROUND-60,t:0,rise:GROUND-104};
+  const o=R.orb;
+  if(o){o.t+=dt;o.y+=(o.rise-o.y)*Math.min(1,dt*4);if(relicHas(D.relic))R.orb=null;
+    else if(o.t>.4&&overlap(playerBox(),{x:o.x-18,y:o.y-18,w:36,h:36})){relicGet(D.relic);R.orb=null;}}
+  // the way out: the prompt at the opening, or keep walking into it
+  const atDoor=P.x<SEC_DOOR+60;
+  if(atDoor&&held.left&&P.ground&&P.x<=SEC_ROOM.l+24){R.exitT+=dt;if(R.exitT>.4){secGo('out');return;}}else R.exitT=0;
+  const pr=secRoomPrompt();
+  if(pr&&take('interact')){if(pr.k==='out')secGo('out');else secRead();}
+}
+function secRoomPrompt(){const R=SEC.room;if(!R||!secReady()||!P.ground||!['idle','run'].includes(P.state))return null;
+  if(P.x<SEC_DOOR+60)return{k:'out',t:'離開'+SECRETS[R.ch].name};
+  if(Math.abs(P.x-SEC_STELE)<56&&!SEC.read)return{k:'read',t:'讀碑'};
+  return null;}
+function secRead(){const c=SEC.room.ch;SEC.read={ch:c,t:0};sfx.toll();if(!secData.read.includes(c)){secData.read.push(c);secData.read.sort();secSave();}}
+// ---- drawing: the entrances (world space; the waterfall's curtain after the fighters), the rooms, the prompts and the 碑文 ----
+function secArch(w,top){ctx.beginPath();ctx.moveTo(-w,2);ctx.lineTo(-w,top+w);ctx.arc(0,top+w,w,Math.PI,0);ctx.lineTo(w,2);ctx.closePath();}
+const SEC_STAIN=[[-30,-118,15],[-14,-130,10],[4,-124,13],[22,-112,9],[-40,-92,8],[34,-90,11],[-24,-64,7],[18,-58,9],[-6,-146,6],[42,-130,5],[-48,-120,5],[8,-40,6],[-36,-36,5]];
+function drawSecSite(){const s=SEC.site;if(!s||s.x<camX-320||s.x>camX+W+320)return;
+  if(s.kind==='wall')drawSecWall(s);else if(s.kind==='fall')drawSecFallBack(s);else drawSecLedge(s);}
+function drawSecFront(){const s=SEC.site;if(s&&s.kind==='fall'&&s.x>camX-120&&s.x<camX+W+120)drawSecFallFront(s);}
+// 墨痕石壁: a hump of dark rock, ink stains in a splash, a hairline of cold light round a hidden arch; open: the dark mouth
+function drawSecWall(s){
+  const x=s.x+(s.shake>0?Math.sin(clock*90)*s.shake*10:0);
+  ctx.save();ctx.translate(x,GROUND);glow(0,3,100,10,'0,0,0',.55);
+  ctx.fillStyle='#221e19';ctx.beginPath();ctx.moveTo(-96,2);ctx.quadraticCurveTo(-110,-100,-64,-170);ctx.quadraticCurveTo(-12,-216,42,-180);ctx.quadraticCurveTo(102,-134,94,2);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(210,190,160,.06)';ctx.beginPath();ctx.moveTo(-86,-20);ctx.quadraticCurveTo(-96,-104,-58,-162);ctx.quadraticCurveTo(-76,-98,-72,-20);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.moveTo(60,2);ctx.quadraticCurveTo(84,-90,40,-176);ctx.quadraticCurveTo(98,-132,94,2);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(84,104,64,.42)';for(const [mx,my,mr] of [[-40,-176,12],[0,-200,14],[38,-176,9],[-80,-60,7],[76,-40,6]]){ctx.beginPath();ctx.ellipse(mx,my,mr,mr*.42,0,0,Math.PI*2);ctx.fill();}
+  if(!s.open){
+    ctx.fillStyle='rgba(6,6,12,.7)';for(const [bx,by,br] of SEC_STAIN){ctx.beginPath();ctx.ellipse(bx,by,br,br*.8,bx*.05,0,Math.PI*2);ctx.fill();}
+    ctx.strokeStyle='rgba(6,6,12,.55)';ctx.lineWidth=2;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-30,-118);ctx.quadraticCurveTo(-44,-80,-52,-40);ctx.moveTo(22,-112);ctx.quadraticCurveTo(30,-70,44,-28);ctx.stroke();   // drips
+    const lk=.14+.12*Math.sin(clock*1.6+s.ph*6)+(s.hum?.08:0);ctx.strokeStyle='rgba(200,215,255,'+lk+')';ctx.lineWidth=1.3;ctx.beginPath();   // the hidden arch, a jagged hairline
+    const pts=[[-32,0],[-31,-30],[-33,-58],[-30,-86],[-26,-104],[-16,-118],[-3,-124],[10,-120],[22,-110],[29,-92],[31,-64],[33,-36],[32,0]];pts.forEach(([px,py],i)=>i?ctx.lineTo(px,py):ctx.moveTo(px,py));ctx.stroke();
+    if(s.hum){ctx.strokeStyle='rgba(200,215,255,'+(lk*.8)+')';ctx.beginPath();ctx.moveTo(-26,-104);ctx.lineTo(-12,-92);ctx.lineTo(-18,-70);ctx.moveTo(22,-110);ctx.lineTo(10,-96);ctx.lineTo(16,-80);ctx.stroke();}
+    if(SET.fx){ctx.save();ctx.globalCompositeOperation='lighter';glow(0,-62,40,70,'150,175,235',.05+.04*Math.sin(clock*1.6+s.ph*6));ctx.restore();}}
+  else{
+    ctx.fillStyle='#070709';secArch(34,-124);ctx.fill();
+    if(SET.fx){ctx.save();ctx.globalCompositeOperation='lighter';glow(4,-40,30,60,'170,190,235',.22+.06*Math.sin(clock*2));ctx.restore();}
+    ctx.strokeStyle='#2c2117';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();for(const [rx,l] of [[-22,30],[-8,46],[6,26],[18,40]]){ctx.moveTo(rx,-112);ctx.quadraticCurveTo(rx+5,-112+l*.5,rx-2,-112+l);}ctx.stroke();
+    ctx.fillStyle='#38322b';for(const [rx,ry,rw,rh,ra] of [[-46,-5,18,9,.3],[40,-4,20,8,-.4],[-20,-3,12,6,.9],[56,-3,10,5,.2],[14,-2,11,5,-.2],[-62,-3,9,5,.5]]){ctx.save();ctx.translate(rx,ry);ctx.rotate(ra);ctx.fillRect(-rw/2,-rh/2,rw,rh);ctx.restore();}}
+  ctx.restore();
+  if(!s.open)relicGlint(x+20,GROUND-100,s.ph+.3);
+}
+// 冰簾: the cliff and the hollow behind the falls (back); the curtain itself (front)
+function drawSecFallBack(s){
+  ctx.save();ctx.translate(s.x,GROUND);glow(0,3,120,10,'0,0,0',.5);
+  ctx.fillStyle='#121a1c';ctx.beginPath();ctx.moveTo(-118,2);ctx.lineTo(-100,-190);ctx.quadraticCurveTo(-86,-330,-70,-470);ctx.lineTo(74,-470);ctx.quadraticCurveTo(92,-320,106,-180);ctx.lineTo(124,2);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(190,225,235,.06)';ctx.fillRect(-98,-460,10,440);ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(86,-460,14,450);
+  ctx.fillStyle='rgba(225,240,245,.55)';for(const [sx,sy,sw] of [[-104,-196,26],[96,-170,22],[-88,-330,18],[80,-300,16]]){ctx.beginPath();ctx.ellipse(sx,sy,sw,4,0,0,Math.PI*2);ctx.fill();}   // snow on the ledges
+  ctx.fillStyle='#040708';secArch(30,-126);ctx.fill();
+  if(SET.fx){ctx.save();ctx.globalCompositeOperation='lighter';glow(0,-60,34,64,'120,200,230',.09+.05*Math.sin(clock*1.3+s.ph*5));ctx.restore();}
+  ctx.fillStyle='rgba(120,170,190,.2)';ctx.beginPath();ctx.ellipse(0,5,78,8,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(210,235,245,.25)';ctx.beginPath();ctx.ellipse(-6,3,54,3.5,0,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+}
+function drawSecFallFront(s){
+  const x0=s.x-36,w=72,a=s.still>=.35?.75:1;ctx.save();ctx.globalAlpha=a;
+  const g=ctx.createLinearGradient(x0,0,x0+w,0);g.addColorStop(0,'rgba(170,215,230,.08)');g.addColorStop(.5,'rgba(190,230,240,.26)');g.addColorStop(1,'rgba(170,215,230,.08)');
+  ctx.fillStyle=g;ctx.fillRect(x0,-10,w,GROUND+10);
+  ctx.strokeStyle='rgba(230,245,250,.5)';ctx.lineWidth=1.2;ctx.lineCap='round';ctx.beginPath();
+  const n=SET.fx?16:9;for(let i=0;i<n;i++){const xx=x0+4+i*(w-8)/(n-1)+Math.sin(clock*3+i*1.7)*1.5,sp=380+(i*53)%160,L=36+(i*29)%50;
+    for(let k=0;k<3;k++){const y=pmod(clock*sp+i*97+k*170,GROUND+60)-40;ctx.moveTo(xx,y);ctx.lineTo(xx,Math.min(GROUND,y+L));}}
+  ctx.stroke();
+  ctx.fillStyle='rgba(225,240,248,.85)';for(const [ix,iy,il] of [[-36,-8,60],[-32,40,34],[36,-8,72],[33,60,40],[-35,150,28],[35,190,30]]){const xx=s.x+ix,d=ix<0?1:-1;ctx.beginPath();ctx.moveTo(xx,iy);ctx.lineTo(xx+d*7,iy);ctx.lineTo(xx+d*2,iy+il);ctx.closePath();ctx.fill();}   // the frozen edges
+  if(SET.fx){ctx.save();ctx.globalCompositeOperation='lighter';glow(s.x,GROUND-6,70,16,'200,235,245',.25+.08*Math.sin(clock*5));ctx.restore();}
+  ctx.fillStyle='rgba(230,245,250,.5)';for(let i=0;i<5;i++){const k=pmod(clock*1.4+i*.2,1);ctx.globalAlpha=a*(1-k)*.7;ctx.beginPath();ctx.arc(s.x+Math.sin(i*2.3)*30,GROUND-4-k*26,2+k*5,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+  if(s.still<.35)relicGlint(s.x-8,GROUND-70,s.ph+.6);
+}
+// 崖上洞: a charred tree whose branch is the first step, a cliff face with a shelf and a glowing cave mouth on it
+function drawSecLedge(s){
+  const D=SECRETS[s.ch],[br,sh]=D.plats;
+  ctx.save();
+  // the cliff face behind (the road runs in front of it)
+  ctx.fillStyle='#1a0b08';ctx.beginPath();ctx.moveTo(430,GROUND+2);ctx.lineTo(446,GROUND-120);ctx.lineTo(438,GROUND-260);ctx.quadraticCurveTo(452,GROUND-400,470,GROUND-470);ctx.lineTo(630,GROUND-470);ctx.quadraticCurveTo(622,GROUND-300,640,GROUND-160);ctx.lineTo(626,GROUND+2);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='rgba(190,130,90,.12)';ctx.lineWidth=1.4;ctx.beginPath();for(const y of [GROUND-40,GROUND-78,GROUND-130,GROUND-250,GROUND-310]){ctx.moveTo(444,y);ctx.quadraticCurveTo(530,y-6,630,y+2);}ctx.stroke();   // old water lines
+  ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(604,GROUND-460,26,460);
+  // the cave mouth on the shelf
+  ctx.save();ctx.translate(D.mouth+18,sh.y);ctx.fillStyle='#060202';secArch(22,-88);ctx.fill();
+  if(SET.fx){ctx.globalCompositeOperation='lighter';glow(0,-36,26,44,'255,170,100',.16+.08*Math.sin(clock*1.5+s.ph*4));}
+  ctx.restore();
+  // the shelf
+  ctx.fillStyle='#2a1610';ctx.beginPath();ctx.moveTo(sh.l-6,sh.y);ctx.lineTo(sh.r+8,sh.y);ctx.lineTo(sh.r-4,sh.y+14);ctx.quadraticCurveTo(sh.l+50,sh.y+26,sh.l+4,sh.y+12);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(255,170,110,.22)';ctx.fillRect(sh.l-4,sh.y-1,sh.r-sh.l+10,2);
+  // the tree: a charred trunk, one long branch reaching toward the cliff
+  ctx.lineCap='round';ctx.strokeStyle='#120706';ctx.lineWidth=16;ctx.beginPath();ctx.moveTo(300,GROUND+3);ctx.quadraticCurveTo(296,GROUND-80,312,GROUND-168);ctx.stroke();
+  ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(310,GROUND-150);ctx.quadraticCurveTo(290,GROUND-196,270,GROUND-214);ctx.moveTo(312,GROUND-166);ctx.lineTo(326,GROUND-206);ctx.stroke();
+  ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(300,GROUND-82);ctx.quadraticCurveTo(350,br.y+2,br.r+6,br.y+3);ctx.stroke();
+  ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(br.r-10,br.y+3);ctx.lineTo(br.r+18,br.y-14);ctx.moveTo(360,br.y+4);ctx.lineTo(372,br.y-12);ctx.stroke();
+  ctx.strokeStyle='rgba(255,140,70,.22)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(br.l,br.y-3);ctx.lineTo(br.r,br.y-2);ctx.stroke();   // embers glowing along the top of the branch
+  ctx.restore();
+  // a pebble now and then from the shelf
+  if(SET.fx){const k=pmod(clock*.45+s.ph,1);if(k<.4){ctx.fillStyle='rgba(120,90,70,.8)';ctx.fillRect(sh.l+18+s.ph*30,sh.y+14+k*k*900,2.5,2.5);}}
+  relicGlint(D.mouth+30,sh.y-64,s.ph+.2);
+}
+// ---- the rooms ----
+const SEC_PAL={1:{bg:[[0,'#08080a'],[.45,'#15130f'],[1,'#1d1913']],back:'#14110d',rim:'rgba(220,200,170,.07)',ceil:'#060505',col:'#0f0d0a',hang:'#1f170f',line:'#3a3128',dark:.38,light:'190,205,235',mote:'rgba(210,215,230,.35)'},
+  2:{bg:[[0,'#050b0d'],[.45,'#0f1e22'],[1,'#16292d']],back:'#132226',rim:'rgba(200,240,250,.10)',ceil:'#040809',col:'#0d1a1d',hang:'#bfe1ea',line:'#3c5254',dark:.3,light:'120,200,230',mote:'rgba(210,240,250,.4)'},
+  3:{bg:[[0,'#0d0403'],[.45,'#200c07'],[1,'#2c120a']],back:'#1c0b07',rim:'rgba(255,160,110,.08)',ceil:'#070202',col:'#150806',hang:'#1c0a06',line:'#4a2416',dark:.32,light:'255,140,70',mote:'rgba(255,150,80,.6)'}};
+const SEC_ART={};
+function secArt(c){if(SEC_ART[c])return SEC_ART[c];const R=vrng(c*53+11),A={ceil:[],back:[],cols:[],hang:[]};
+  let x=-140;while(x<1900){A.ceil.push([x,48+R()*74]);x+=22+R()*40;}
+  x=-160;while(x<1900){const w=140+R()*220;A.back.push([x,w,GROUND-150-R()*170]);x+=w*.55;}
+  x=-60;while(x<2100){A.cols.push([x,26+R()*34,GROUND-70-R()*250,R()]);x+=200+R()*260;}
+  for(let wx=SEC_ROOM.l-60;wx<SEC_ROOM.r+60;wx+=24+R()*46)A.hang.push([wx,26+R()*110,R()]);
+  return SEC_ART[c]=A;}
+function drawSecRoom(cx){
+  const c=SEC.room?SEC.room.ch:worldCh,A=secArt(c),pal=SEC_PAL[c]||SEC_PAL[1],fx=SET.fx;
+  const g=ctx.createLinearGradient(0,0,0,GROUND);for(const [k,col] of pal.bg)g.addColorStop(k,col);ctx.fillStyle=g;ctx.fillRect(-60,-60,W+120,GROUND+62);
+  const o1=(cx-SEC_ROOM.l)*.55,o2=(cx-SEC_ROOM.l)*.8;
+  // the light of the place: 月痕 (a moonbeam through a crack and the pale mark it leaves), the glow off the ice, the old water line and the heat below
+  if(c===1){const bx=640-o1;if(fx){ctx.save();ctx.globalCompositeOperation='lighter';
+      const bg=ctx.createLinearGradient(0,40,0,GROUND);bg.addColorStop(0,'rgba(190,205,235,.16)');bg.addColorStop(1,'rgba(190,205,235,0)');ctx.fillStyle=bg;
+      ctx.beginPath();ctx.moveTo(bx-14,40);ctx.lineTo(bx+16,40);ctx.lineTo(bx+90,GROUND);ctx.lineTo(bx-40,GROUND);ctx.closePath();ctx.fill();
+      glow(bx+24,GROUND-160,70,70,'190,205,235',.12);ctx.restore();}
+    ctx.strokeStyle='rgba(200,215,240,.16)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(bx+24,GROUND-160,34,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='rgba(200,215,240,.07)';ctx.beginPath();ctx.arc(bx+24,GROUND-160,34,0,Math.PI*2);ctx.fill();ctx.fillStyle='rgba(20,18,16,.6)';ctx.beginPath();ctx.arc(bx+36,GROUND-166,30,0,Math.PI*2);ctx.fill();}   // a crescent worn into the rock
+  // back wall
+  ctx.fillStyle=pal.back;for(const [x,w,top] of A.back){const sx=x-o1;if(sx>W+40||sx+w<-40)continue;ctx.beginPath();ctx.ellipse(sx+w/2,GROUND+4,w/2,GROUND+4-top,0,Math.PI,0);ctx.fill();}
+  ctx.strokeStyle=pal.rim;ctx.lineWidth=2;ctx.beginPath();for(const [x,w,top] of A.back){const sx=x-o1;if(sx>W+40||sx+w<-40)continue;ctx.ellipse(sx+w/2,GROUND+4,w/2-2,GROUND+2-top,0,Math.PI*1.15,Math.PI*1.6);}ctx.stroke();
+  if(c===3){ctx.strokeStyle='rgba(200,140,95,.13)';ctx.lineWidth=1.6;ctx.beginPath();for(const y of [GROUND-56,GROUND-104,GROUND-170]){ctx.moveTo(-10,y);for(let xx=0;xx<=W+20;xx+=40)ctx.lineTo(xx,y+Math.sin((xx+o1)*.02+y)*3);}ctx.stroke();}   // where the river used to stand
+  if(c===2){ctx.fillStyle='rgba(200,240,250,.05)';for(const [x,w,top] of A.back){const sx=x-o1+w*.3;if(sx>W+40||sx<-60)continue;ctx.fillRect(sx,top+20,6,GROUND-top-20);}}
+  // ceiling
+  ctx.fillStyle=pal.ceil;ctx.beginPath();ctx.moveTo(-20,-20);for(const [x,y] of A.ceil){const sx=x-o1;if(sx<-80||sx>W+80)continue;ctx.lineTo(sx,y);}ctx.lineTo(W+20,-20);ctx.closePath();ctx.fill();
+  if(c===1){ctx.fillStyle='rgba(190,205,235,.5)';ctx.fillRect(640-o1-6,0,18,46);}   // the crack the moon comes through
+  // pillars and stalagmites
+  ctx.fillStyle=pal.col;for(const [x,w,top,r] of A.cols){const sx=x-o2;if(sx>W+60||sx<-60)continue;ctx.beginPath();ctx.moveTo(sx-w,GROUND+4);ctx.quadraticCurveTo(sx-w*.3,top+30,sx+(r-.5)*10,top);ctx.quadraticCurveTo(sx+w*.4,top+40,sx+w,GROUND+4);ctx.closePath();ctx.fill();}
+  // the floor
+  drawGroundTile(cx,c===2?2:c===3?3:1);ctx.fillStyle='rgba(0,0,0,'+pal.dark+')';ctx.fillRect(-60,GROUND,W+120,H-GROUND+20);
+  ctx.strokeStyle=pal.line;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-60,GROUND+1);ctx.lineTo(W+60,GROUND+1);ctx.stroke();
+  if(c===3&&fx){ctx.save();ctx.globalCompositeOperation='lighter';for(const [x,w] of [[300,120],[900,160],[1400,110]]){const sx=x-(cx-SEC_ROOM.l);if(sx<-200||sx>W+200)continue;glow(sx,GROUND+4,w,16,'255,110,50',.3+.1*Math.sin(clock*2+x));}ctx.restore();}
+  // the light spilling in from the way out
+  if(fx){const dx=SEC_DOOR-cx;if(dx>-200&&dx<W+200){ctx.save();ctx.globalCompositeOperation='lighter';glow(dx+30,GROUND-90,170,150,c===1?'200,130,80':pal.light,.13);ctx.restore();}}
+}
+// world space, behind the fighters: what hangs from the roof, the way out, the stele, the altar (and the 法寶 above it)
+function drawSecRoomBack(){
+  const R=SEC.room;if(!R)return;const c=R.ch,A=secArt(c),pal=SEC_PAL[c],v0=camX-60,v1=camX+W+60;
+  ctx.save();ctx.lineCap='round';
+  for(const [x,l,r] of A.hang){if(x<v0||x>v1)continue;
+    if(c===2){ctx.fillStyle='rgba(191,225,234,'+(.45+r*.35)+')';ctx.beginPath();ctx.moveTo(x-5-r*4,0);ctx.lineTo(x+5+r*4,0);ctx.lineTo(x+r,l*.8);ctx.closePath();ctx.fill();}
+    else if(c===1){ctx.strokeStyle=pal.hang;ctx.lineWidth=2+r*4;ctx.beginPath();ctx.moveTo(x,-4);ctx.quadraticCurveTo(x+(r-.5)*30,l*.5,x+(r-.5)*14,l+Math.sin(clock*.8+x)*2);ctx.stroke();}
+    else{ctx.fillStyle=pal.hang;ctx.beginPath();ctx.moveTo(x-6-r*6,0);ctx.lineTo(x+6+r*6,0);ctx.lineTo(x,l*.7);ctx.closePath();ctx.fill();}}
+  ctx.restore();
+  drawSecDoor(c);drawSecStele(c);drawSecAltar(R);
+}
+function drawSecDoor(c){
+  if(SEC_DOOR<camX-200)return;const x=SEC_DOOR;ctx.save();ctx.translate(x,GROUND);
+  ctx.fillStyle=SEC_PAL[c].back;ctx.fillRect(-120,-300,90,302);
+  ctx.save();secArch(40,-196);ctx.clip();
+  if(c===2){ctx.fillStyle='#9cc6d2';ctx.fillRect(-42,-200,84,204);ctx.strokeStyle='rgba(240,250,252,.8)';ctx.lineWidth=1.4;ctx.beginPath();
+    for(let i=0;i<10;i++){const xx=-38+i*8.4;for(let k=0;k<2;k++){const y=pmod(clock*(420+i*23)+i*60+k*110,240)-210;ctx.moveTo(xx,y);ctx.lineTo(xx,y+40);}}ctx.stroke();}
+  else{const g=ctx.createLinearGradient(0,-200,0,0);if(c===1){g.addColorStop(0,'#2a2a33');g.addColorStop(.7,'#8a5a3a');g.addColorStop(1,'#a8693f');}else{g.addColorStop(0,'#1a0a0a');g.addColorStop(.6,'#4a1a12');g.addColorStop(1,'#9a4422');}
+    ctx.fillStyle=g;ctx.fillRect(-42,-200,84,204);ctx.fillStyle=c===1?'#141110':'#150806';ctx.beginPath();ctx.moveTo(-42,4);ctx.lineTo(-42,-40);ctx.lineTo(-20,-64);ctx.lineTo(4,-36);ctx.lineTo(26,-58);ctx.lineTo(42,-30);ctx.lineTo(42,4);ctx.closePath();ctx.fill();}   // far hills
+  ctx.restore();
+  ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=6;secArch(40,-196);ctx.stroke();
+  ctx.fillStyle='rgba(217,164,65,.5)';ctx.font='900 12px '+FONT;ctx.textAlign='center';ctx.fillText('← 出口',0,-208);
+  ctx.restore();
+}
+function drawSecStele(c){
+  const x=SEC_STELE;if(x<camX-120||x>camX+W+120)return;const read=secData.read.includes(c);
+  ctx.save();ctx.translate(x,GROUND);glow(0,3,46,7,'0,0,0',.5);
+  ctx.fillStyle=c===2?'#2b3a3e':c===3?'#3a2219':'#35302a';ctx.fillRect(-34,-12,68,12);
+  ctx.fillStyle=c===2?'#334448':c===3?'#45281d':'#403a32';ctx.beginPath();ctx.moveTo(-24,-12);ctx.lineTo(-24,-104);ctx.quadraticCurveTo(0,-118,24,-104);ctx.lineTo(24,-12);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(12,-104,12,92);
+  ctx.strokeStyle=read?'rgba(217,164,65,.55)':'rgba(10,8,8,.65)';ctx.lineWidth=1.6;ctx.beginPath();
+  for(let col=0;col<4;col++){const cxx=12-col*8;let y=-96;const R2=vrng(c*7+col);while(y<-24){const l=3+R2()*5;ctx.moveTo(cxx-2,y);ctx.lineTo(cxx+2,y+l*.4);y+=l+3;}}ctx.stroke();
+  ctx.restore();
+  if(!read)relicGlint(x+10,GROUND-80,c*.21);
+}
+function drawSecAltar(R){
+  const x=SEC_ALTAR,c=R.ch;if(x<camX-160||x>camX+W+160)return;
+  ctx.save();ctx.translate(x,GROUND);glow(0,3,70,9,'0,0,0',.55);
+  ctx.fillStyle=c===2?'#24302f':c===3?'#2c1610':'#2c2720';ctx.fillRect(-46,-14,92,14);ctx.fillStyle=c===2?'#2e3c3b':c===3?'#381c14':'#38322a';ctx.fillRect(-36,-44,72,30);
+  ctx.fillStyle='rgba(255,255,255,.05)';ctx.fillRect(-36,-44,72,2);
+  if(!R.cleared){const k=.5+.5*Math.sin(clock*3);
+    if(SET.fx){ctx.save();ctx.globalCompositeOperation='lighter';glow(0,-80,46,46,'220,70,40',.12+.08*k);ctx.restore();}
+    ctx.save();ctx.translate(0,-84+Math.sin(clock*1.6)*3);ctx.rotate(Math.sin(clock*1.1)*.06);ctx.fillStyle='#d9bf6c';ctx.fillRect(-8,-22,16,44);
+    ctx.strokeStyle='#a3261c';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(0,-16);ctx.lineTo(0,16);ctx.moveTo(-5,-9);ctx.lineTo(5,-9);ctx.moveTo(-5,0);ctx.lineTo(5,0);ctx.moveTo(-4,8);ctx.lineTo(4,12);ctx.stroke();ctx.restore();}
+  else if(!R.orb){ctx.fillStyle='rgba(255,180,90,.6)';ctx.fillRect(-1,-62,2,18);ctx.fillStyle='#ffb45a';ctx.beginPath();ctx.arc(0,-63,1.8,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='rgba(210,200,180,.2)';ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(0,-64);for(let k=1;k<=7;k++)ctx.lineTo(Math.sin(clock*1.6+k*.9)*(1.5+k*.5),-64-k*4);ctx.stroke();}
+  ctx.restore();
+  if(R.orb)relicOrb(R.orb,SECRETS[c].relic);
+}
+function drawSecMotes(){
+  if(!SET.fx||!SEC.room)return;const c=SEC.room.ch;ctx.fillStyle=SEC_PAL[c].mote;
+  for(let i=0;i<22;i++){const sp=8+(i%4)*6,x=pmod(i*137.3+(c===3?Math.sin(clock*.7+i)*20:clock*sp)-camX*.9,W+40)-20,y=c===3?GROUND-pmod(clock*(18+i%5*6)+i*53,GROUND-60):70+pmod(i*71.7+clock*(4+i%3*3),GROUND-110);
+    ctx.globalAlpha=.35+.35*Math.sin(clock*1.3+i*2.1);ctx.fillRect(x,y,i%3?1.6:2.4,i%3?1.6:2.4);}
+  ctx.globalAlpha=1;
+}
+// screen space: the prompts, the 碑文
+function drawSecUI(){
+  if(shopOpen||paused||mode!=='play')return;
+  if(SEC.in){const p=secRoomPrompt();
+    if(p){panelText((dev()==='touch'?'輕觸此處：':'按 '+kl('interact')+' ')+p.t,H-70,'#ffe6a0',hs(15),()=>{const q=secRoomPrompt();if(q){if(q.k==='out')secGo('out');else secRead();}});if(hitRects.length)hitRects[hitRects.length-1].tag=p.k==='out'?'secOut':'secRead';}}
+  else{const p=secPrompt();if(p){panelText((dev()==='touch'?'輕觸此處：':'按 '+kl('interact')+' ')+p,H-70,'#ffe6a0',hs(15),()=>{if(secPrompt())secGo('in');});if(hitRects.length)hitRects[hitRects.length-1].tag='secIn';}}
+  if(SEC.read)drawSecRead();
+}
+function drawSecRead(){
+  const r=SEC.read,D=SECRETS[r.ch],a=Math.min(1,r.t*3,(11-r.t)*2);if(a<=0)return;
+  const w=600,h=58+D.text.length*30,x=W/2-w/2,y=96;
+  ctx.save();ctx.globalAlpha=a*.94;inkPanel(x,y,w,h);ctx.globalAlpha=a;
+  relicSeal(x+34,y+32,30,'碑',r.t-.15);
+  ctx.textAlign='left';ctx.fillStyle='#d9a441';ctx.font='500 13px '+FONT;ctx.fillText('碑文 · '+D.name,x+60,y+30);
+  ctx.textAlign='right';ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;ctx.fillText('走開即收起',x+w-20,y+30);
+  D.text.forEach((s,i)=>{const k=clamp((r.t-.3-i*.55)/.5,0,1);if(k<=0)return;ctx.globalAlpha=a*k;const last=i===D.text.length-1;
+    ctx.textAlign=last?'right':'center';ctx.fillStyle=last?'#ffd36b':'#efe6d2';ctx.font=(last?'500 15px ':'500 18px ')+FONT;ctx.fillText(s,last?x+w-40:W/2,y+64+i*30);});
+  ctx.restore();
 }
 
 // ---------- cinematics ----------
@@ -10520,7 +10884,7 @@ function envBreak(o,ox){
 function envTick(){
   if(P!==ENV.P||worldCh!==ENV.ch)envReset();
   let dt=clamp(clock-ENV.last,0,.05);ENV.last=clock;
-  if(paused||shopOpen||dojoUI||ringPick||hitstop>0||!P)dt=0;
+  if(paused||shopOpen||dojoUI||ringPick||hitstop>0||!P||SEC.in||SEC.tr)dt=0;   // 秘境: none of the road's grass or props in a room
   dt*=timeScale;ENV.dt=dt;if(!dt)return;
   envWeatherTick(dt);
   const imp=ENV.imp,boxes=ENV.boxes,bodies=ENV.bodies;boxes.length=0;bodies.length=0;
@@ -10942,10 +11306,10 @@ function render(){
   const sk=shake*SHAKE_K[shakeLv],sx=sk?(Math.random()-.5)*sk:0,sy=sk?(Math.random()-.5)*sk:0;   // 設定 › 畫面震動 關 / 弱 / 標準
   ctx.save();ctx.translate(sx,sy);
   if(zoom!==1){const f=zoomFocus||{x:P.x,y:P.y-60},fx=clamp(f.x-camX,120,W-120),fy=f.y;ctx.translate(fx,fy);ctx.scale(zoom,zoom);ctx.translate(-fx,-fy);}
-  drawBackdrop(camX,p2);drawGround(camX);
-  if(SET.fx)drawMist(camX);
+  if(SEC.in)drawSecRoom(camX);else{drawBackdrop(camX,p2);drawGround(camX);if(SET.fx)drawMist(camX);}
   ctx.save();ctx.translate(-Math.round(camX),0);
-  drawProps();drawDecals();if(rageFx)drawRageGround(rageFx);drawSkids();envBack();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();if(subWall>.01)drawSubWalls();
+  if(SEC.in)drawSecRoomBack();else drawProps();drawDecals();if(rageFx)drawRageGround(rageFx);drawSkids();
+  if(!SEC.in){envBack();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();if(SEC.site)drawSecSite();}if(subWall>.01)drawSubWalls();
   if(worldCh===4)drawMindPool();
   if(arena&&(bossStarted||run.ring)){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
   drawImpactBack();
@@ -10956,7 +11320,7 @@ function render(){
   const inkL=inkLayerBegin();   // impact frame: the fighters turn to ink silhouettes for its first frames
   for(const e of enemies){if(isBig(e)&&e.dead||e.state==='lair'&&e.alpha<=0)continue;ngMark(e,0);drawEnemy(e);ngMark(e,1);if(e.ward>0&&!e.dead)drawWard(e);}
   drawProj();drawNg();if(SET.hc)drawHC();drawSpiritFx(false);
-  drawPlayer();drawSpiritFx(true);inkLayerEnd(inkL);envFront();
+  drawPlayer();drawSpiritFx(true);inkLayerEnd(inkL);if(!SEC.in){envFront();drawSecFront();}
   for(const p of parts){const a=clamp(p.life/p.max,0,1);ctx.globalAlpha=a;
     if(p.type==='streak'){ctx.strokeStyle=p.col;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*.035,p.y-p.vy*.035);ctx.stroke();}
     else if(p.type==='skid')continue;   // drawn under the fighters (drawSkids)
@@ -10978,8 +11342,7 @@ function render(){
   for(const t of texts){ctx.globalAlpha=clamp(t.life*2,0,1);ctx.font='900 '+t.size+'px '+FONT;ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.7)';ctx.strokeText(t.s,t.x,t.y);ctx.fillStyle=t.col;ctx.fillText(t.s,t.x,t.y);}
   ctx.globalAlpha=1;
   ctx.restore();
-  drawForeground(camX);
-  drawAmbient(p2);envWeather();
+  if(SEC.in)drawSecMotes();else{drawForeground(camX);drawAmbient(p2);envWeather();}
   ctx.restore();
   vignette(H*.35,H*.9,.55);
   if(rageFx&&rageFx.t<1.3)drawRageSky(rageFx);
@@ -10995,10 +11358,11 @@ function render(){
   if(hintMsg&&!banner&&!paused&&!shopOpen&&!relicCard&&!ringPick&&!(mode==='dead'&&run&&run.ring))drawHint();   // a banner hides it and holds its clock
   const sh=!shopOpen&&!paused&&nearShrine();
   if(sh)panelText(dev()==='touch'?'輕觸此處：歇息 · 修習':'按 '+kl('interact')+' 歇息 · 修習',H-70,'#ffe6a0',hs(15),()=>{if(P.ground&&['idle','run','jump'].includes(P.state))openShop(sh);});
-  drawRelicUI();
+  drawRelicUI();drawSecUI();
   if(!bossStarted&&mode==='play'&&P.x<300&&P.x>150&&run.elapsed<8&&!sh&&!TUT){ctx.textAlign='center';ctx.fillStyle='rgba(233,223,200,.7)';ctx.font='500 15px '+FONT;ctx.fillText('向右前行 →',W/2,H-30);}
   if(subtitle&&!paused){ctx.globalAlpha=clamp(Math.min(subtitle.life*1.5,(4.2-subtitle.life)*3),0,1);panelText(subtitle.text,H-86,'#efe6d2',hs(16));ctx.globalAlpha=1;}
   if(fadeIn>0)drawInkFade(fadeIn);
+  if(SEC.tr)drawInkFade(clamp(SEC.tr.t/SEC_TR,0,1));   // 秘境: the ink closing before the swap
   if(shopOpen)drawShop();
   if(ringPick)drawRingPick();
   drawOverlay();
@@ -11149,6 +11513,11 @@ Object.defineProperties(window.__game,{sub:{get:()=>({e:subE,on:subOn,midLit,wal
 // 法寶 hooks: the collection, this stage's sites, the trial and the pickup card; ST to check the effects
 Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
   RELICS:{value:RELICS},RELIC_SITES:{value:RELIC_SITES},relicToggle:{value:relicToggle},ST:{get:()=>ST}});
+// 秘境 hooks: sec (inside or not, the ink transition, this stage's entrance, the room, the 碑文 on screen, the ledges, gunpo-secrets found / read,
+// this 周目's secOpen / secDone bits, whether 秘境 are live here, the prompt on screen), SECRETS, SEC_ROOM (+ door / stele / altar x), secGo('in' | 'out')
+Object.defineProperties(window.__game,{sec:{get:()=>({in:SEC.in,tr:SEC.tr&&{t:SEC.tr.t,dir:SEC.tr.dir},site:SEC.site,room:SEC.room,read:SEC.read,plats:SEC.plats,found:secData.found.slice(),readL:secData.read.slice(),
+    open:run?run.secOpen|0:0,done:run?run.secDone|0:0,live:secLive(),prompt:SEC.in?secRoomPrompt():secPrompt()})},
+  SECRETS:{value:SECRETS},SEC_ROOM:{value:{l:SEC_ROOM.l,r:SEC_ROOM.r,door:SEC_DOOR,inX:SEC_IN_X,wake:SEC_WAKE,stele:SEC_STELE,altar:SEC_ALTAR}},secGo:{value:d=>secGo(d)}});
 // 新手教學 hooks: tutorialOff() turns the tutorial off for this page without touching storage (the balance bot calls it)
 Object.defineProperties(window.__game,{tut:{get:()=>TUT},tutorialOff:{value:()=>{tutNoBot=true;tutFinish('quiet');}},tutSkip:{value:()=>tutFinish('skip')},hintQueue:{get:()=>hintQueue.map(q=>hintPlain(q.text))},hintDone:{get:()=>[...hintDone]},
   tutCard:{get:()=>{const T=TUT;if(!T||T.done||T.i<0)return null;const S=TUT_STEPS[T.i];return{id:S.id,ph:T.ph,line:S.line(),sub:S.sub(),gentle:S.gentle(),fb:T.fb&&T.fb.text,soft:T.soft,skip:tutSkipK()};}},tutSteps:{value:TUT_STEPS}});   // perf hooks: automatic quality, pending cache warm-up
