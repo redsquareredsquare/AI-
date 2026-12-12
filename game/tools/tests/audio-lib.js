@@ -24,7 +24,8 @@ async function openAudio(t,H,tag){
   return pg;
 }
 // in the page: window.__met(samples, sampleRate) -> {peak, rms (dBFS over the whole clip), cent (energy-weighted spectral centroid, Hz),
-// centHi (the same above 250 Hz, where the materials differ: the body thump dominates the full-band figure)}; 1024-point Hann frames, hop 512
+// centHi (the same above 250 Hz, where the materials differ: the body thump dominates the full-band figure), len (ms of 10 ms frames
+// within 30 dB of the loudest)}; 1024-point Hann frames, hop 512
 const METRICS=()=>{window.__met=(d,sr)=>{sr=sr||44100;let pk=0,s=0;for(let i=0;i<d.length;i++){const a=Math.abs(d[i]);if(a>pk)pk=a;s+=d[i]*d[i];}
   const N=1024,re=new Float64Array(N),im=new Float64Array(N);let num=0,den=0,numH=0,denH=0;
   for(let o=0;o+N<=d.length;o+=512){for(let i=0;i<N;i++){re[i]=d[o+i]*(.5-.5*Math.cos(2*Math.PI*i/N));im[i]=0;}
@@ -33,6 +34,7 @@ const METRICS=()=>{window.__met=(d,sr)=>{sr=sr||44100;let pk=0,s=0;for(let i=0;i
       re[u]=re[i+k]-xr;im[u]=im[i+k]-xi;re[i+k]+=xr;im[i+k]+=xi;}}
     for(let k=1;k<N/2;k++){const e=re[k]*re[k]+im[k]*im[k],f=k*sr/N;num+=e*f;den+=e;if(f>250){numH+=e*f;denH+=e;}}}
   const dbv=x=>x>0?+(20*Math.log10(x)).toFixed(1):-999;
-  return{peak:dbv(pk),rms:dbv(Math.sqrt(s/d.length)),cent:Math.round(num/(den||1)),centHi:Math.round(numH/(denH||1))};};};
+  const fr=Math.round(sr/100),e=[];for(let o=0;o+fr<=d.length;o+=fr){let q=0;for(let i=0;i<fr;i++)q+=d[o+i]*d[o+i];e.push(q/fr);}const mx=Math.max(...e);
+  return{peak:dbv(pk),rms:dbv(Math.sqrt(s/d.length)),cent:Math.round(num/(den||1)),centHi:Math.round(numH/(denH||1)),len:e.filter(x=>x>mx*1e-3).length*10};};};
 const db=v=>v>0?(20*Math.log10(v)).toFixed(1)+' dBFS':'-inf';
 module.exports={openAudio,db,METRICS};
