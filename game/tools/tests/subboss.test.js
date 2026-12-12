@@ -124,7 +124,7 @@ H.test(async t=>{
     t.ok(r.bad.length===0,'every page has a 七言絕句, 來歷 and 應對 '+JSON.stringify(r.bad));
     t.ok(r.goal===20&&r.cond.includes('20'),'百妖齊錄 asks for all 20 pages ('+r.cond+')');
     t.ok(r.got.includes('lore')&&r.prog===17,'an old save that had all 17 pages keeps 百妖齊錄 (progress now '+r.prog+' / 20)');
-    t.ok(r.subs&&r.subs.goal===3&&r.subs.prog===0&&r.ach===23,'斬將奪關 counts the three 頭目 pages (0 / 3), 23 achievements in all');
+    t.ok(r.subs&&r.subs.goal===3&&r.subs.prog===0&&r.ach===24,'斬將奪關 counts the three 頭目 pages (0 / 3), 24 achievements in all (洞天尋幽 added with the 秘境)');
     // the 頭目 pages are earned in order: two beaten → 2 / 3, the third → unlocked
     for(const ch of [1,2,3]){const keep=await E(pg,()=>({'gunpo-lore':localStorage.getItem('gunpo-lore')||'[]','gunpo-ach':localStorage.getItem('gunpo-ach')||'{}'}));   // boot() starts from a clean storage: carry the pages over
       await boot(pg,ch,{},keep);

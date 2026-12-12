@@ -8919,6 +8919,28 @@ function relicIcon(id,x,y,s){
     ctx.strokeStyle='#ff8a3a';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(-9,2);ctx.lineTo(-2,-2);ctx.lineTo(4,4);ctx.lineTo(11,1);ctx.moveTo(-2,-2);ctx.lineTo(1,-10);ctx.moveTo(4,4);ctx.lineTo(2,11);ctx.stroke();
     const f=Math.sin(clock*9)*2;ctx.fillStyle='#ffd36b';ctx.beginPath();ctx.moveTo(-3,-12);ctx.quadraticCurveTo(f,-26,4,-12);ctx.fill();
     ctx.fillStyle='#ff9a4a';ctx.beginPath();ctx.moveTo(-5,-11);ctx.quadraticCurveTo(f-3,-20,0,-12);ctx.fill();}
+  else if(id==='knife'){   // a carving knife: a worn wooden handle bound in cord, a short bright blade, a curl of stone dust
+    ctx.rotate(-.75);ctx.fillStyle='#6b4524';ctx.beginPath();ctx.moveTo(-3.6,2);ctx.lineTo(3.6,2);ctx.lineTo(3,21);ctx.lineTo(-3,21);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(255,220,170,.25)';ctx.fillRect(-2.4,3,1.4,17);
+    ctx.strokeStyle='#a3261c';ctx.lineWidth=1.3;for(const y of [6,9,12]){ctx.beginPath();ctx.moveTo(-3.8,y);ctx.lineTo(3.8,y+1);ctx.stroke();}
+    ctx.fillStyle='#8f8a80';ctx.fillRect(-4.4,-.5,8.8,3);
+    ctx.fillStyle='#d8dcdf';ctx.beginPath();ctx.moveTo(-3,-.5);ctx.lineTo(3,-.5);ctx.lineTo(3,-15);ctx.lineTo(-1.5,-22);ctx.lineTo(-3,-17);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.moveTo(1.6,-1.5);ctx.lineTo(3,-1.5);ctx.lineTo(3,-15);ctx.lineTo(1.6,-16);ctx.closePath();ctx.fill();
+    ctx.rotate(.75);ctx.fillStyle='rgba(201,191,168,.6)';for(const [px,py,r] of [[13,-12,1.6],[16,-7,1.1],[11,-17,1]]){ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();}}
+  else if(id==='mat'){   // a round straw prayer cushion, coiled, with a dent where someone sat
+    ctx.fillStyle='#5a4426';ctx.beginPath();ctx.ellipse(0,6,20,9,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#b8925a';ctx.beginPath();ctx.ellipse(0,2,20,9.5,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='rgba(90,64,34,.7)';ctx.lineWidth=1.1;for(const k of [.78,.55,.32]){ctx.beginPath();ctx.ellipse(0,2,20*k,9.5*k,0,0,Math.PI*2);ctx.stroke();}
+    ctx.fillStyle='rgba(70,50,26,.35)';ctx.beginPath();ctx.ellipse(1,3,7,3,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(255,236,190,.35)';ctx.beginPath();ctx.ellipse(-8,-2.5,6,1.6,-.2,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#d8b878';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(14,9);ctx.quadraticCurveTo(19,14,16,19);ctx.moveTo(-15,8);ctx.quadraticCurveTo(-20,12,-18,17);ctx.stroke();}
+  else if(id==='seal'){   // a small square stone seal, a rounded knob, red paste on its face
+    ctx.fillStyle='#4a4038';ctx.beginPath();ctx.moveTo(-11,-2);ctx.lineTo(11,-2);ctx.lineTo(12,15);ctx.lineTo(-12,15);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#7d6f60';ctx.fillRect(-11,-2,22,3);ctx.fillStyle='rgba(255,240,210,.18)';ctx.fillRect(-9,1,3,13);
+    ctx.fillStyle='#6a5d50';ctx.beginPath();ctx.moveTo(-8,-2);ctx.quadraticCurveTo(-9,-15,0,-17);ctx.quadraticCurveTo(9,-15,8,-2);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(255,240,210,.3)';ctx.beginPath();ctx.ellipse(-3,-11,2.4,3.6,-.3,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#a3261c';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(-6,-6);ctx.quadraticCurveTo(0,-3,6,-6);ctx.stroke();
+    ctx.fillStyle='#b8322a';ctx.fillRect(-12,15,24,3.4);}
   ctx.restore();
 }
 function relicSeal(cx,cy,s,glyph,k){   // a vermilion seal with the relic's character; k = time since it was pressed (0..)
@@ -9109,6 +9131,8 @@ function relicToggle(id){   // equip / unequip; with every slot taken, the oldes
     if(P)burst(P.x,P.y-50,18,'#ffd36b',150,.7);}
   relicSave();applyStats();if(P){P.hp=P.maxHp;P.gourd=P.maxGourd;P.st=P.maxSt;}
 }
+// the clue for a relic not yet found: the 土地公's line once its chapter is reached (a 秘境 one only once secHint), else a vague line
+function relicClue(R,reach){if(R.ch>reach)return '尚在前路';if(R.secret&&!secHint(R.ch))return '傳說'+CH[R.ch].place+'的路旁，藏著一處無人走進的秘境。';return R.clue;}
 function relicShopInput(k){const n=RELICS.length+1;
   if(k==='up'||k==='jump')relicSel=(relicSel+n-1)%n;
   else if(k==='down')relicSel=(relicSel+1)%n;
@@ -9128,48 +9152,57 @@ function drawRelicShop(px,py,pw,ph){
       ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 11px '+FONT;ctx.textAlign='right';ctx.fillText(touchUI?'輕觸卸下':'',x+w-8,y+22);
       hitRects.push({x,y,w,h,tag:'relicSlot'+i,act:()=>relicToggle(R.id)});}
     else{ctx.fillStyle='rgba(201,191,168,.42)';ctx.font='500 13px '+FONT;ctx.fillText('空',x+w/2,y+22);}}
-  const y0=py+124,rh=52;
-  RELICS.forEach((R,i)=>{const y=y0+i*rh,has=relicHas(R.id),on=eq.includes(R.id),sel=i===relicSel;
-    if(sel){ctx.fillStyle='rgba(217,164,65,.14)';ctx.fillRect(px+10,y,pw-20,rh-4);ctx.fillStyle='#d9a441';ctx.fillRect(px+10,y,3,rh-4);}
-    if(has)relicIcon(R.id,px+44,y+24,.74);
-    else{ctx.strokeStyle='rgba(201,191,168,.22)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(px+44,y+24,14,0,Math.PI*2);ctx.stroke();
-      ctx.fillStyle='rgba(201,191,168,.3)';ctx.font='900 15px '+FONT;ctx.textAlign='center';ctx.fillText('？',px+44,y+29);}
-    ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#ffd36b'):'rgba(201,191,168,.45)';ctx.font='900 16px '+FONT;const nm=has?R.name:'？？？';ctx.fillText(nm,px+74,y+21);
-    const nx=px+74+ctx.measureText(nm).width+12;
-    ctx.fillStyle=has?'rgba(233,223,200,.6)':'rgba(201,191,168,.45)';fitText(has?R.poem:CH[R.ch].name+' · '+CH[R.ch].place,nx,y+20,px+pw-110-nx,12);
-    if(has){ctx.fillStyle='#c9bfa8';fitText('效用　'+R.desc,px+74,y+41,pw-180,13);}
-    else{ctx.fillStyle='rgba(201,191,168,.55)';fitText(R.ch<=reach?R.clue:'尚在前路',px+74,y+41,pw-100,12);}
-    ctx.textAlign='right';
-    if(on){const tw=52,tx=px+pw-24-tw;ctx.fillStyle='rgba(163,38,28,.85)';ctx.fillRect(tx,y+7,tw,20);ctx.strokeStyle='rgba(243,228,208,.5)';ctx.strokeRect(tx+2.5,y+9.5,tw-5,15);
-      ctx.fillStyle='#f3e4d0';ctx.font='900 12px '+FONT;ctx.textAlign='center';ctx.fillText('裝備中',tx+tw/2,y+21.5);}
-    else if(has){ctx.fillStyle='rgba(201,191,168,.5)';ctx.font='500 12px '+FONT;ctx.fillText('未裝備',px+pw-28,y+21);}
-    hitRects.push({x:px+10,y:y-2,w:pw-20,h:rh,tag:'relicRow'+i,act:()=>{if(touchUI&&relicSel!==i){relicSel=i;return;}relicSel=i;relicToggle(R.id);}});});
-  const ly=y0+RELICS.length*rh+2,sel=relicSel===RELICS.length;
-  ctx.fillStyle=sel?'rgba(217,164,65,.14)':'rgba(255,255,255,.03)';ctx.fillRect(px+10,ly,pw-20,28);
-  ctx.textAlign='center';ctx.fillStyle=sel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText('離開',W/2,ly+19);
-  hitRects.push({x:px+10,y:ly,w:pw-20,h:28,tag:'relicLeave',act:closeShop});
+  // the nine relics in a 3 × 3 grid (RELICS order: row 1 = 黑松嶺 / 竹海 pair…, row 3 = the three 秘境 ones), the selected one in full below
+  const x0=px+10,y0=py+124,cw=Math.floor((pw-20-16)/3),chh=58;
+  RELICS.forEach((R,i)=>{const x=x0+(i%3)*(cw+8),y=y0+Math.floor(i/3)*(chh+6),has=relicHas(R.id),on=eq.includes(R.id),sel=i===relicSel;
+    ctx.fillStyle=sel?'rgba(217,164,65,.16)':has?'rgba(217,164,65,.05)':'rgba(255,255,255,.025)';ctx.fillRect(x,y,cw,chh);
+    ctx.strokeStyle=sel?'rgba(255,214,120,.85)':has?'rgba(217,164,65,.38)':'rgba(201,191,168,.14)';ctx.lineWidth=sel?1.6:1;ctx.strokeRect(x+.5,y+.5,cw-1,chh-1);
+    if(sel){ctx.fillStyle='#d9a441';ctx.fillRect(x,y,3,chh);}
+    if(has)relicIcon(R.id,x+28,y+chh/2+1,.7);
+    else{ctx.strokeStyle='rgba(201,191,168,.22)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x+28,y+chh/2,13,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle='rgba(201,191,168,.3)';ctx.font='900 14px '+FONT;ctx.textAlign='center';ctx.fillText('？',x+28,y+chh/2+5);}
+    ctx.textAlign='left';ctx.fillStyle=has?(sel?'#ffe6a0':'#ffd36b'):'rgba(201,191,168,.45)';fitText(has?R.name:'？？？',x+52,y+25,cw-62,15,900);
+    ctx.fillStyle=R.secret?'rgba(150,190,230,'+(has?.8:.55)+')':'rgba(201,191,168,'+(has?.6:.45)+')';
+    fitText(CH[R.ch].name+(R.secret?' · 秘境':''),x+52,y+45,on?cw-108:cw-62,11);
+    if(on){const tw=46,tx=x+cw-tw-6,ty=y+33;ctx.fillStyle='rgba(163,38,28,.85)';ctx.fillRect(tx,ty,tw,18);ctx.strokeStyle='rgba(243,228,208,.5)';ctx.lineWidth=1;ctx.strokeRect(tx+2.5,ty+2.5,tw-5,13);
+      ctx.fillStyle='#f3e4d0';ctx.font='900 11px '+FONT;ctx.textAlign='center';ctx.fillText('裝備中',tx+tw/2,ty+13);}
+    hitRects.push({x,y,w:cw,h:chh,tag:'relicRow'+i,act:()=>{if(touchUI&&relicSel!==i){relicSel=i;return;}relicSel=i;relicToggle(R.id);}});});
+  const dy=y0+3*(chh+6)+4,S=RELICS[relicSel];
+  brushLine(px+24,dy,px+pw-24,1,'rgba(217,164,65,.25)');
+  if(S){const has=relicHas(S.id);ctx.textAlign='left';
+    if(has){ctx.fillStyle='#ffe6a0';ctx.font='900 17px '+FONT;ctx.fillText(S.name,px+26,dy+26);const nx=px+26+ctx.measureText(S.name).width+12;
+      ctx.fillStyle='rgba(217,164,65,.75)';fitText(CH[S.ch].place+' · '+S.where,nx,dy+25,px+pw-26-nx,12);
+      ctx.fillStyle='rgba(233,223,200,.75)';fitText(S.poem,px+26,dy+50,pw-52,13);
+      ctx.fillStyle='#ffd36b';fitText('效用　'+S.desc,px+26,dy+74,pw-52,14);}
+    else{ctx.fillStyle='rgba(201,191,168,.55)';ctx.font='900 16px '+FONT;ctx.fillText('？？？　'+CH[S.ch].name+' · '+CH[S.ch].place,px+26,dy+26);
+      ctx.fillStyle='rgba(201,191,168,.65)';ctx.font='500 13px '+FONT;wrapText(relicClue(S,reach),px+26,dy+50,pw-52,19);}}
+  const ly=dy+92,lh=44,lsel=relicSel===RELICS.length;
+  ctx.fillStyle=lsel?'rgba(217,164,65,.14)':'rgba(255,255,255,.03)';ctx.fillRect(px+10,ly,pw-20,lh);
+  if(lsel){ctx.fillStyle='#d9a441';ctx.fillRect(px+10,ly,3,lh);}
+  ctx.textAlign='center';ctx.fillStyle=lsel?'#ffe6a0':'#c9bfa8';ctx.font='900 16px '+FONT;ctx.fillText('離開',W/2,ly+28);
+  hitRects.push({x:px+10,y:ly,w:pw-20,h:lh,tag:'relicLeave',act:closeShop});
   ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;
   if(!toastMsg)ctx.fillText(dev()==='touch'?'輕觸選取，再輕觸一次繫上或卸下　輕觸上方「修習」切換':dev()==='pad'?navHint({ud:'選擇',lr:'分頁',ok:'繫上／卸下',back:'離開'}):navHint({ud:'選擇',lr:'分頁'})+'　'+klk('attack')+' / Enter 繫上／卸下　Esc / '+klk('interact')+' 離開',W/2,py+ph-12);
 }
-// ---- 百妖錄 › 法寶: the six relics, found or not ----
+// ---- 百妖錄 › 法寶: the nine relics, found or not (3 × 3: two per chapter by the road, then the three 秘境 ones) ----
 function drawRelicBook(){
   ctx.textAlign='center';ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;
-  ctx.fillText('已得 '+relicCount()+' / '+RELICS.length+'　每一回藏著兩件：一件在路旁暗處，一件在試煉碑前。於土地祠裝備：一周目兩欄，二周目起三欄',W/2,98);
-  const cw=284,chh=184,gap=14,sv=saveCache,cur=run&&!run.rush&&!run.dojo&&!run.ring?run:null,
+  ctx.fillText('已得 '+relicCount()+' / '+RELICS.length+'　秘境 '+secCount()+' / 3　每一回三件：路旁暗處、試煉碑前、秘境深處各一。一周目兩欄，二周目起三欄',W/2,96);
+  const cw=284,chh=124,gap=14,sv=saveCache,cur=run&&!run.rush&&!run.dojo&&!run.ring?run:null,
     reach=rushNgOpen()||(cur&&cur.ng)||(sv&&sv.ng)?3:Math.max(1,cur?cur.ch:1,sv?sv.ch:1,...RELICS.filter(R=>relicHas(R.id)).map(R=>R.ch));
-  RELICS.forEach((R,i)=>{const x=40+(i%3)*(cw+gap),y=112+Math.floor(i/3)*(chh+12),has=relicHas(R.id),on=relicData.eq.includes(R.id);
+  RELICS.forEach((R,i)=>{const x=40+(i%3)*(cw+gap),y=106+Math.floor(i/3)*(chh+8),has=relicHas(R.id),on=relicData.eq.includes(R.id);
     ctx.fillStyle=has?'rgba(40,30,18,.94)':'rgba(20,17,14,.88)';ctx.fillRect(x,y,cw,chh);
     ctx.strokeStyle=has?'rgba(217,164,65,.55)':'rgba(217,164,65,.18)';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,cw-1,chh-1);
-    if(has){const g=ctx.createRadialGradient(x+40,y+42,3,x+40,y+42,46);g.addColorStop(0,'rgba(217,164,65,.22)');g.addColorStop(1,'rgba(217,164,65,0)');ctx.fillStyle=g;ctx.fillRect(x+1,y+1,100,90);
-      relicIcon(R.id,x+40,y+44,1.05);}
-    else{ctx.strokeStyle='rgba(201,191,168,.22)';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x+40,y+44,20,0,Math.PI*2);ctx.stroke();ctx.fillStyle='rgba(201,191,168,.28)';ctx.font='900 20px '+FONT;ctx.textAlign='center';ctx.fillText('？',x+40,y+51);}
-    ctx.textAlign='left';ctx.fillStyle=has?'#efe6d2':'rgba(201,191,168,.5)';ctx.font='900 22px '+FONT;ctx.fillText(has?R.name:'？？？',x+76,y+42);
-    ctx.fillStyle='rgba(217,164,65,'+(has?.85:.5)+')';ctx.font='500 12px '+FONT;ctx.fillText(CH[R.ch].name+' · '+CH[R.ch].place+(has?' · '+R.where:''),x+76,y+64);
-    if(on)relicSeal(x+cw-26,y+28,26,'裝',1);
-    brushLine(x+16,y+80,x+cw-16,1,'rgba(217,164,65,'+(has?.35:.15)+')');
-    if(has){ctx.fillStyle='#e9dfc8';ctx.font='500 14px '+FONT;let yy=wrapText(R.poem,x+16,y+104,cw-32,20);
-      ctx.fillStyle='#ffd36b';ctx.font='500 13px '+FONT;wrapText('效用　'+R.desc,x+16,Math.max(yy+6,y+148),cw-32,18);}
-    else{ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 13px '+FONT;wrapText(R.ch<=reach?R.clue:'尚在前路',x+16,y+104,cw-32,19);}});
+    if(has){const g=ctx.createRadialGradient(x+32,y+34,3,x+32,y+34,38);g.addColorStop(0,'rgba(217,164,65,.22)');g.addColorStop(1,'rgba(217,164,65,0)');ctx.fillStyle=g;ctx.fillRect(x+1,y+1,80,70);
+      relicIcon(R.id,x+32,y+34,.82);}
+    else{ctx.strokeStyle='rgba(201,191,168,.22)';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x+32,y+34,16,0,Math.PI*2);ctx.stroke();ctx.fillStyle='rgba(201,191,168,.28)';ctx.font='900 17px '+FONT;ctx.textAlign='center';ctx.fillText('？',x+32,y+40);}
+    ctx.textAlign='left';ctx.fillStyle=has?'#efe6d2':'rgba(201,191,168,.5)';ctx.font='900 19px '+FONT;ctx.fillText(has?R.name:'？？？',x+62,y+32);
+    ctx.fillStyle=R.secret?'rgba(150,190,230,'+(has?.85:.55)+')':'rgba(217,164,65,'+(has?.85:.5)+')';fitText(CH[R.ch].name+' · '+CH[R.ch].place+(has?' · '+R.where:R.secret?' · 秘境':''),x+62,y+52,cw-(on?100:76),11);
+    if(on)relicSeal(x+cw-22,y+24,22,'裝',1);
+    brushLine(x+14,y+62,x+cw-14,1,'rgba(217,164,65,'+(has?.35:.15)+')');
+    if(has){ctx.fillStyle='#e9dfc8';fitText(R.poem,x+14,y+84,cw-28,13);
+      ctx.fillStyle='#ffd36b';ctx.font='500 12px '+FONT;wrapText('效用　'+R.desc,x+14,y+106,cw-28,15);}
+    else{ctx.fillStyle='rgba(201,191,168,.6)';ctx.font='500 12px '+FONT;wrapText(relicClue(R,reach),x+14,y+82,cw-28,16);}});
   ctx.textAlign='center';ctx.fillStyle='rgba(201,191,168,.7)';ctx.font='500 13px '+FONT;
   ctx.fillText(touchUI?'輕觸上方分頁切換':navHint({lr:'切換分頁',back:'返回'})+'　法寶跨旅程保留；Boss 挑戰與修行場不帶法寶',W/2,516);
   ctx.font='900 16px '+FONT;ctx.fillStyle='#c9bfa8';ctx.textAlign='left';ctx.fillText('‹ 返回',40,56);hitRects.push({x:10,y:14,w:140,h:62,act:()=>{titleSub='main';}});
@@ -9183,7 +9216,7 @@ function drawRelicBook(){
 //    the prompt (互動鍵 / tap); nothing happens while just walking through.
 //  3 焚天谷 崖上洞 (x 300–560): a charred tree whose branch is a one-way ledge (SEC.plats); from it a second jump reaches a shelf
 //    on the cliff, and walking into the cave mouth on the shelf goes in. The shelf is out of reach from the ground (a jump tops
-//    out ~117 px up, the shelf is 198).
+//    out ~117 px up, the shelf is 180; from the branch, 92 up, a jump clears it).
 // Going in or out is an ink fade (SEC.tr, SEC_TR s: the world stands still), then the stage is swapped for the room: the road's
 // enemies and projectiles wait in SEC.stash, the room is its own small scene inside SEC_ROOM (arena = SEC_ROOM, so the camera and the
 // monkey stay inside it; enemy code keeps its usual stage clamps, which the room sits within), drawn by drawSecRoom instead of
@@ -9206,7 +9239,7 @@ const SECRETS={
     foes:()=>[bat(1700),bellMonk(2000),bat(1900)],
     text:['在寒寺聽了三年經，一句也沒聽懂，','倒學會了坐。','坐久了才知道：棍，要拿得起，也要放得下。','——持棍人']},
   3:{name:'河神龕',kind:'ledge',x:500,relic:'seal',sub:'焚天谷 · 秘境',
-    plats:[{l:318,r:405,y:GROUND-92,id:'branch'},{l:452,r:562,y:GROUND-198,id:'shelf'}],mouth:540,
+    plats:[{l:318,r:405,y:GROUND-92,id:'branch'},{l:452,r:562,y:GROUND-180,id:'shelf'}],mouth:540,
     foes:()=>[imp(1700),lavaBeetle(1960),imp(2100)],
     text:['河還在的時候，我把棍埋在崩山下一塊石頭旁。','哪天石頭醒了，就讓它拿去。','我老了，守著這幾座山就好。','——福德']}};
 const secData=(()=>{let d=null;try{d=JSON.parse(store.get(SEC_KEY)||'null');}catch(e){}
@@ -9214,6 +9247,7 @@ const secData=(()=>{let d=null;try{d=JSON.parse(store.get(SEC_KEY)||'null');}cat
   return d&&typeof d==='object'&&!Array.isArray(d)?{found:ok(d.found),read:ok(d.read)}:{found:[],read:[]};})();
 function secSave(){store.set(SEC_KEY,JSON.stringify({v:1,found:secData.found,read:secData.read}));}
 const secCount=()=>secData.found.length;
+const secRunCount=()=>[1,2,3].filter(c=>(((run&&!run.rush&&!run.dojo&&!run.ring?run.secOpen:0)|0)>>c&1)).length;   // 秘境 entered on this 周目 (旅程回顧)
 const secLive=()=>!!run&&!run.rush&&!run.dojo&&!run.ring&&!(window.__bot&&!window.__bot.secrets);
 const secBit=(k,c)=>((((run&&run[k])|0)>>c)&1)===1;
 // the 土地公 tells of a chapter's 秘境 (and the 法寶 pages show its clue) once that boss has fallen on a journey, or from 二周目
@@ -9916,7 +9950,9 @@ function mapDetail(x,y,w,h,c,S){
     let gx=tx+kw+ctx.measureText(n+' / '+R.length).width+16;
     for(const q of R){const has=relicHas(q.id);if(has)relicSeal(gx+9,yy-hs(5),hs(18),q.glyph,9);else{ctx.strokeStyle='rgba(201,191,168,.3)';ctx.setLineDash([3,3]);ctx.strokeRect(gx,yy-hs(14),hs(18),hs(18));ctx.setLineDash([]);ctx.fillStyle='rgba(201,191,168,.35)';ctx.textAlign='center';ctx.fillText('？',gx+hs(9),yy);ctx.textAlign='left';}
       gx+=hs(18)+8;}
-    yy+=lh;}
+    yy+=lh;
+    const SD=SECRETS[c],sf=secData.found.includes(c),sr=secData.read.includes(c),sn=!!S.r&&((S.r.secDone|0)>>c&1)===1;   // 秘境: ever found (and this 周目 cleared)
+    row('秘境',sf?SD.name+(sn?' · 本周目已探':' · 已尋得')+(sr?'　碑：'+SD.text[0]:''):secHint(c)?'？？？ · 土地公說路旁藏著一處':'？？？',sf?'#bcd4ee':'rgba(201,191,168,.6)');}
   else row('墨池',achHas('shade')?'影已歸位':'影子還不肯停下',achHas('shade')?'#e9dfc8':'rgba(201,191,168,.75)');
   const Lp=LORE.filter(l=>l.where===c),ln=Lp.filter(l=>loreHas(l.id)).length;
   const said=ever?'「'+C.last+'」':'';   // the boss's last words once it has fallen
@@ -10489,9 +10525,9 @@ function drawJourney(){const J=journey;if(!J)return;const t=winT,st=run.stats,T=
   const cnt=ease(ap(.5,1.1)),num=v=>String(Math.round(v*cnt));
   ctx.fillStyle='#efe6d2';ctx.font='900 34px '+FONT;ctx.fillText(fmtTime(run.elapsed*cnt),cx+22,cy+98);
   brushLine(cx+22,cy+116,cx+cw-22,1.1,'rgba(217,164,65,.4)');
-  const cells=[['倒下',num(st.deaths)],['識破',num(st.perfect)],['反擊',num(st.counters)],['命中',num(st.hits)],['法寶',relicCount()+' / '+RELICS.length],['百妖錄',loreCount()+' / '+LORE.length]];
-  ctx.textAlign='center';cells.forEach(([l,v],i)=>{const x=cx+70+(i%3)*132,y=cy+146+Math.floor(i/3)*62;
-    ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText(l,x,y);ctx.fillStyle='#efe6d2';ctx.font='900 23px '+FONT;ctx.fillText(v,x,y+28);});
+  const cells=[['倒下',num(st.deaths)],['識破',num(st.perfect)],['反擊',num(st.counters)],['命中',num(st.hits)],['法寶',relicCount()+' / '+RELICS.length],['秘境',secRunCount()+' / 3'],['百妖錄',loreCount()+' / '+LORE.length]];
+  ctx.textAlign='center';cells.forEach(([l,v],i)=>{const x=cx+64+(i%4)*92,y=cy+146+Math.floor(i/4)*62;   // 秘境: the rooms entered on this journey (周目)
+    ctx.fillStyle='#c9bfa8';ctx.font='500 13px '+FONT;ctx.fillText(l,x,y);ctx.fillStyle='#efe6d2';fitText(v,x,y+28,86,22,900);});
   brushLine(cx+22,cy+252,cx+cw-22,1.1,'rgba(217,164,65,.4)');
   // the seal that names the run
   const sk=(t-1.5)/1.3;if(sk>=0&&!J.stamped){J.stamped=true;sfx.buy();}
@@ -11517,7 +11553,9 @@ Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(
 // this 周目's secOpen / secDone bits, whether 秘境 are live here, the prompt on screen), SECRETS, SEC_ROOM (+ door / stele / altar x), secGo('in' | 'out')
 Object.defineProperties(window.__game,{sec:{get:()=>({in:SEC.in,tr:SEC.tr&&{t:SEC.tr.t,dir:SEC.tr.dir},site:SEC.site,room:SEC.room,read:SEC.read,plats:SEC.plats,found:secData.found.slice(),readL:secData.read.slice(),
     open:run?run.secOpen|0:0,done:run?run.secDone|0:0,live:secLive(),prompt:SEC.in?secRoomPrompt():secPrompt()})},
-  SECRETS:{value:SECRETS},SEC_ROOM:{value:{l:SEC_ROOM.l,r:SEC_ROOM.r,door:SEC_DOOR,inX:SEC_IN_X,wake:SEC_WAKE,stele:SEC_STELE,altar:SEC_ALTAR}},secGo:{value:d=>secGo(d)}});
+  SECRETS:{value:SECRETS},SEC_ROOM:{value:{l:SEC_ROOM.l,r:SEC_ROOM.r,door:SEC_DOOR,inX:SEC_IN_X,wake:SEC_WAKE,stele:SEC_STELE,altar:SEC_ALTAR}},secGo:{value:d=>secGo(d)},
+  // the balance bot (secrets=1) starts each sample with no 法寶 and no 秘境 found, in memory and in storage
+  secForget:{value:()=>{relicData.got.length=0;relicData.eq.length=0;relicSave();secData.found.length=0;secData.read.length=0;secSave();}}});
 // 新手教學 hooks: tutorialOff() turns the tutorial off for this page without touching storage (the balance bot calls it)
 Object.defineProperties(window.__game,{tut:{get:()=>TUT},tutorialOff:{value:()=>{tutNoBot=true;tutFinish('quiet');}},tutSkip:{value:()=>tutFinish('skip')},hintQueue:{get:()=>hintQueue.map(q=>hintPlain(q.text))},hintDone:{get:()=>[...hintDone]},
   tutCard:{get:()=>{const T=TUT;if(!T||T.done||T.i<0)return null;const S=TUT_STEPS[T.i];return{id:S.id,ph:T.ph,line:S.line(),sub:S.sub(),gentle:S.gentle(),fb:T.fb&&T.fb.text,soft:T.soft,skip:tutSkipK()};}},tutSteps:{value:TUT_STEPS}});   // perf hooks: automatic quality, pending cache warm-up

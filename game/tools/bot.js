@@ -1,5 +1,5 @@
 // Headless balance/soak test.
-// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [rushng=1] [arena=1] [waves=30] [trial=YYYY-MM-DD] [story=1] [miss=0.15] [ng=1] [shop=0,8,2,…] [states=1] [generic=…]
+// Usage: node game/tools/bot.js <runs> <difficulties e.g. 0,1,2> <reaction jitter multiplier> [rush=1,2,3[,4,g]] [rushng=1] [arena=1] [waves=30] [trial=YYYY-MM-DD] [story=1] [miss=0.15] [ng=1] [shop=0,8,2,…] [states=1] [generic=…] [secrets=1]
 // Requires playwright. Plays full runs with a scripted player and prints win rate, deaths and what hurt the bot.
 // rush=… plays the listed Boss 挑戰 fights (picked through the title menu, like a player would) instead of the story;
 // add story=1 to run both. Boss numbers that the rush menu does not offer are reported and skipped. rushng=1 flips the menu's
@@ -24,6 +24,9 @@
 // timings of the hits they land on the bot.
 // ng=N: plays the journey N times first (upgrades carry over through the save), then measures the (N+1)周目 run: elites and the
 // bosses' 二周目 moves are known (threat models below), and still fall back to the generic rules if renamed.
+// secrets=1: on story runs the bot also opens each chapter's 秘境 the way a player does (震岳 on the 墨痕石壁, standing still behind
+// the 冰簾 and pressing 互動, two jumps up the burnt branch to the cliff cave), clears the room, takes its 法寶, walks out and
+// wears the 法寶 at the next 土地祠 (秘境 ones only: the six road relics stay off). Each sample starts with none found.
 // miss=p: each enemy attack (per wind-up / swing / combo step) and each projectile is overlooked with probability p,
 // like a human misreading a tell. The jitter multiplier alone only delays reactions (dodge timing stays inside the
 // 識破 window), so the bot hardly dies below jitter ~6; miss= adds the attrition that real players suffer.
@@ -40,6 +43,7 @@ const GENERIC=kv.generic?kv.generic.split(','):[]; // e.g. generic=boss,wave: pl
 const MISS=Math.max(0,Math.min(1,parseFloat(kv.miss||'0')||0));
 const NG=Math.max(0,parseInt(kv.ng||'0',10)||0); // ng=1: measure 二周目 story runs (after playing the journey once with the same bot)
 const RUSHNG=kv.rushng==='1'; // rushng=1: Boss 挑戰 in the bosses' 二周目 forms
+const SECR=kv.secrets==='1'; // secrets=1: story runs also walk into each chapter's 秘境, clear it and wear what it gives (default: road only, no 法寶)
 // shrine shopping order (UPG indices): 氣血 first like most players, then 裂地, 棍力, 識破, 筋骨, 葫蘆, 定身, 聚勢, 分身; shop=8,0,2,… overrides
 const PRI=kv.shop?kv.shop.split(',').map(Number):[0,8,2,7,1,4,5,3,6];
 // 百妖擂台 加持 the bot takes first when offered (survival, then damage, then the rest)
@@ -569,7 +573,7 @@ function observe(b){
 }
 
 // ---------------------------------------------------------------- run loops (in page)
-function storyRuns({d,N,SKILL,PRI,NG}){
+function storyRuns({d,N,SKILL,PRI,NG,SECR}){
  const g=__game,out=[];
  if(g.tutorialOff)g.tutorialOff(); // no 新手教學 for the scripted player (it survives the localStorage.clear() below)
  // ng=N: each sample first plays the journey N times (upgrades and 靈蘊 carry over like a player's save), then goes back to the
@@ -578,6 +582,7 @@ function storyRuns({d,N,SKILL,PRI,NG}){
   if(g.mode!=='title')return false;g.press('start');g.release('start');for(let k=0;k<30;k++)g.step(1/60);return g.mode==='play';};
  for(let r=0;r<N;r++){
   try{localStorage.clear();}catch(e){}
+  if(SECR)g.secForget();
   g.press('start');g.release('start');g.newRun(d);
   let res=null;
   for(let c=0;c<=(NG||0);c++){res=cycle();if(!res.won)break;if(c<(NG||0)&&!toNext()){res.won=false;res.fail='ng-continue';break;}}
@@ -599,27 +604,50 @@ function storyRuns({d,N,SKILL,PRI,NG}){
    if(g.bossStarted&&g.mode==='play'){m.bt+=dt;m.cur+=dt;}
    if(g.mode==='clear'||g.mode==='win'){if(m.cur>0){m.bw=m.cur;m.cur=0;}}else if(g.mode==='dead'||!g.bossStarted)m.cur=0;};
   const dt=1/60;
-  const adv=()=>{const P=g.P;const goal=!g.bossStarted?(shopped[g.worldCh+'s']?g.BOSS_TRIGGER+80:g.SHRINE_X):P.x;if(!shopped[g.worldCh+'s']&&Math.abs(P.x-g.SHRINE_X)<50&&!g.bossStarted)return 0;return Math.abs(goal-P.x)<10?0:Math.sign(goal-P.x);};
+  // 秘境 (secrets=1): where to walk (null: the usual road goal) and a short scripted input sequence (macro) at an entrance
+  const SX={in:0,clr:0,got:0,die:0,t:0,giveUp:{},tries:{}};let mac=null;
+  const secGoal=()=>{if(!SECR)return null;const S=g.sec;if(!S)return null;
+   if(S.in){const R=S.room,SR=g.SEC_ROOM;if(!R)return null;if(!R.cleared)return R.woke?null:SR.wake+160;if(R.orb)return R.orb.x;return SR.door;}
+   const s=S.site;if(s&&s.kind==='ledge'&&g.P.plat)return 400;   // back out of the cliff cave: walk off the shelf to the left (walking right goes in again)
+   if(!s||g.bossStarted||((S.done>>s.ch)&1)||SX.giveUp[s.ch])return null;return s.kind==='ledge'?330:s.kind==='wall'&&!s.open?s.x-78:s.x;};
+  const secStep=()=>{const S=g.sec,P=g.P;if(!S)return false;
+   if(S.tr){b.releaseAll();g.step(dt);return true;}
+   if(S.in){SX.t+=dt;const R=S.room;if(R&&R.cleared&&!R.orb&&S.prompt&&S.prompt.k==='out'){b.releaseAll();g.press('interact');g.release('interact');g.step(dt);return true;}return false;}
+   if(mac){const m=mac[0];if(m.f)m.f();m.n=(m.n||m.w||1)-1;if(m.n<=0)mac.shift();if(!mac.length)mac=null;g.step(dt);return true;}
+   const s=S.site,goal=secGoal();if(!s||goal==null)return false;
+   if(Math.abs(P.x-goal)>12||!P.ground||!['idle','run'].includes(P.state))return false;
+   if(g.enemies.some(e=>!e.dead&&e.state!=='dying'&&Math.abs(e.x-P.x)<420))return false;
+   const n=SX.tries[s.ch]=(SX.tries[s.ch]||0)+1;if(n>40){SX.giveUp[s.ch]=1;return false;}
+   b.releaseAll();const pr=(k,w)=>({f:()=>g.press(k),w:w||1}),rl=(k,w)=>({f:()=>g.release(k),w:w||1}),wt=w=>({w});
+   if(s.kind==='wall'&&!s.open){mac=[pr('right',2),rl('right',2),pr('attack',1),rl('attack',13),pr('attack',1),rl('attack',8),pr('heavy',3),rl('heavy',60)];}
+   else if(S.prompt){mac=[pr('interact',1),rl('interact',2)];}
+   else if(s.kind==='fall'){mac=[wt(30)];}
+   else if(s.kind==='ledge'){mac=[pr('jump',4),rl('jump',50),pr('jump',1),pr('right',5),rl('jump',60),rl('right',2)];}
+   g.step(dt);return true;};
+  const adv=()=>{const sg=secGoal();if(sg!=null){const P=g.P;return Math.abs(sg-P.x)<10?0:Math.sign(sg-P.x);}
+   const P=g.P;const goal=!g.bossStarted?(shopped[g.worldCh+'s']?g.BOSS_TRIGGER+80:g.SHRINE_X):P.x;if(!shopped[g.worldCh+'s']&&Math.abs(P.x-g.SHRINE_X)<50&&!g.bossStarted)return 0;return Math.abs(goal-P.x)<10?0:Math.sign(goal-P.x);};
   while(steps<60*60*20){
    steps++;t+=dt;
    b.observe();track();
    const P=g.P,m=g.mode;
    if(m==='win')break;
    if(m==='story'){b.tick(dt);g.press('start');g.release('start');g.step(dt);continue;}
-   if(m==='dead'){b.tick(dt);if(g.deadT>1.3){deaths[g.worldCh]++;if(g.bossStarted)bossDeaths[g.worldCh]++;else if(g.sub&&g.sub.on)subDeaths[g.worldCh]++;g.press('start');g.release('start');}g.step(dt);if(deaths[1]+deaths[2]+deaths[3]>40){fail='deaths';break;}continue;}
+   if(m==='dead'){mac=null;b.tick(dt);if(g.deadT>1.3){if(SECR&&g.sec.in)SX.die++;deaths[g.worldCh]++;if(g.bossStarted)bossDeaths[g.worldCh]++;else if(g.sub&&g.sub.on)subDeaths[g.worldCh]++;g.press('start');g.release('start');}g.step(dt);if(deaths[1]+deaths[2]+deaths[3]>40){fail='deaths';break;}continue;}
    if(m==='clear'){b.tick(dt);g.step(dt);if(steps%30===0){g.press('start');g.release('start');}continue;}
    if(g.shopOpen){b.tick(dt);
+    if(SECR)for(const id of ['knife','seal','mat']){const r=g.relic;if(r.got.includes(id)&&!r.eq.includes(id)&&r.eq.length<r.slots)g.relicToggle(id);}
     let bought=true;while(bought){bought=false;for(const i of PRI){const it=g.UPG[i];const lv=g.run.up[it.id]||0;const c=Math.round(it.cost*(1+lv*.8));if(lv<it.max&&g.run.ess>=c){g.buy(i);bought=true;break;}}}
     g.closeShop();b.forget();g.step(dt);continue;}
    const E=g.enemies.filter(e=>!e.dead&&e.state!=='dying'&&!e.held&&e.state!=='lair');
    if(!g.bossStarted&&Math.abs(P.x-g.SHRINE_X)<50&&!shopped[g.worldCh+'s']&&E.every(e=>Math.abs(e.x-P.x)>500)&&['idle','run'].includes(P.state)){shopped[g.worldCh+'s']=1;b.releaseAll();g.openShop(1);g.step(dt);continue;}
+   if(SECR&&m==='play'){const S=g.sec,was=SX.st;SX.st=S.in?(S.room&&S.room.cleared?2:1):0;if(SX.st===1&&!was)SX.in++;if(SX.st===2&&was===1)SX.clr++;if(secStep())continue;}
    b.tick(dt,adv);
    if(steps%300===0){if(Math.abs(P.x-lastX)<5&&E.length===0&&!g.bossStarted)stuckT++;else stuckT=0;lastX=P.x;if(stuckT>6){fail='stuck@'+Math.round(P.x);break;}}
    g.step(dt);
   }
   b.releaseAll();
   return {hits:b.hits,shits:b.shits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout':null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],ud1:subDeaths[1],ud2:subDeaths[2],ud3:subDeaths[3],uhits:b.uhits,
-   ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),ess:g.run?g.run.ess:0,ch:g.worldCh,ng:g.run?g.run.ng||0:0,stats:b.stats,errs:[...b.errs],M};
+   ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),sec:SECR?{in:SX.in,clr:SX.clr,die:SX.die,t:Math.round(SX.t),got:g.relic.got.filter(id=>['knife','mat','seal'].includes(id)).length,eq:g.relic.eq.join('+')}:null,ess:g.run?g.run.ess:0,ch:g.worldCh,ng:g.run?g.run.ng||0:0,stats:b.stats,errs:[...b.errs],M};
  }
 }
 // Pick a Boss 挑戰 entry through the title menu (fresh page: menu cursor on 開始旅程, rush cursor on the first boss, difficulty 修行).
@@ -743,15 +771,16 @@ async function freshPage(b,errs){
  await pg.reload();await pg.waitForTimeout(800);
  await pg.evaluate(()=>__game.halt());
  await pg.evaluate(installBot,{generic:GENERIC,miss:MISS});
+ if(SECR)await pg.evaluate(()=>{window.__bot.secrets=true;});
  return pg;
 }
 (async()=>{
  const b=await chromium.launch();const errs=[],botErrs=new Set();
- console.log(`runs ${N}  jitter ${SKILL}${MISS?'  miss '+MISS:''}${NG?'  story at '+(NG+1)+'周目 (ng='+NG+')':''}`);
+ console.log(`runs ${N}  jitter ${SKILL}${MISS?'  miss '+MISS:''}${SECR?'  with 秘境':''}${NG?'  story at '+(NG+1)+'周目 (ng='+NG+')':''}`);
  if(STORY){
   const pg=await freshPage(b,errs);
   for(const d of DIFFS){
-   const res=await pg.evaluate(storyRuns,{d,N,SKILL,PRI,NG});
+   const res=await pg.evaluate(storyRuns,{d,N,SKILL,PRI,NG,SECR});
    res.forEach(r=>r.errs.forEach(e=>botErrs.add(e)));
    const w=res.filter(r=>r.won).length,avg=k=>avgOf(res,k);
    console.log(hitsLine(res));
@@ -760,6 +789,7 @@ async function freshPage(b,errs){
    const mAvg=(c,k)=>(res.reduce((a,r)=>a+r.M[c][k],0)/Math.max(1,res.length));
    console.log('  per ch: '+[1,2,3].map(c=>`ch${c} stage hits ${mAvg(c,'sh').toFixed(1)} (dmg ${mAvg(c,'sd').toFixed(0)}) | boss hits ${mAvg(c,'bh').toFixed(1)} (dmg ${mAvg(c,'bd').toFixed(0)}) fight ${mAvg(c,'bw').toFixed(1)}s (all tries ${mAvg(c,'bt').toFixed(1)}s)`).join('  ;  ')+`  heals ${avgOf(res.map(r=>({h:r.stats.heal})),'h')}`);
    console.log('  頭目: '+[1,2,3].map(c=>`ch${c} hits ${mAvg(c,'uh').toFixed(1)} (dmg ${mAvg(c,'ud').toFixed(0)}) fight ${mAvg(c,'uw').toFixed(1)}s (all tries ${mAvg(c,'ut').toFixed(1)}s) deaths ${avgOf(res,'ud'+c)}`).join('  ;  '));
+   if(SECR)console.log('  秘境: entered '+avgOf(res.map(r=>r.sec),'in')+' / cleared '+avgOf(res.map(r=>r.sec),'clr')+' per run, 法寶 got '+avgOf(res.map(r=>r.sec),'got')+' / 3, deaths inside '+avgOf(res.map(r=>r.sec),'die')+', time inside '+avgOf(res.map(r=>r.sec),'t')+'s, worn at the end: '+[...new Set(res.map(r=>r.sec.eq||'—'))].join(' | '));
    console.log(`diff ${d}: win ${w}/${res.length}  avgTime ${avg('t')}s  deaths ${avg('deaths')} (ch1 ${avg('d1')}, ch2 ${avg('d2')}, ch3 ${avg('d3')}; boss1 ${avg('bd1')}, boss2 ${avg('bd2')}, boss3 ${avg('bd3')})  ups ${avg('ups')}  ${spiritSummary(res)}  fails:`,[...new Set(res.filter(r=>r.fail).map(r=>r.fail))].join(','));
   }
   await pg.close();

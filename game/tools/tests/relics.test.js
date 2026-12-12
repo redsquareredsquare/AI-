@@ -191,9 +191,10 @@ H.test(async t=>{
     t.ok(await G(pg,()=>!!__game.relic.trial),'C: 爐心壇 trial starts');
     t.ok(await winTrial(pg),'C: 爐心壇 waves beaten (燼星 included)');
     for(let i=0;i<20&&!(await G(pg,()=>__game.relic.got.includes('coal')));i++)await step(pg,10);
-    t.ok(await G(pg,()=>__game.relic.got.length===6),'C: all six relics found');
+    t.ok(await G(pg,()=>__game.relic.got.length===6),'C: all six road relics found');
     await step(pg,30);await t.shot(pg,'card_coal');
-    t.ok(await G(pg,()=>JSON.parse(localStorage.getItem('gunpo-ach')).u.includes('relics')),'C: achievement 囊括山河 unlocked');
+    const a6=await G(pg,()=>{const A=__game.ACH.find(a=>a.id==='relics');return{u:JSON.parse(localStorage.getItem('gunpo-ach')).u.includes('relics'),goal:A.goal,prog:A.prog(),cond:A.cond};});
+    t.ok(!a6.u&&a6.goal===9&&a6.prog===6&&a6.cond.includes('9'),'C: 囊括山河 now asks for all nine (the three 秘境 ones too): 6 / 9 '+JSON.stringify(a6));
     // equip 涸河瓢 + 不熄炭 (keyboard; ↓ arrows always work in menus)
     await step(pg,300);await G(pg,()=>{__game.P.inv=0;});await holdAll(pg);await place(pg,100);await tap(pg,'KeyF');await tap(pg,'ArrowRight');
     for(let i=0;i<4;i++)await tap(pg,'ArrowDown');await tap(pg,'Enter');await tap(pg,'ArrowDown');await tap(pg,'Enter');
