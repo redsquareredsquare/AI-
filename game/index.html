@@ -1538,6 +1538,7 @@ function press(k){
   if(k==='pause'){togglePause();return;}
   if(paused){pauseInput(k);return;}
   if(ringPick){ringPickInput(k);return;}   // 百妖擂台 加持 choice
+  if(bossIn&&mode==='play'){if(INTRO_SKIP.includes(k))bossInSkip();if(!HOLD_DIRS.includes(k))return;}   // 13b: during a boss entrance a press only skips it (once seen); directions stay held
   if(k==='heavy'&&SET.hold&&mode==='play'&&P){   // 蓄力方式「切換」: a second tap lets go
     if(heavyLatch){heavyLatch=null;held.heavy=false;return;}
     if(P.ground)heavyLatch={t:clock,t0:clock,seen:false};}
@@ -2316,7 +2317,7 @@ function subHit(e){
   return e.t>=e.w&&e.t<e.w+m.on?subBox(e,m.box,m.dmg):null;
 }
 function resetWorld(cp){
-  proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];rageFx=null;banner=null;cine=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;hsEase=0;hsHold=false;slowDip=0;slowTo=1;shDir=null;zPush=null;grpK={n:0,t:-9};
+  proj=[];parts=[];texts=[];decals=[];clones=[];spiritFx=[];ripples=[];rageFx=null;banner=null;cine=null;bossIn=null;finShot=null;subtitle=null;hitstop=0;timeScale=1;slowT=0;shake=0;zoom=1;zoomT=1;zoomTimer=0;zoomFocus=null;hsEase=0;hsHold=false;slowDip=0;slowTo=1;shDir=null;zPush=null;grpK={n:0,t:-9};
   arena=null;bossStarted=false;boss=null;hintMsg=null;hintQueue=[];worldCh=run.ch;TUT=null;tutAfter=0;subE=null;subOn=false;subHeld=[];midLit=false;subWall=0;
   applyStats();relicReset();secReset();impact=null;
   if(cp==='rush'){P=newPlayer(ARENA.l+200);enemies=[];shrineLit=true;if(run.carry){P.hp=run.carry.hp;P.gourd=run.carry.gourd;P.focus=run.carry.focus;P.soul=run.carry.soul||0;run.carry=null;}else run.elapsed=0;if(run.trial&&run.trial.nogourd)P.gourd=0;camX=clamp(P.x-W*.38,0,WORLD-W);fadeIn=1;startBoss();return;}
@@ -2332,8 +2333,7 @@ function startBoss(){
   bossStarted=true;bossSip=false;arena=ARENA;if(run)run.bossTaken0=run.stats.taken||0;hintMsg=null;hintQueue=[];
   enemies.forEach(e=>{if(!e.dead&&e.x<arena.l+40){burst(e.x,e.y-30,20,'#3c3f44',160,.8);e.dead=true;e.t=0;}});
   boss=worldCh===1?makeBoss(3300):worldCh===2?makeCrane(3300):worldCh===4?makeShade(3260):makeGolem(3300);enemies.push(boss);
-  startCine(CH[worldCh].boss,CH[worldCh].bossSub,worldCh);if(worldCh===2)sfx.screech();else if(worldCh===4)sfx.mind();else sfx.roar();sfx.gong();shake=worldCh===4?5:10;kickZoom(1.12,1.6,{x:boss.x,y:GROUND-(worldCh===4?80:110)});
-  bossSay(boss,0);
+  sfx.gong();bossInStart(boss,worldCh,{card:[CH[worldCh].boss,CH[worldCh].bossSub],say:true});   // 13b: the entrance (bossIn) brings the card, the cry and the first line
 }
 function startOrRetry(){
   if(mode==='dead'&&deadT>1.2){if(run.ring)restartRing();else if(run.rush)restartChallenge();else startPlay(checkpoint);}
@@ -2382,7 +2382,7 @@ function hintVerbs(){
   if(ST.thrust)hint('thrust',()=>dev()==='touch'?'戳棍：按住 '+tutK('heavy')+' 往下滑，放開戳出；戳後按 '+tutK('attack')+' 接旋棍':'戳棍：按住 '+tutK('down')+' 再'+hk()+'，'+rel()+' 戳出；戳後按 '+tutK('attack')+' 接旋棍',{done:()=>P.state==='sweep'});
 }
 function hintTick(dt){
-  const free=!banner&&!tutBusy()&&!relicCard&&(!bossStarted||(!cine&&!subtitle&&boss&&!boss.dead&&boss.state!=='dying'));
+  const free=!banner&&!bossIn&&!tutBusy()&&!relicCard&&(!bossStarted||(!cine&&!subtitle&&boss&&!boss.dead&&boss.state!=='dying'));
   let top=0;for(const q of hintQueue)top=Math.max(top,q.pri);
   if(hintMsg){if(!relicCard&&!banner)hintMsg.life-=dt;const age=hintMsg.max-hintMsg.life;
     if(hintMsg.life>.4&&age>1&&((hintMsg.done&&hintMsg.done())||(top>hintMsg.pri&&age>1.6)))hintMsg.life=.4;   // done it, or something more pressing is waiting
@@ -2775,7 +2775,7 @@ function damageEnemy(e,hb,mult,ox,main){
 function killEnemy(e){
   if(isSub(e)){const D=SUB_DEF[e.type];subtitle={text:D.name+'：「'+D.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;e.air=0;timeScale=.25;slowDip=.35;slowTo=.35;slowT=.9;finalBlow(e,.8);buzz('kill');cue(e,e.type==='toad'?'tremor':'roar');shake=12;
     kickZoom(1.14,1.6,{x:e.x,y:GROUND-90});flashFx=.2;proj=proj.filter(p=>!p.sub);{const kb=enemyBox(e);impactFx(e.x,kb.y+kb.h*.45,'kill',e.x>P.x?1:-1);}return;}   // the 頭目 sinks into ink (subCommon 'dying'), then subDefeated
-  if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];if(!run.ring)subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.25;slowDip=.35;slowTo=.3;slowT=1.2;finalBlow(e,1);buzz('kill');if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
+  if(isBoss(e)){const bc=CH[BOSS_CH[e.type]];if(!run.ring)subtitle={text:bc.boss+'：「'+bc.last+'」',life:4.2};e.state='dying';e.t=0;e.frozen=0;timeScale=.25;slowDip=.35;slowTo=.3;slowT=1.2;finalBlow(e,1);finShotStart(e);buzz('kill');if(e.type==='crane')sfx.screech();else if(e.type==='shade')sfx.mind();else sfx.roar();shake=14;
     kickZoom(1.18,2,{x:e.x,y:GROUND-100});flashFx=.24;proj=proj.filter(p=>p.kind==='quake');e.hasBlade=true;e.rolling=false;
     {const kb=enemyBox(e);impactFx(e.x,kb.y+kb.h*.45,'kill',e.x>P.x?1:-1);}return;}
   e.dead=true;e.state='dead';e.t=0;sfx.puff();burst(e.x,e.y-30,14,'#3c3f44',200,.9,400);{const kb=enemyBox(e);inkBurst(e.x,kb.y+kb.h*.5,10,260,11);wisps(e.x,kb.y+kb.h,6,kb.w*.4);}inkSplat(e.x,7);P.focus=Math.min(3,P.focus+.3*ST.focus);gainEss(e);unlockLore(e.type);
@@ -3853,6 +3853,7 @@ function update(rdt){
   if(slowT>0){slowT-=rdt;if(slowT<=0){timeScale=1;slowDip=0;}}
   if(banner){banner.life-=rdt;if(banner.life<=0)banner=null;}
   if(cine){cine.t+=rdt;if(cine.t>=cine.dur)cine=null;}
+  if(finShot){finShot.t+=rdt;if(finShot.t>=finShot.dur)finShot=null;}   // 13b 終結特寫 runs on real time, through the slow motion and the hitstop
   if(rageFx){rageFx.t+=rdt;if(!boss||boss.dead||boss.state==='dying'){rageFx.out=(rageFx.out||0)+rdt;if(rageFx.out>1.2)rageFx=null;}}   // the changed arena fades once the boss falls
   hintTick(rdt);   // hints queue up behind banners, the 新手教學 cards and boss lines
   if(TUT||tutAfter>0)tutTick(rdt);
@@ -3862,6 +3863,7 @@ function update(rdt){
   if(mode==='dead')deadT+=rdt;
   if(mode==='win'||mode==='clear')winT+=rdt;
   if(SEC.tr){secTrTick(rdt);return;}   // 秘境: the ink closes over the screen, the world holds still
+  if(bossIn){bossInTick(rdt);return;}   // 13b 妖王登場: the world holds still while the boss makes its entrance
   // hitstop: a hard freeze; a heavy's last HS_TAIL s of it is an ease-out (the fight comes back at 40 %, then 75 %, of speed) and
   // only the time the world lost is taken off, so the fight ends up exactly as far behind real time as the plain freeze left it
   let hsR=1;hsHold=false;
@@ -3891,7 +3893,7 @@ function update(rdt){
     else if(!e.whiff&&overlap(hb,playerBox())){if(hurtPlayer(hb.dmg,e.x)||(P.state==='dodge'&&P.t<.28))e.whiff=true;}
   }
   enemies=enemies.filter(e=>!(e.dead&&e.alpha<=0&&!isBoss(e)));
-  updateNg(dt);updateProj(dt);updateSpiritFx(dt);if(worldCh===4)mindTick(dt);relicTick(dt);secTick(dt);
+  subInTick();updateNg(dt);updateProj(dt);updateSpiritFx(dt);if(worldCh===4)mindTick(dt);relicTick(dt);secTick(dt);
   if(run.dojo)dojoTick(dt);
   if(run.ring)ringTick(dt);
   if(boss){if(boss.hpLag===undefined)boss.hpLag=boss.hp;boss.lagHold=Math.max(0,(boss.lagHold||0)-dt);if(boss.hp>=boss.hpLag)boss.hpLag=boss.hp;else if(boss.lagHold<=0)boss.hpLag=Math.max(boss.hp,boss.hpLag-boss.maxHp*.3*dt);}
@@ -6716,8 +6718,8 @@ function subLandMark(x,k,r,col){ctx.save();ctx.globalAlpha=.25+.45*k;ctx.fillSty
   ctx.strokeStyle=col;ctx.lineWidth=2;ctx.setLineDash([10,7]);ctx.lineDashOffset=-clock*30;ctx.beginPath();ctx.ellipse(x,GROUND+3,r,r*.1+3,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.restore();}
 function axePose(e){
   const st=e.state,t=e.t,w=e.w,E=ease(clamp(t/w,0,1)),o={a:-2.05,fs:1,hx:12,hy:-46,lean:0,cr:0,lift:-1,hold:1};
-  if(st==='lair'){o.a=1.45;o.hx=18;o.hy=-30;o.lean=.1;o.cr=4;}
-  else if(st==='intro'){const u=ease(clamp(t/1,0,1));o.a=1.45-3.5*u;o.hx=18-6*u;o.hy=-30-16*u;}
+  if(st==='lair'){o.a=.55;o.hx=18;o.hy=-30;o.lean=.1;o.cr=4;}   // 13b: the axe's bit rests sunk in a stump in front of him (subStump)
+  else if(st==='intro'){const u=ease(clamp((t-.06)/.94,0,1));o.a=.55-2.6*u;o.hx=18-6*u;o.hy=-30-16*u;}
   else if(st==='chop'||st==='rush'){if(t<w){o.a=-2.05-.8*E;o.lean=-.14*E;o.hx=6;o.hy=-50-12*E;}
     else{const u=ease(clamp((t-w)/.07,0,1));o.a=-2.85+3.3*u;o.lean=-.14+.4*u;o.cr=18*u;o.hx=6+18*u;o.hy=-62+34*u;}}
   else if(st==='recover'&&(e.lastAtk==='chop'||e.lastAtk==='rush')){const u=ease(clamp((t/e.rec-.5)/.5,0,1));o.a=.45-2.5*u;o.lean=.26*(1-u);o.cr=18*(1-u);o.hx=24-12*u;o.hy=-28-18*u;}
@@ -8359,7 +8361,7 @@ function ringSpawn(q){
 function ringBoss(c,x){   // the chapter's boss at reduced health (more each time it comes back), with no lines
   const n=RING.wave,e=(c===1?makeBoss:c===2?makeCrane:makeGolem)(x);e.hp=e.maxHp=Math.round(e.maxHp*Math.min(1.1,.35+.015*n));
   e.said2=1;e.face=x<P.x?1:-1;e.ring=1;boss=e;bossStarted=true;enemies.push(e);
-  startCine(CH[c].boss,'擂台首領 · 第 '+n+' 陣',c);sfx.gong();if(c===2)sfx.screech();else sfx.roar();shake=8;kickZoom(1.08,1.2,{x:e.x,y:GROUND-110});}
+  sfx.gong();bossInStart(e,c,{short:true,card:[CH[c].boss,'擂台首領 · 第 '+n+' 陣']});}
 function ringNext(){
   const R=RING;if(R.pickDue){R.pickDue=false;if(ringOpenPick())return;}
   const n=++R.wave,c=ringCh(n);R.q=ringPlan(n);R.ph='fight';R.t=0;R.spawnT=0;R.kind=ringKind(n);
@@ -9649,6 +9651,188 @@ function drawCineCard(){
   if(sa>0&&cine.sub){ctx.globalAlpha=a*sa;ctx.font='500 '+(cine.small?13:15)+'px '+FONT;ctx.fillStyle=cine.ch===4?'#3a1614':'#d9a441';ctx.fillText(cine.sub,cx,top+n*gap+40);}
   ctx.restore();
 }
+// ---- 13b 演出 (presentation only: nothing here moves a fighter's position in the fight, a hitbox, an i-frame or an AI clock) ----
+// 妖王登場: startBoss (and an 擂台 boss) opens with a short staged entrance while the world holds still (bossIn): the player stands
+// (presses are swallowed, held directions stay held), the boss's own 'intro' clock does not start, enemies, projectiles and the
+// journey clock wait, the camera pans to the boss behind letterbox bars and back. The name card starts near the climax and runs on
+// into the boss's ordinary 'intro' beat, so the fight opens exactly as before, only later. The whole entrance plays the first time a
+// boss is met; once seen (gunpo-intro = {"boss1":1,…}) an attack / confirm press skips it. Once seen,
+// Boss 挑戰, 擂台, 今日試煉 and 二周目 play the short cut (the climax only), and so does a retry in the same journey (心猿, met only
+// in 挑戰, still plays its whole entrance the first time). __game.skipIntro = true restores the instant start (test hook).
+const INTRO_KEY='gunpo-intro',INTRO_SKIP=['attack','heavy','jump','start','interact'];
+function introSeen(){try{const o=JSON.parse(store.get(INTRO_KEY)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}catch(e){return {};}}
+function introMark(id){const o=introSeen();if(o[id]===1)return;o[id]=1;store.set(INTRO_KEY,JSON.stringify(o));}
+let bossIn=null,introOff=false,binRun=null,binRunSeen={};   // binRunSeen: entrances seen in this journey (a retry plays the short cut); never saved
+const BIN={1:{land:1.15,roar:1.35},2:{land:1.35,roar:1.45},3:{land:1.5,roar:1.6},4:{land:1.4,roar:1.45}};   // the climax (s into the full entrance)
+const bossCry=ch=>{if(ch===2)sfx.screech();else if(ch===4)sfx.mind();else sfx.roar();};
+function bossInStart(e,ch,o){
+  if(introOff){startCine(o.card[0],o.card[1],ch);bossCry(ch);shake=ch===4?5:10;kickZoom(1.12,1.6,{x:e.x,y:GROUND-(ch===4?80:110)});if(o.say)bossSay(e,0);return;}
+  if(binRun!==run){binRun=run;binRunSeen={};}
+  const id='boss'+ch,B=BIN[ch]||BIN[1],seen=introSeen()[id]===1,short=!!(seen&&(o.short||(run&&(run.rush||run.ring||run.trial||run.ng)))||binRunSeen[id]),t0=short?B.land-.35:0,A=arena||{l:0,r:WORLD};
+  bossIn={e,ch,id,card:o.card,say:!!o.say,t:t0,t0,end:B.land+(short?.55:.95),short,skip:seen,x0:camX,cam:clamp(e.x-W*.75,A.l-20,WORLD-W),
+    cineAt:short?t0:B.land-.2,did:{},fx:[],f:P.x<e.x?-1:1,seed:rnd(0,9)};
+  chargeStop();heavyLatch=null;for(const k in held)if(!HOLD_DIRS.includes(k))held[k]=false;clearBuf();
+  Object.assign(P,{state:'idle',t:0,vx:0,vy:0,y:GROUND,ground:true,charge:0,face:e.x>P.x?1:-1});
+}
+function bossInEvents(skip){const b=bossIn,B=BIN[b.ch]||BIN[1],e=b.e,t=b.t,d=b.did;
+  if(!d.cine&&t>=b.cineAt){d.cine=1;startCine(b.card[0],b.card[1],b.ch);}
+  if(!d.land&&t>=B.land){d.land=1;if(!skip)binLand(b);}
+  if(!d.roar&&t>=B.roar){d.roar=1;bossCry(b.ch);duck(.45,1.6);shake=Math.max(shake,b.ch===4?5:10);kickZoom(1.12,1.4,{x:e.x,y:GROUND-(b.ch===4?80:110)});if(b.say)bossSay(e,0);}}
+function binLand(b){const e=b.e,lo=SET.fx?1:.5;
+  if(b.ch===1){sfx.boom();shake=Math.max(shake,8);burst(e.x,GROUND-6,Math.round(26*lo),'#6b6050',260,.7,700);ring(e.x,GROUND,170,'rgba(200,190,170,.75)');b.needle=1;}
+  else if(b.ch===2){ring(e.x,GROUND,190,'rgba(215,240,250,.85)');for(let i=0;i<40*lo;i++){const s=i%2?1:-1;b.fx.push({k:'f',x:e.x+s*rnd(10,60),y:GROUND-rnd(10,150),vx:s*rnd(260,620),vy:rnd(-60,40),g:40,life:rnd(.6,1.1),max:1.1,r:rnd(1.5,3.2)});}}
+  else if(b.ch===3){sfx.boom();shake=Math.max(shake,10);burst(e.x,GROUND-40,Math.round(40*lo),'#ffb060',380,.7,500);ring(e.x,GROUND,180,'rgba(255,140,60,.85)');
+    for(let i=0;i<14*lo;i++)b.fx.push({k:'c',x:e.x+rnd(-70,70),y:GROUND-rnd(0,40),vx:rnd(-260,260),vy:-rnd(200,520),g:1300,life:rnd(.6,1),max:1,r:rnd(4,9),rot:rnd(0,6),vr:rnd(-9,9),col:i%3?'#2a1712':'#5a2a1a'});}
+  else{ripple(e.x,90,1.4);ring(e.x,GROUND,140,'rgba(184,50,42,.7)');}}
+function binEmit(b,rdt){const e=b.e,t=b.t,B=BIN[b.ch],lo=SET.fx?1:.4,n=r=>{let c=r*rdt*lo;let k=Math.floor(c);if(Math.random()<c-k)k++;return k;};
+  if(b.ch===1&&b.needle&&t<B.land+.9){for(let i=n(70);i--;)b.fx.push({k:'n',x:camX+rnd(-20,W+20),y:rnd(-30,40),vx:rnd(-40,20),vy:rnd(50,120),g:50,life:rnd(1.4,2.2),max:2.2,r:rnd(5,9),rot:rnd(0,6),vr:rnd(-4,4)});}
+  else if(b.ch===2){for(let i=n(t<B.land?90:40);i--;)b.fx.push({k:'f',x:camX+rnd(-160,W),y:rnd(-30,0),vx:rnd(40,110),vy:rnd(110,200),g:0,life:3.2,max:3.2,r:rnd(1.2,3)});}
+  else if(b.ch===3&&t<B.land){const w=20+120*ease(t/.5);for(let i=n(50);i--;)b.fx.push({k:'e',x:e.x+rnd(-w,w),y:GROUND-2,vx:rnd(-20,20),vy:-rnd(90,240),g:-30,life:rnd(.6,1.1),max:1.1,r:rnd(1.5,3)});}
+  else if(b.ch===4&&t<B.land){const hx=binHead(b);for(let i=n(40);i--;)b.fx.push({k:'d',x:hx+rnd(-30,30),y:GROUND,vx:rnd(-8,8),vy:-rnd(30,90),g:0,life:rnd(.5,.9),max:.9,r:rnd(1.5,3.5)});}}
+const binHead=b=>P.x+(b.e.x-P.x)*ease(clamp(b.t/.9,0,1));   // 心猿: how far the ink has run from the player's shadow
+function bossInTick(rdt){const b=bossIn;b.t+=rdt;bossInEvents(false);
+  const u=b.t-b.t0,D=b.end-b.t0,pi=Math.min(.6,D*.3),po=Math.min(.55,D*.32),A=arena||{l:0,r:WORLD},fol=clamp(P.x-W*.4+P.face*40,A.l-20,A.r+20-W);
+  camX=u<pi?b.x0+(b.cam-b.x0)*ease(u/pi):D-u<po?fol+(b.cam-fol)*ease((D-u)/po):b.cam;
+  binEmit(b,rdt);
+  for(const p of b.fx){p.vy+=p.g*rdt;p.x+=p.vx*rdt;p.y+=p.vy*rdt;p.life-=rdt;if(p.vr)p.rot+=p.vr*rdt;}keepLive(b.fx,500);
+  for(const p of parts){if(p.type==='ring'||p.type==='orb'){p.life-=rdt;continue;}p.vy+=(p.g||0)*rdt;p.x+=p.vx*rdt;p.y+=p.vy*rdt;p.life-=rdt;}keepLive(parts,PARTS_CAP);
+  for(const t of texts){t.y+=t.vy*rdt;t.vy*=.95;t.life-=rdt;}keepLive(texts,TEXTS_CAP);
+  shake*=Math.pow(.02,rdt);
+  if(b.t>=b.end)bossInEnd();}
+function bossInEnd(){const b=bossIn;b.t=Math.max(b.t,b.end);bossInEvents(true);introMark(b.id);binRunSeen[b.id]=1;if(b.ch===4)b.e.binMirror=1;bossIn=null;clearBuf();}
+function bossInSkip(){if(!bossIn||!bossIn.skip)return false;const A=arena||{l:0,r:WORLD};camX=clamp(P.x-W*.4+P.face*40,A.l-20,A.r+20-W);bossInEnd();return true;}
+// the boss during its entrance (world space, called instead of drawEnemy); temporary draw-only changes are put back at once
+function bossInDraw(e){const b=bossIn,t=b.t,B=BIN[b.ch],f=b.f;
+  if(b.ch===1){   // 蒼牙狼王: on the far ridge against the light, then one leap down onto the arena
+    const t1=.45,k=clamp((t-t1)/(B.land-t1),0,1),xr=e.x-f*170,yr=GROUND-190,x=xr+(e.x-xr)*k,y=yr+(GROUND-yr)*k*k-Math.sin(k*Math.PI)*90,s=.5+.5*k,rot=k>0&&k<1?f*(.25-.6*k):0;
+    if(k<1){ctx.save();glowSpr(xr,yr-50,90,'240,210,170',.35*(1-k));ctx.restore();}
+    ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(s,s);ctx.translate(-e.x,-e.y);const a0=e.alpha;if(k<1)e.alpha=.88+.12*k;try{drawEnemy(e);}finally{e.alpha=a0;ctx.restore();}
+    if(t>=B.roar)binHowl(e.x+e.face*46,GROUND-122,t-B.roar,'240,210,170');}
+  else if(b.ch===2){   // 玄鶴禪仙: down through the falling frost, wings beating, then a sweep that throws the frost out
+    const k=ease(clamp(t/B.land,0,1)),yo=-(1-k)*430,y0=e.y,a0=e.anim;e.y=GROUND+yo;e.anim=t*1.6;try{drawEnemy(e);}finally{e.y=y0;e.anim=a0;}
+    const w=t-B.land;if(w>=0&&w<.6){const q=w/.6;ctx.save();ctx.lineCap='round';for(const s of [-1,1]){ctx.strokeStyle=`rgba(225,244,252,${.8*(1-q)})`;ctx.lineWidth=10*(1-q)+2;ctx.beginPath();ctx.ellipse(e.x,GROUND-90,60+q*300,40+q*90,0,s>0?-1.2:Math.PI+.2,s>0?-.2:Math.PI+1.2);ctx.stroke();}ctx.restore();}}
+  else if(b.ch===3){   // 熔山魔君: a fissure glows open, the body rises out of the magma and its rock plates fly in to close over it
+    const fk=ease(t/.5),fw=20+140*fk,rk=ease(clamp((t-.45)/(B.land-.45),0,1)),yo=(1-rk)*250;
+    binFissure(e.x,fw,t<B.land?1:Math.max(0,1-(t-B.land)/.8));
+    ctx.save();ctx.beginPath();ctx.rect(e.x-320,-60,640,GROUND+3+60);ctx.clip();ctx.translate(0,yo);try{drawEnemy(e);}finally{ctx.restore();}
+    binPlates(e,t,B.land);}
+  else{   // 心猿: ink runs out of the player's own shadow, pools, and the player's mirror image stands up out of it
+    binTendril(b);const pk=ease(clamp((t-.6)/.6,0,1));
+    if(pk>0){ctx.save();ctx.fillStyle='rgba(10,9,12,.6)';ctx.beginPath();ctx.ellipse(e.x,GROUND+4,Math.max(1,95*pk),Math.max(1,11*pk),0,0,Math.PI*2);ctx.fill();ctx.restore();}
+    const mk=ease(clamp((t-.7)/(B.land-.7),0,1));if(mk>0)binMirror(e,mk,t>=B.land?clamp((t-B.land)/.15,0,1):0);}}
+function binHowl(x,y,u,col){if(u>1)return;ctx.save();ctx.lineCap='round';for(let i=0;i<3;i++){const q=(u-i*.22)/.6;if(q<=0||q>=1)continue;const r=30+q*260,a=1-q;
+  ctx.strokeStyle=`rgba(14,10,8,${a*.35})`;ctx.lineWidth=10*a+2;ctx.beginPath();ctx.arc(x,y,r,-1.1,.2);ctx.stroke();
+  ctx.strokeStyle=`rgba(${col},${a*.7})`;ctx.lineWidth=2.5*a+1;ctx.beginPath();ctx.arc(x,y,r*.98,-1.05,.15);ctx.stroke();}ctx.restore();}
+function binFissure(x,w,a){if(a<=0)return;ctx.save();ctx.globalAlpha=a;glowSpr(x,GROUND,w*1.1,'255,120,40',.55);
+  for(let pass=0;pass<2;pass++){ctx.strokeStyle=pass?'rgba(255,220,140,.95)':'rgba(255,110,40,.9)';ctx.lineWidth=pass?1.6:5;ctx.beginPath();
+    for(let i=0;i<=12;i++){const u=i/12-.5,xx=x+u*2*w,yy=GROUND+2+(i%2?3:-1)+Math.sin(i*2.7)*2;i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);}ctx.stroke();}ctx.restore();}
+const BIN_PL=[[-46,-120],[40,-128],[-8,-170],[-60,-70],[58,-74],[0,-96],[-30,-210],[34,-200],[0,-40]];
+function binPlates(e,t,land){const hi=SET.fx;ctx.save();ctx.lineJoin='round';
+  BIN_PL.forEach(([tx,ty],i)=>{if(!hi&&i%2)return;const s=e.x*.013+i*1.7,a0=hash1(i,3)*Math.PI*2,R=170+hash1(i,5)*90,kp=ease(clamp((t-.75-i*.05)/.55,0,1)),
+      x=e.x+tx+Math.cos(a0)*R*(1-kp),y=GROUND+ty+Math.sin(a0)*R*.6*(1-kp)-(1-kp)*30,al=t<land+.05?1:Math.max(0,1-(t-land-.05)/.3);if(al<=0||kp<=0)return;
+    const sz=16+hash1(i,7)*12;ctx.globalAlpha=al*Math.min(1,kp*3);ctx.save();ctx.translate(x,y);ctx.rotate((1-kp)*(hash1(i,9)-.5)*8);ctx.beginPath();
+    for(let j=0;j<5;j++){const an=j/5*Math.PI*2+s,r=sz*(.7+.3*hash1(i*5+j,11));j?ctx.lineTo(Math.cos(an)*r,Math.sin(an)*r*.8):ctx.moveTo(Math.cos(an)*r,Math.sin(an)*r*.8);}ctx.closePath();
+    ctx.fillStyle='#2a1712';ctx.fill();ctx.strokeStyle=`rgba(255,140,60,${.4+.5*(1-kp)})`;ctx.lineWidth=2;ctx.stroke();ctx.restore();});ctx.restore();}
+function binTendril(b){const e=b.e,hx=binHead(b),x0=P.x,d=Math.sign(hx-x0)||1,len=Math.abs(hx-x0),fade=b.t<BIN[4].land?1:Math.max(0,1-(b.t-BIN[4].land)/.6);if(len<2||fade<=0)return;
+  ctx.save();ctx.globalAlpha=fade;ctx.fillStyle='rgba(10,9,12,.82)';ctx.beginPath();const N=24;
+  for(let i=0;i<=N;i++){const u=i/N,x=x0+d*len*u,w=(12-6*u)*(1-Math.pow(u,6)*.6)+Math.sin(u*9+clock*4)*1.5;i?ctx.lineTo(x,GROUND+2-w*.5):ctx.moveTo(x,GROUND+2-w*.5);}
+  for(let i=N;i>=0;i--){const u=i/N,x=x0+d*len*u,w=(12-6*u)*(1-Math.pow(u,6)*.6);ctx.lineTo(x,GROUND+3+w*.5);}ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.ellipse(x0,GROUND+2,34,6,0,0,Math.PI*2);ctx.fill();ctx.restore();}   // the player's own shadow deepens where it starts
+// the player's mirror image in ink at the boss's place, facing the player, risen k (0 under the ink … 1 standing); eye = the red glint
+const BINS={c:null};
+function binMirror(e,k,eye){const yo=(1-k)*112,face=P.x<e.x?-1:1;let c=BINS.c;if(!c)c=BINS.c=document.createElement('canvas');if(c.width!==cv.width||c.height!==cv.height){c.width=cv.width;c.height=cv.height;}
+  const g=c.getContext('2d'),m=ctx.getTransform();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,c.width,c.height);g.setTransform(m);
+  const main=ctx,P0=P;ctx=g;P=Object.assign({},P0,{x:e.x,y:GROUND,face,state:'idle',t:0,inv:0,vx:0,vy:0,ground:true,trail:[]});
+  try{g.save();g.beginPath();g.rect(e.x-120,-60,240,GROUND+62);g.clip();g.translate(0,yo);drawPlayer();g.restore();}finally{ctx=main;P=P0;}
+  g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-atop';g.fillStyle='rgba(12,11,15,.96)';g.fillRect(0,0,c.width,c.height);g.globalCompositeOperation='source-over';
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=.94;ctx.drawImage(c,0,0);ctx.restore();
+  if(eye>0){ctx.save();ctx.globalAlpha=eye;ctx.fillStyle='#c8382c';const hx=e.x+face*7,hy=GROUND-80+yo;ctx.fillRect(hx-1,hy-1.5,face*7,2.4);ctx.restore();}}
+function bossInFx(b){for(const p of b.fx){const a=clamp(p.life/p.max,0,1);ctx.globalAlpha=a;
+  if(p.k==='n'){const c=Math.cos(p.rot)*p.r,s=Math.sin(p.rot)*p.r;ctx.strokeStyle='#26301f';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(p.x-c,p.y-s);ctx.lineTo(p.x+c,p.y+s);ctx.stroke();}
+  else if(p.k==='f'){ctx.fillStyle='#eef7fb';ctx.fillRect(p.x-p.r/2,p.y-p.r/2,p.r,p.r);}
+  else if(p.k==='e'){ctx.fillStyle=a>.5?'#ffd36b':'#ff7a30';ctx.fillRect(p.x-p.r/2,p.y-p.r/2,p.r,p.r);}
+  else if(p.k==='d'){ctx.fillStyle='rgba(12,11,15,.85)';ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
+  else if(p.k==='c'){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.fillStyle=p.col;ctx.fillRect(-p.r/2,-p.r/3,p.r,p.r*.66);ctx.restore();}}ctx.globalAlpha=1;}
+// screen space: the letterbox of the entrance, and the skip prompt once the boss has been seen (a tap on it skips too)
+function bossInBars(){const b=bossIn;if(!b||paused)return;const u=b.t-b.t0,k=ease(Math.min(u/.3,1)),bh=46*k;
+  ctx.fillStyle='#050404';ctx.fillRect(0,0,W,bh);ctx.fillRect(0,H-bh,W,bh);
+  if(b.skip&&u>.15){const s=dev()==='touch'?'輕觸跳過':kl('attack')+' 跳過',fs=hs(13);ctx.save();ctx.globalAlpha=.75*k;ctx.font='500 '+fs+'px '+FONT;ctx.textAlign='right';ctx.fillStyle='#d8ccb0';ctx.fillText(s+' ▸',W-24,H-bh/2+fs*.35);ctx.restore();
+    if(dev()==='touch')hitRects.push({x:0,y:0,w:W,h:H,act:()=>{bossInSkip();}});}}
+// 頭目登場: the 頭目's own 1.5 s 'intro' (unchanged) now has a beat: 斷斧樵 wrenches his axe out of a stump, 寒潭蟾 surfaces from its
+// pond, 涸河魃 cracks out of the dry earth. Drawing only, from e.state / e.t; the particles are spawned once by subInTick.
+function subInTick(){const e=subE;if(!e||e.dead||e.state!=='intro'||e._bin)return;const t=e.t,lo=SET.fx?1:.5;
+  if(e.type==='axeman'&&t>=.12){e._bin=1;const x=subStumpX(e);burst(x,GROUND-14,Math.round(16*lo),'#8a6440',260,.6,900);dust(x,6);sfx.boom();}
+  else if(e.type==='toad'&&t>=.05){e._bin=1;for(let i=0;i<26*lo;i++)parts.push({x:e.x+rnd(-70,70),y:GROUND-4,vx:rnd(-160,160),vy:-rnd(160,420),life:rnd(.5,.9),max:.9,col:i%3?'#bfe0ee':'#e8f6fb',r:rnd(2,4),g:900});ripple(e.x,110,1.2);ring(e.x,GROUND,130,'rgba(200,230,245,.8)');}
+  else if(e.type==='hanba'&&t>=.3){e._bin=1;burst(e.x,GROUND-10,Math.round(24*lo),'#8a6a48',300,.8,900);dust(e.x,10);ring(e.x,GROUND,120,'rgba(170,130,90,.8)');shake=Math.max(shake,6);}}
+const subStumpX=e=>(e.binSx===undefined?(e.binSx=e.x+e.face*112):e.binSx);   // under the axe's bit in the 'lair' pose (axePose), toward the road
+function subInDraw(e){const st=e.state,t=st==='intro'?e.t:0;
+  if(e.type==='axeman'){drawEnemy(e);subStump(subStumpX(e),st==='lair'||(st==='intro'&&t<.12)?0:1);return;}
+  if(e.type==='toad'){const yo=st==='lair'?62:(1-ease(clamp(t/.45,0,1)))*62;subPond(e.x);
+    ctx.save();ctx.beginPath();ctx.rect(e.x-260,-60,520,GROUND+60+(yo>1?-1:4));ctx.clip();ctx.translate(0,yo);try{drawEnemy(e);}finally{ctx.restore();}
+    if(yo>1){ctx.save();ctx.strokeStyle='rgba(200,230,245,.5)';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(e.x,GROUND-1,70+Math.sin(clock*2)*4,5,0,0,Math.PI*2);ctx.stroke();ctx.restore();}return;}
+  if(e.type==='hanba'){const ck=st==='lair'?0:ease(clamp(t/.3,0,1)),yo=st==='lair'?120:(1-ease(clamp((t-.28)/.32,0,1)))*120;subCracks(e.x,ck);
+    if(yo<119){ctx.save();ctx.beginPath();ctx.rect(e.x-260,-60,520,GROUND+62);ctx.clip();ctx.translate(0,yo);try{drawEnemy(e);}finally{ctx.restore();}}return;}
+  drawEnemy(e);}
+function subStump(x,split){ctx.save();ctx.translate(x,GROUND);ctx.scale(1,.68);ctx.lineJoin='round';
+  const tw=split?7:0;
+  for(const s of split?[-1,1]:[0]){ctx.save();ctx.translate(s*tw,0);ctx.rotate(s*.12);ctx.fillStyle='#3b2a1c';ctx.beginPath();
+    if(s<=0){ctx.moveTo(-22,2);ctx.lineTo(-20,-30);ctx.lineTo(s?-1:-18,-34);}else{ctx.moveTo(1,-34);}
+    if(s>=0){ctx.lineTo(18,-33);ctx.lineTo(21,-28);ctx.lineTo(23,2);}else ctx.lineTo(-1,2);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(20,14,10,.6)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(s>0?8:-10,-26);ctx.lineTo(s>0?10:-12,-4);ctx.stroke();ctx.restore();}
+  ctx.fillStyle='#8a6a48';ctx.beginPath();ctx.ellipse(0,-33,split?8:19,3.5,0,0,Math.PI*2);ctx.fill();
+  ctx.restore();}
+function subPond(x){ctx.save();const g=ctx.createRadialGradient(x,GROUND+4,10,x,GROUND+4,130);g.addColorStop(0,'rgba(18,40,52,.85)');g.addColorStop(.75,'rgba(30,60,74,.65)');g.addColorStop(1,'rgba(30,60,74,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(x,GROUND+4,130,14,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(200,230,245,.25)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,GROUND+3,104,9,0,Math.PI*1.05,Math.PI*1.95);ctx.stroke();ctx.restore();}
+function subCracks(x,k){ctx.save();ctx.fillStyle='rgba(150,112,74,.5)';ctx.beginPath();ctx.ellipse(x,GROUND+2,62+20*k,8+4*k,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(120,88,58,.75)';ctx.beginPath();ctx.ellipse(x,GROUND,34,9,0,Math.PI,0);ctx.fill();   // the dry mound it lies under
+  ctx.strokeStyle=`rgba(${k>0?'255,170,90':'40,26,16'},.85)`;ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<7;i++){const a=(i/7-.5)*2.6,L=(26+hash1(i,4)*30)*(.55+.45*k)+k*60;ctx.moveTo(x,GROUND+2);ctx.lineTo(x+Math.sin(a)*L*.5,GROUND+2+Math.cos(a)*3);ctx.lineTo(x+Math.sin(a)*L,GROUND+3+Math.cos(a)*5);}ctx.stroke();ctx.restore();}
+// 終結特寫: the boss's killing blow gets a 0.7 s finishing shot over 13a's slow motion, timed on real time: letterbox, one ink-brush
+// slash across the frame along the blow, the boss's name large in the middle, struck through in red. 減少閃光: no light edge on the
+// slash and a lighter wash; 畫面效果 低: a thinner stroke, no spatter.
+let finShot=null;
+function finShotStart(e){const ch=BOSS_CH[e.type]||worldCh;finShot={t:0,dur:.7,ch,name:(CH[ch]&&CH[ch].boss)||'',d:P&&e.x<P.x?-1:1,seed:rnd(0,9)};}
+function drawFinShot(){const f=finShot;if(!f||paused)return;const t=f.t,lo=!SET.fx,calm=SET.flash,k=Math.min(ease(t/.08),1-clamp((t-(f.dur-.2))/.2,0,1));if(k<=0)return;
+  const bh=H*.12*k;ctx.save();
+  ctx.fillStyle=`rgba(${INK_COL[f.ch]||INK_COL[1]},${(calm?.1:.2)*k})`;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#050404';ctx.fillRect(0,0,W,bh);ctx.fillRect(0,H-bh,W,bh);
+  const sk=ease(clamp((t-.02)/.13,0,1));
+  if(sk>0){ctx.save();ctx.globalAlpha=k;ctx.translate(f.d>0?-60:W+60,H*.7);ctx.rotate(f.d>0?-.3:Math.PI+.3);const L=(W+200)*sk;
+    brushStroke(0,0,L,lo?24:40,'rgba(8,6,6,.93)',f.seed);f.edge=!calm;f.spat=!lo;if(!calm)brushStroke(0,-9,L*.96,5,'rgba(255,232,196,.5)',f.seed+1);
+    if(!lo){ctx.fillStyle='rgba(8,6,6,.85)';for(let i=0;i<14;i++){const u=hash1(i,f.seed),x=u*L,y=(hash1(i+20,f.seed)-.5)*90,r=1.5+hash1(i+40,f.seed)*4;if(x<L){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}}}
+    ctx.restore();}
+  const nk=clamp((t-.08)/.12,0,1);
+  if(nk>0&&f.name){const n=[...f.name].length,sz=Math.min(104,Math.floor(W*.62/n)),s=1.3-.3*ease(nk);ctx.save();ctx.globalAlpha=k*nk;ctx.translate(W/2,H*.45);ctx.scale(s,s);
+    ctx.textAlign='center';ctx.font='900 '+sz+'px '+FONT;ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillText(f.name,3,sz*.36+3);ctx.fillStyle=CINE_INK[f.ch]||'#efe6d2';ctx.fillText(f.name,0,sz*.36);
+    const st=ease(clamp((t-.24)/.12,0,1));if(st>0){const tw=ctx.measureText(f.name).width+50;ctx.rotate(-.07);brushStroke(-tw/2,0,tw*st,sz*.2,'rgba(168,38,30,.95)',f.seed+2);}
+    ctx.restore();}
+  ctx.restore();}
+// 怒變場景: once a boss turns (phase 2, rageFx), one change to its arena stays until it falls: 蒼牙狼王 the sun bleeds red behind
+// racing clouds, 玄鶴禪仙 frost creeps over the frame's edges in a thicker storm, 熔山魔君 lava wells up at the arena's edges
+// (visual only: it hurts no one), 心猿 the ink world turns over (the sky inverts in a slow band). 減少閃光: nothing pulses.
+const p2Fade=f=>clamp((f.t-.35)/1.2,0,1)*(f.out?clamp(1-f.out/1.2,0,1):1);
+function p2Sky(f){const a=p2Fade(f);if(a<=0)return;const hi=SET.fx,calm=SET.flash;ctx.save();
+  if(f.k===1){const sx=700-camX*.02,sy=210;ctx.globalAlpha=a;ctx.strokeStyle=`rgba(190,30,20,${calm?.5:.45+.15*Math.sin(clock*1.7)})`;ctx.lineWidth=6;ctx.beginPath();ctx.arc(sx,sy,62,0,Math.PI*2);ctx.stroke();
+    glowSpr(sx,sy,120,'200,30,20',.45);
+    ctx.fillStyle='rgba(30,10,10,.78)';for(let i=0;i<(hi?7:4);i++){const sp=260+hash1(i,2)*220,L=180+hash1(i,3)*220,x=pmod(clock*sp+hash1(i,4)*2000,W+L+200)-L-100,y=120+hash1(i,5)*170,h=8+hash1(i,6)*14;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+L*.5,y-h,x+L,y+h*.2);ctx.quadraticCurveTo(x+L*.5,y+h*.6,x,y);ctx.fill();}}
+  else if(f.k===4){ctx.globalCompositeOperation='difference';ctx.globalAlpha=a*.92;ctx.fillStyle='#f2efe8';const sw=Math.sin(clock*.25)*60;ctx.beginPath();
+    ctx.moveTo(-60,-60);ctx.lineTo(W*.62+sw,-60);for(let i=0;i<=12;i++){const u=i/12;ctx.lineTo(W*.62+sw-u*W*.5+Math.sin(u*7+clock*.6)*26,-60+u*(GROUND+60));}ctx.lineTo(-60,GROUND);ctx.closePath();ctx.fill();}
+  ctx.restore();}
+function p2World(f){const a=p2Fade(f);if(a<=0||f.k!==3||!arena)return;const hi=SET.fx,calm=SET.flash,rise=ease(clamp((f.t-.35)/2.5,0,1)),w=150*rise;ctx.save();ctx.globalAlpha=a;
+  for(const [x0,d] of [[arena.l,1],[arena.r,-1]]){const g=ctx.createLinearGradient(x0,0,x0+d*w,0);g.addColorStop(0,'rgba(200,52,16,.95)');g.addColorStop(.7,'rgba(120,26,10,.85)');g.addColorStop(1,'rgba(90,20,10,0)');
+    glowSpr(x0+d*w*.25,GROUND-6,w*.9+1,'255,110,40',.5*rise);
+    const top=[];for(let i=0;i<=12;i++){const u=i/12;top.push([x0+d*w*u,GROUND+2-(30+7*Math.sin(u*9+clock*(calm?.6:2.2)))*Math.pow(1-u,.8)*rise]);}
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x0,GROUND+30);for(const [x,y] of top)ctx.lineTo(x,y);ctx.lineTo(x0+d*w,GROUND+30);ctx.closePath();ctx.fill();
+    ctx.beginPath();top.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle='rgba(255,110,30,.9)';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='rgba(255,226,140,.95)';ctx.lineWidth=1.6;ctx.stroke();
+    if(hi)for(let i=0;i<4;i++){const ph=(clock*.8+i*.27)%1,x=x0+d*(10+hash1(i,x0)*w*.6);ctx.strokeStyle=`rgba(255,210,120,${(1-ph)*.7})`;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,GROUND-2-ph*6*rise,2+ph*5,Math.PI,0);ctx.stroke();}}
+  ctx.restore();}
+function p2Screen(f){const a=p2Fade(f);if(a<=0||f.k!==2)return;const hi=SET.fx;ctx.save();ctx.globalAlpha=a;
+  for(const [cx,cy] of [[0,0],[W,0],[0,H],[W,H]]){const g=ctx.createRadialGradient(cx,cy,0,cx,cy,260);g.addColorStop(0,'rgba(225,242,250,.55)');g.addColorStop(.6,'rgba(200,230,245,.18)');g.addColorStop(1,'rgba(200,230,245,0)');ctx.fillStyle=g;ctx.fillRect(cx?W-260:0,cy?H-260:0,260,260);
+    ctx.strokeStyle='rgba(240,250,255,.55)';ctx.lineWidth=1.2;ctx.beginPath();const sx=cx?-1:1,sy=cy?-1:1;
+    for(let i=0;i<(hi?9:4);i++){const an=(i+.5)/(hi?9:4)*Math.PI/2,L=60+hash1(i,cx+cy*.1)*110,x1=cx+sx*Math.cos(an)*L,y1=cy+sy*Math.sin(an)*L;ctx.moveTo(cx,cy);ctx.lineTo(x1,y1);
+      const bx=cx+sx*Math.cos(an)*L*.6,by=cy+sy*Math.sin(an)*L*.6;ctx.moveTo(bx,by);ctx.lineTo(bx+sx*Math.cos(an+.6)*L*.25,by+sy*Math.sin(an+.6)*L*.25);ctx.moveTo(bx,by);ctx.lineTo(bx+sx*Math.cos(an-.6)*L*.25,by+sy*Math.sin(an-.6)*L*.25);}ctx.stroke();}
+  ctx.strokeStyle='rgba(235,246,252,.5)';ctx.lineWidth=1;ctx.beginPath();for(let i=0;i<(hi?26:10);i++){const x=pmod(hash1(i,1)*W*1.4-clock*(500+hash1(i,2)*300),W+120)-60,y=pmod(hash1(i,3)*H+clock*(160+hash1(i,4)*80),H);ctx.moveTo(x,y);ctx.lineTo(x+26,y-9);}ctx.stroke();
+  ctx.restore();}
 function drawInkFade(k){
   const cx=P?clamp(P.x-camX,80,W-80):W/2,cy=P?clamp(P.y-60,80,H-80):H/2,R=Math.hypot(W,H)*Math.pow(1-k,1.3)*1.08;
   ctx.fillStyle='#050404';ctx.beginPath();ctx.rect(0,0,W,H);
@@ -11417,7 +11601,7 @@ function warmPlan(){
 }
 function render(){
   hitRects=[];tutCardY=0;
-  if(touchUI){pad.classList.toggle('menu',mode!=='play'||paused||shopOpen||!!ringPick);
+  if(touchUI){pad.classList.toggle('menu',mode!=='play'||paused||shopOpen||!!ringPick||!!bossIn);   // 13b: the buttons step aside for a boss entrance (a tap anywhere skips a seen one)
     const ed=setPage==='touch'&&(mode==='title'?titleSub==='settings':paused&&setOpen);if(!ed&&padDrag)padDragEnd();pad.classList.toggle('edit',ed);}   // 觸控配置 editor
   ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);warmPlan();warmTick();   // pre-build caches that are about to be needed (warmDraw)
   if(mode==='title'||mode==='story')ctx.clearRect(0,0,W,H);   // in play the opaque sky + ground repaint every pixel
@@ -11432,9 +11616,9 @@ function render(){
   const CZ=camZoom();
   ctx.save();ctx.translate(sx,sy);
   if(CZ.z!==1){ctx.translate(CZ.fx,CZ.fy);ctx.scale(CZ.z,CZ.z);ctx.translate(-CZ.fx,-CZ.fy);}
-  if(SEC.in)drawSecRoom(camX);else{drawBackdrop(camX,p2);drawGround(camX);if(SET.fx)drawMist(camX);}
+  if(SEC.in)drawSecRoom(camX);else{drawBackdrop(camX,p2);if(rageFx)p2Sky(rageFx);drawGround(camX);if(SET.fx)drawMist(camX);}
   ctx.save();ctx.translate(-Math.round(camX),0);
-  if(SEC.in)drawSecRoomBack();else drawProps();drawDecals();if(rageFx)drawRageGround(rageFx);drawSkids();
+  if(SEC.in)drawSecRoomBack();else drawProps();drawDecals();if(rageFx){drawRageGround(rageFx);p2World(rageFx);}drawSkids();
   if(!SEC.in){envBack();if(TUT)drawTutWall();if(RSITES.length)drawRelicSites();if(SEC.site)drawSecSite();}if(subWall>.01)drawSubWalls();
   if(worldCh===4)drawMindPool();
   if(arena&&(bossStarted||run.ring)){ctx.fillStyle=worldCh===4?'rgba(20,18,26,.2)':worldCh===2?'rgba(120,190,230,.16)':'rgba(200,70,40,.18)';ctx.fillRect(arena.l-6,GROUND-260,6,260);ctx.fillRect(arena.r,GROUND-260,6,260);}
@@ -11444,7 +11628,9 @@ function render(){
     ctx.beginPath();ctx.ellipse(e.x,GROUND+2,r*k,6*k,0,0,Math.PI*2);ctx.fill();}
   ctx.beginPath();ctx.ellipse(P.x,GROUND+2,20*(1-Math.min(.6,(GROUND-P.y)/300)),5,0,0,Math.PI*2);ctx.fill();
   const inkL=inkLayerBegin();   // impact frame: the fighters turn to ink silhouettes for its first frames
-  for(const e of enemies){if(isBig(e)&&e.dead||e.state==='lair'&&e.alpha<=0)continue;ngMark(e,0);drawEnemy(e);ngMark(e,1);if(e.ward>0&&!e.dead)drawWard(e);}
+  for(const e of enemies){if(isBig(e)&&e.dead||e.state==='lair'&&e.alpha<=0)continue;ngMark(e,0);
+    if(bossIn&&e===bossIn.e)bossInDraw(e);else if(e===subE&&(e.state==='lair'||e.state==='intro'))subInDraw(e);
+    else{if(e.binMirror&&e.state==='intro'&&e.t<.9)binMirror(e,1-ease(e.t/.9),1-clamp(e.t/.5,0,1));drawEnemy(e);}ngMark(e,1);if(e.ward>0&&!e.dead)drawWard(e);}
   drawProj();drawNg();if(SET.hc)drawHC();drawSpiritFx(false);
   drawPlayer();drawSpiritFx(true);inkLayerEnd(inkL);if(!SEC.in){envFront();drawSecFront();}
   for(const p of parts){const a=clamp(p.life/p.max,0,1);ctx.globalAlpha=a;
@@ -11464,7 +11650,7 @@ function render(){
       ctx.lineWidth=4;ctx.strokeStyle='rgba(40,24,6,.6)';ctx.strokeText(p.s,p.x,p.y+sz*.35);ctx.fillStyle='rgba(255,214,120,.9)';ctx.fillText(p.s,p.x,p.y+sz*.35);}
     else if(p.type==='orb'){ctx.globalAlpha=1;ctx.fillStyle='rgba(255,211,107,.3)';ctx.beginPath();ctx.arc(p.x,p.y,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffe6a0';ctx.beginPath();ctx.arc(p.x,p.y,2.6,0,Math.PI*2);ctx.fill();}
     else{ctx.fillStyle=p.col;ctx.fillRect(p.x-p.r/2,p.y-p.r/2,p.r,p.r);}}
-  ctx.globalAlpha=1;drawImpactFront();drawImpactFlash();
+  ctx.globalAlpha=1;if(bossIn)bossInFx(bossIn);drawImpactFront();drawImpactFlash();
   for(const t of texts){ctx.globalAlpha=clamp(t.life*2,0,1);ctx.font='900 '+t.size+'px '+FONT;ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.7)';ctx.strokeText(t.s,t.x,t.y);ctx.fillStyle=t.col;ctx.fillText(t.s,t.x,t.y);}
   ctx.globalAlpha=1;
   ctx.restore();
@@ -11472,13 +11658,13 @@ function render(){
   padDimTick(camX);
   ctx.restore();
   vignette(H*.35,H*.9,.55);
-  if(rageFx&&rageFx.t<1.3)drawRageSky(rageFx);
+  if(rageFx){p2Screen(rageFx);if(rageFx.t<1.3)drawRageSky(rageFx);}
   if(run.trial&&run.trial.fog){trialFog();   // 今日試煉 詞條 霧鎖
     if(SET.hc){ctx.save();ctx.translate(sx,sy);if(CZ.z!==1){ctx.translate(CZ.fx,CZ.fy);ctx.scale(CZ.z,CZ.z);ctx.translate(-CZ.fx,-CZ.fy);}ctx.translate(-Math.round(camX),0);drawHC();ctx.restore();}}   // 預兆高對比 stays readable through the fog
   postFx();
   if(timeScale<1){ctx.fillStyle='rgba(217,164,65,.08)';ctx.fillRect(0,0,W,H);}
   if(P.hp<P.maxHp*.3&&mode==='play'){ctx.fillStyle=`rgba(140,20,10,${SET.flash?.1:.12+Math.sin(clock*5)*.06})`;ctx.fillRect(0,0,W,H);}
-  drawCineBars();drawHUD();drawSpiritHUD();drawBanner();drawCineCard();
+  drawCineBars();bossInBars();drawHUD();drawSpiritHUD();drawBanner();drawCineCard();drawFinShot();
   if(run.ring)drawRingHUD();
   if(run.dojo)drawDojo();
   if(TUT)drawTut();
@@ -11639,7 +11825,11 @@ Object.defineProperties(window.__game,{env:{get:()=>ENV},envEvent:{value:k=>envE
 // 頭目 hooks: sub (this stage's 頭目, whether its fight is on, its shrine lit, the arena walls' fade), SUB_AT / SUB_DEF / SUBM (places, names, move data),
 // subStart() to open the fight now, checkpoint (where a death sends you back to: 'start' / 'mid' / 'shrine'), cine (the name card on screen)
 Object.defineProperties(window.__game,{sub:{get:()=>({e:subE,on:subOn,midLit,wall:subWall,beaten:run?run.subs|0:0})},SUB_AT:{value:SUB_AT},SUB_DEF:{value:SUB_DEF},SUBM:{value:SUBM},
-  subStart:{value:()=>subStart()},subMove:{value:(n,ph)=>{const e=subE;if(!e||e.dead||!SUBM[e.type][n])return false;if(ph){e.phase=ph;e.spd=ph===2?1.12:1;}subGo(e,n);return true;}},checkpoint:{get:()=>checkpoint},LORE:{value:LORE},ACH:{value:ACH},loreGot:{get:()=>[...loreSet]},achGot:{get:()=>[...achSet]},cine:{get:()=>cine&&{name:cine.name.join(''),small:cine.small,seal:cine.seal,t:cine.t}}});
+  subStart:{value:()=>subStart()},subMove:{value:(n,ph)=>{const e=subE;if(!e||e.dead||!SUBM[e.type][n])return false;if(ph){e.phase=ph;e.spd=ph===2?1.12:1;}subGo(e,n);return true;}},checkpoint:{get:()=>checkpoint},LORE:{value:LORE},ACH:{value:ACH},loreGot:{get:()=>[...loreSet]},achGot:{get:()=>[...achSet]},cine:{get:()=>cine&&{name:cine.name.join(''),small:cine.small,seal:cine.seal,t:cine.t}},
+  // 13b hooks: bossIn (the boss entrance on now: chapter, clock, end, short cut, skippable), skipIntro (true: bosses start at once, as before 13b),
+  // introSkip() (what a press does), introSeen() (gunpo-intro), finShot (the finishing shot on screen), INTRO_KEY
+  bossIn:{get:()=>bossIn&&{ch:bossIn.ch,t:bossIn.t,t0:bossIn.t0,end:bossIn.end,short:bossIn.short,skip:bossIn.skip,id:bossIn.id}},skipIntro:{get:()=>introOff,set:v=>{introOff=!!v;}},
+  introSkip:{value:()=>bossInSkip()},introSeen:{value:()=>introSeen()},INTRO_KEY:{value:INTRO_KEY},finShot:{get:()=>finShot&&{t:finShot.t,dur:finShot.dur,name:finShot.name,edge:finShot.edge,spat:finShot.spat}}});
 // 法寶 hooks: the collection, this stage's sites, the trial and the pickup card; ST to check the effects
 Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(),eq:relicData.eq.slice(),slots:relicSlots(),active:relicActive(),live:relicLive(),sites:RSITES,trial:relicTrial,card:relicCard,tab:shopTab,sel:relicSel,clock})},
   RELICS:{value:RELICS},RELIC_SITES:{value:RELIC_SITES},relicToggle:{value:relicToggle},ST:{get:()=>ST}});
