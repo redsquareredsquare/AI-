@@ -259,7 +259,9 @@ const isBig=e=>isBoss(e)||isSub(e);   // shares the bosses' poise / 破勢, hit 
 const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
 
 // ---------- audio ----------
-// Everything is synthesized. sfxBus / musicBus (-> mDuck) -> master (mute) -> compressor -> trim -> limiter -> out; both buses
+// Everything is synthesized. sfxBus (-> sfxDip) / impBus / musicBus (-> mDuck) -> master (mute) -> compressor -> trim -> limiter -> out;
+// impBus carries the staff's 命中 impacts (staffHit(), matHit()) past sfxDip, so a heavy3 / finisher can push the rest of the sfx down. All
+// buses
 // also feed one shared convolution reverb (procedural impulse). sfxP: five fixed stereo panners into sfxBus, used by cue() so an
 // enemy's wind-up is heard from its side of the screen. ambBus (-> musicBus, so it follows the music volume): the chapter's
 // noise bed, a two-oscillator hum (焚天谷 lava, 心猿 hollow fifth) and sparse one-shot ambience events (AMBE / AEV, ambTick).
@@ -267,7 +269,7 @@ const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},
 // xiao / dizi / reed, over taiko, temple bell, wooden fish and gong, with a chapter drone and an ambience bed.
 let ac=null,master=null,musicBus=null,sfxBus=null,drone=null,noiseBuf=null,muted=store.get('gunpo-mute')==='1',nextStep=0,step=0;
 let rvbM=null,rvbS=null,dlyWet=null,droneLp=null,amb=null,ambF=null,zBus=null,lBus=null,chargeV=null,outN=null;
-let mDuck=null,padG=null,ambBus=null,hum=null,humF=null,sfxOut=null,acHid=false;const sfxP=[],ambP=[],humOsc=[];
+let mDuck=null,impBus=null,sfxDip=null,padG=null,ambBus=null,hum=null,humF=null,sfxOut=null,acHid=false;const sfxP=[],ambP=[],humOsc=[];
 const droneOsc=[],MASTER_VOL=.78,DR=[1,1.5,2,1.006],DG=[.5,.2,.1,.28];
 function audioInit(){
   if(ac){if(ac.state==='suspended')ac.resume();return;}
@@ -289,14 +291,14 @@ function buildAudio(){
   // ^ last-ditch peak limiter (about -1.9 dBFS): only a pile-up ever reaches it; lg cancels the makeup gain the node adds by itself ((1/0.803)^0.6)
   master=ac.createGain();master.gain.value=muted?0:MASTER_VOL;master.connect(comp);
   musicBus=ac.createGain();mDuck=ac.createGain();musicBus.connect(mDuck);mDuck.connect(master);   // mDuck: the music dips for a beat under a 識破 / heavy blow
-  sfxBus=ac.createGain();sfxBus.connect(master);applyVolumes(true);
+  sfxBus=ac.createGain();sfxDip=ac.createGain();sfxBus.connect(sfxDip);sfxDip.connect(master);impBus=ac.createGain();impBus.connect(master);applyVolumes(true);
   for(const v of [-.5,-.25,0,.25,.5]){const p=mkPan(v);p.connect(sfxBus);sfxP.push(p);}
   padG=ac.createGain();padG.connect(musicBus);
   const sr=ac.sampleRate;noiseBuf=ac.createBuffer(1,sr*2,sr);{const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
   try{const conv=ac.createConvolver(),hp=ac.createBiquadFilter(),out=ac.createGain();conv.buffer=makeIR(2.1,1.8);
     hp.type='highpass';hp.frequency.value=240;out.gain.value=.8;hp.connect(conv);conv.connect(out);out.connect(master);
     rvbM=ac.createGain();rvbM.gain.value=.38;musicBus.connect(rvbM);rvbM.connect(hp);
-    rvbS=ac.createGain();rvbS.gain.value=.13;sfxBus.connect(rvbS);rvbS.connect(hp);}catch(e){rvbM=rvbS=null;}
+    rvbS=ac.createGain();rvbS.gain.value=.13;sfxBus.connect(rvbS);impBus.connect(rvbS);rvbS.connect(hp);}catch(e){rvbM=rvbS=null;}
   zBus=mkPan(-.22);zBus.connect(musicBus);lBus=mkPan(.24);lBus.connect(musicBus);
   // valley echo on the melodic voices only, darkened in the feedback loop
   const dl=ac.createDelay(1),fb=ac.createGain(),dlp=ac.createBiquadFilter();dlyWet=ac.createGain();
@@ -316,20 +318,20 @@ function toggleMute(){muted=!muted;if(master)master.gain.setTargetAtTime(muted?0
 // legacy one-shot helpers (settings preview uses tone)
 function tone(f0,f1,dur,type,vol){if(!ac)return;osc(type,f0,f1,ac.currentTime,dur,vol,sfxBus,.003);}
 function noise(dur,vol,freq,type,bus,at){if(!ac)return;nz(at||ac.currentTime,dur,vol,type||'bandpass',freq,0,1,bus||sfxBus);}
-// ---- primitives (all take an absolute start time; every source is stopped) ----
+// ---- primitives (all take an absolute start time; every source is stopped, and its voice leaves the bus when it ends) ----
 const vr=a=>1+(Math.random()*2-1)*a;
 function envG(g,t,v,att,dur){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+att);g.gain.exponentialRampToValueAtTime(.0005,t+Math.max(dur,att+.01));}
 function osc(type,f0,f1,t,dur,vol,bus,att,glide){const o=ac.createOscillator(),g=ac.createGain();o.type=type;
   o.frequency.setValueAtTime(f0,t);if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(f1,20),t+(glide||dur));
-  envG(g,t,vol,att||.004,dur);o.connect(g);g.connect(bus||sfxOut||sfxBus);o.start(t);o.stop(t+dur+.03);}
+  envG(g,t,vol,att||.004,dur);o.connect(g);g.connect(bus||sfxOut||sfxBus);o.onended=()=>g.disconnect();o.start(t);o.stop(t+dur+.03);}
 function nz(t,dur,vol,type,f0,f1,q,bus,att){const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
   s.buffer=noiseBuf;s.loop=true;f.type=type;f.frequency.setValueAtTime(f0,t);if(f1&&f1!==f0)f.frequency.exponentialRampToValueAtTime(f1,t+dur);f.Q.value=q||1;
-  envG(g,t,vol,att||.002,dur);s.connect(f);f.connect(g);g.connect(bus||sfxOut||sfxBus);s.start(t,Math.random()*1.5);s.stop(t+dur+.03);}
+  envG(g,t,vol,att||.002,dur);s.connect(f);f.connect(g);g.connect(bus||sfxOut||sfxBus);s.onended=()=>g.disconnect();s.start(t,Math.random()*1.5);s.stop(t+dur+.03);}
 // band-passed noise whose centre rises to a peak then falls: a staff / body passing through the air
 function whoosh(t,dur,f0,fp,f1,q,vol,bus){const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),pk=t+dur*.38;
   s.buffer=noiseBuf;s.loop=true;f.type='bandpass';f.Q.value=q;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(fp,pk);f.frequency.exponentialRampToValueAtTime(f1,t+dur);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,pk);g.gain.exponentialRampToValueAtTime(.0005,t+dur);
-  s.connect(f);f.connect(g);g.connect(bus||sfxOut||sfxBus);s.start(t,Math.random()*1.5);s.stop(t+dur+.03);}
+  s.connect(f);f.connect(g);g.connect(bus||sfxOut||sfxBus);s.onended=()=>g.disconnect();s.start(t,Math.random()*1.5);s.stop(t+dur+.03);}
 // inharmonic partial sets [ratio, amp, decay mult]
 const PING=[[1,1,1],[1.006,.6,.9],[2.76,.4,.55],[5.4,.2,.3]],CLANG=[[1,1,1],[2.41,.6,.6],[3.83,.4,.45],[5.2,.25,.3]];
 const GONG=[[1,1,1],[1.48,.7,.85],[2.03,.55,.7],[2.47,.45,.55],[3.15,.32,.45],[4.07,.22,.35],[5.3,.14,.25]];
@@ -408,17 +410,51 @@ function cue(e,name,a){if(!ac||!e||!sfx[name])return;if(!isBig(e)&&!canPlay('cue
 function duck(d,len){if(!mDuck)return;const p=mDuck.gain,t=ac.currentTime;
   try{if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);}
     p.setTargetAtTime(1-d,t,.012);p.setTargetAtTime(1,t+len*.35,len*.3);}catch(e){}}
+// the rest of the sfx bus (not the impact bus) dips by `d` for about `len` s under a heavy3 / finisher: a sidechain-like pump
+function sfxDipAt(d,len){if(!sfxDip)return;const p=sfxDip.gain,t=ac.currentTime;
+  try{if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);}
+    p.setTargetAtTime(1-d,t,.004);p.setTargetAtTime(1,t+len*.4,len*.35);}catch(e){}}
+// 命中: a staff blow lands. Three layers on impBus: a transient crack, a pitched body thump sweeping down into 60–120 Hz (lower and
+// longer for heavier blows, a sub thump under 棍勢 blows) and a noise tail; then the struck material (matHit). Tiny random pitch /
+// time / level variation keeps a flurry from machine-gunning. Keys: light (light4 = the combo's spinning 4th, clone = a 分身's blow),
+// dsweep 迴身掃, heavy / heavy1-3 (棍勢 levels spent), rise 撩雲 / pound 震岳 / pierce 貫虹, counter 識破 反擊.
+// c / cf: crack vol / Hz; b0 -> b1, bd, bv: body sweep Hz, dur, vol; sv: sub vol; td, tv, tf: tail dur, vol, cutoff (up: a rising
+// band, hi: a high hiss); dk / dl: music duck depth / length; dip: sfx dip depth; w: weight of the material layer
+const IMP={
+  light:{c:.24,cf:3000,b0:200,b1:112,bd:.12,bv:.26,sv:0,td:.08,tv:.15,tf:2800,dk:0,dip:0,w:.7},
+  light4:{c:.28,cf:2600,b0:190,b1:100,bd:.16,bv:.3,sv:0,td:.12,tv:.18,tf:2400,dk:.12,dl:.3,dip:0,w:.85},
+  clone:{c:.1,cf:3400,b0:220,b1:120,bd:.09,bv:.12,sv:0,td:.06,tv:.07,tf:3000,dk:0,dip:0,w:.4},
+  dsweep:{c:.2,cf:2200,b0:180,b1:94,bd:.15,bv:.28,sv:0,td:.14,tv:.18,tf:1800,dk:.1,dl:.3,dip:0,w:.8},
+  heavy:{c:.3,cf:2300,b0:160,b1:84,bd:.3,bv:.4,sv:.1,td:.26,tv:.22,tf:1500,dk:.3,dl:.4,dip:0,w:1},
+  heavy1:{c:.31,cf:2200,b0:158,b1:76,bd:.36,bv:.41,sv:.13,td:.3,tv:.23,tf:1400,dk:.36,dl:.5,dip:0,w:1.1},
+  heavy2:{c:.33,cf:2100,b0:155,b1:68,bd:.42,bv:.42,sv:.17,td:.36,tv:.25,tf:1300,dk:.44,dl:.6,dip:.25,w:1.2},
+  heavy3:{c:.35,cf:2000,b0:150,b1:60,bd:.5,bv:.42,sv:.21,td:.42,tv:.26,tf:1200,dk:.52,dl:.7,dip:.45,w:1.3},
+  rise:{c:.28,cf:3400,b0:170,b1:104,bd:.22,bv:.3,sv:.05,td:.22,tv:.2,tf:1300,up:1,dk:.32,dl:.4,dip:.35,w:1},     // 撩雲: the tail climbs
+  pound:{c:.28,cf:1800,b0:132,b1:62,bd:.46,bv:.37,sv:.17,td:.42,tv:.28,tf:900,dk:.45,dl:.6,dip:.4,w:1.2},     // 震岳: into the earth
+  pierce:{c:.38,cf:4200,b0:185,b1:90,bd:.2,bv:.3,sv:.05,td:.18,tv:.17,tf:3800,hi:1,dk:.38,dl:.45,dip:.4,w:1.1},   // 貫虹: a needle of air
+  counter:{c:.4,cf:3600,b0:170,b1:78,bd:.3,bv:.35,sv:.09,td:.24,tv:.2,tf:2200,dk:.35,dl:.45,dip:.35,w:1.1}};
+function staffHit(k,mat){if(!ac||!canPlay('hit',3))return;const K=IMP[k]||IMP.light,b=impBus||sfxBus,t=ac.currentTime+Math.random()*.003,
+    c=P&&P.state==='attack'?P.combo:0,p=vr(.04)*(K.b1>=100?1+c*.035:1),v=vr(.06),tv=K.tv*v*(mat?.55:1);   // a material takes over part of the tail
+  if(K.dk)duck(K.dk,K.dl);if(K.dip)sfxDipAt(K.dip,.08+K.dip*.3);
+  nz(t,.014+K.c*.02,K.c*v*(mat?.85:1),'bandpass',K.cf*vr(.08),K.cf*.55,1.5,b,.0006);                       // crack
+  osc('sine',K.b0*p,K.b1*p,t,K.bd,K.bv*v,b,.0015,K.bd*.5);                                     // body thump
+  osc('triangle',K.b0*2.05*p,K.b1*1.7*p,t,K.bd*.3,K.bv*.22*v,b,.001);                           // its upper partial, so it reads on small speakers
+  if(K.sv)osc('sine',54*p,29,t+.004,K.bd*1.3,K.sv*v,b,.004,K.bd);                               // sub
+  const tt=t+Math.random()*.006;
+  if(K.up)nz(tt+.01,K.td,tv,'bandpass',K.tf*vr(.1),K.tf*2.6,1.1,b,.02);
+  else if(K.hi)nz(tt,K.td,tv,'highpass',K.tf*vr(.1),K.tf*.5,.8,b,.002);
+  else nz(tt,K.td,tv,'lowpass',K.tf*vr(.1),K.tf*.18,.7,b,.003);                            // tail
+  if(mat)matHit(t,mat,K.w,b);}
+// the struck material (MAT, matOf): a short layer over the impact
+function matHit(t,m,w,b){}   // (materials: next)
+const matOf=e=>null;
 const sfx={
   swing(i){if(!canPlay('sw',3))return;const t=ac.currentTime,k=SW[i||0]||SW[0],p=vr(.06),d=k[0]*vr(.08);
     whoosh(t,d,k[1]*.5*p,k[1]*p,k[1]*.4*p,k[2],k[3]);if(k[4])osc('sine',170*p,70,t+d*.2,d,k[4],0,.03);if(i===5)chargeStop();},
-  hit(m){if(!canPlay('hit',3))return;m=m||1;const t=ac.currentTime,c=P&&P.state==='attack'?P.combo:0,p=vr(.05)*(1+c*.035);
-    osc('sine',165*p,52,t,.13,.26*m,0,.002,.09);          // low thump
-    osc('triangle',560*p,380*p,t,.055,.11*m,0,.001);       // hollow wood knock
-    nz(t,.035,.42*m,'bandpass',2600*p,1700,3);             // bamboo crack transient
-    nz(t,.085,.22*m,'lowpass',3200,600,.7);},              // short body noise
-  heavy(m){if(!canPlay('hv',2,.06))return;m=clamp(m||1,1,1.6);const t=ac.currentTime,p=vr(.04)/(1+(m-1)*.4);duck(.3+(m-1)*.3,.4+(m-1)*.5);   // m: 棍勢 levels make it deeper and longer
-    if(m>1.05){osc('sine',48,22,t,.45+(m-1)*.8,.12*(m-1)*2.2,0,.004,.4);nz(t,.35+(m-1)*.4,.18*(m-1)*2,'lowpass',320,70,.8);}
-    osc('sine',95*p,30,t,.5*m,.36,0,.003,.35);osc('sine',52*p,34,t,.28,.16,0,.004);osc('triangle',240*p,80,t,.16,.15,0,.002);nz(t,.06,.4,'bandpass',1700*p,1100,2.2);nz(t,.32,.28,'lowpass',900,180,.8);},
+  // legacy entry points (the settings preview and tests): a light blow (m < 1: a 分身's) / a heavy one (m = 1 + 0.18 per 棍勢 level)
+  hit(m,mat){staffHit(m&&m<1?'clone':P&&P.state==='attack'&&P.combo===3?'light4':'light',mat);},
+  heavy(m,mat){m=m||1;staffHit(m>1.45?'heavy3':m>1.27?'heavy2':m>1.09?'heavy1':'heavy',mat);},
+  impact(k,mat){staffHit(k,mat);},
   slam(s){chargeStop();if(!canPlay('sl',1,.08))return;s=s||0;const t=ac.currentTime;if(s)duck(.25+s*.06,.5);
     osc('sine',82,28,t,.6+s*.15,.34+s*.03,0,.004,.45);nz(t,.4+s*.1,.32,'lowpass',700,120,.8);nz(t,.08,.3,'bandpass',1200,700,2);
     if(s)metal(t,mRoot*4*(1+s*.125),PING,.04+s*.015,1.2+s*.3);},
@@ -700,7 +736,16 @@ function ambTick(now,key,rate){
   for(const [k,a,b] of L){const n=ambN[k];
     if(n===undefined){ambN[k]=now+rnd(a*.2,b*.5)/rate;continue;}   // a new scene's first sounds come soon
     if(now>=n){ambN[k]=now+rnd(a,b)/rate;if(now-n<.5)AEV[k](now+.03+Math.random()*.06,ambP[Math.random()*3|0]);}}}   // a late tick (throttled tab) skips rather than bunches
-window.__gameAudio={sfx,cue,get p2(){return p2L?{g:p2L.g.gain.value,f:p2L.lp.frequency.value}:null},get mode(){return mMode===ZHI?'zhi':mMode===SHANG?'shang':mMode===JUE?'jue':mMode===GONG_M?'gong':'yu'},get ch(){return mCh},get ambBus(){return ambBus},get duckG(){return mDuck},get padG(){return padG},get ten(){return mTen},get ambKey(){return ambKey},get ac(){return ac},get master(){return master},get out(){return outN},get musicBus(){return musicBus},get sfxBus(){return sfxBus},get ms(){return mMs},get muted(){return muted}};   // test hook: meter the output, fire sounds
+window.__gameAudio={sfx,cue,get p2(){return p2L?{g:p2L.g.gain.value,f:p2L.lp.frequency.value}:null},get mode(){return mMode===ZHI?'zhi':mMode===SHANG?'shang':mMode===JUE?'jue':mMode===GONG_M?'gong':'yu'},get ch(){return mCh},get ambBus(){return ambBus},get duckG(){return mDuck},get padG(){return padG},get ten(){return mTen},get ambKey(){return ambKey},get ac(){return ac},get master(){return master},get out(){return outN},get musicBus(){return musicBus},get sfxBus(){return sfxBus},get impBus(){return impBus},get sfxDip(){return sfxDip},get ms(){return mMs},get muted(){return muted}};   // test hook: meter the output, fire sounds
+// test hook: render sounds offline (dry: the sfx buses summed straight into an OfflineAudioContext, no master chain) and hand the
+// samples to `done` in the page; fn(sfx) runs with the game's audio globals pointed at the offline context, then they are put back
+__gameAudio.offline=(dur,fn,sr)=>{sr=sr||44100;const off=new OfflineAudioContext(1,Math.ceil(sr*dur),sr),S=[ac,sfxBus,musicBus,mDuck,sfxOut,chargeV,impBus,sfxDip,noiseBuf],P0=sfxP.slice(),V0=JSON.stringify(VL),L0=[vlT,vlN];
+  ac=off;sfxBus=off.createGain();sfxDip=off.createGain();sfxBus.connect(sfxDip);sfxDip.connect(off.destination);impBus=off.createGain();impBus.connect(off.destination);musicBus=sfxBus;mDuck=off.createGain();sfxOut=null;chargeV=null;
+  if(!noiseBuf){noiseBuf=off.createBuffer(1,sr*2,sr);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}   // audio not started yet
+  sfxP.length=0;for(let i=0;i<5;i++)sfxP.push(sfxBus);
+  for(const k in VL)delete VL[k];vlT=-1;vlN=0;
+  try{fn(sfx);}finally{[ac,sfxBus,musicBus,mDuck,sfxOut,chargeV,impBus,sfxDip,noiseBuf]=S;sfxP.length=0;sfxP.push(...P0);for(const k in VL)delete VL[k];Object.assign(VL,JSON.parse(V0));[vlT,vlN]=L0;}
+  return off.startRendering().then(b=>b.getChannelData(0));};
 
 // ---- music ----
 const YU=[0,3,5,7,10],GONG_M=[0,2,4,7,9];   // 羽調 (minor-pentatonic colour): bosses, the title and story screens; 宮調 for victory
@@ -1591,8 +1636,8 @@ function openPauseSettings(){setOpen=true;setSel=0;setTab=0;setPage='main';}
 function closeSettings(){keyCap=null;setPage='main';padDragEnd();if(mode==='title')titleSub='main';else setOpen=false;}
 function applyVolumes(now){
   if(!ac||!musicBus)return;const m=.55*SET.music/100,f=SET.sfx/100;
-  if(now){musicBus.gain.value=m;sfxBus.gain.value=f;}
-  else{musicBus.gain.setTargetAtTime(m,ac.currentTime,.03);sfxBus.gain.setTargetAtTime(f,ac.currentTime,.03);}
+  if(now){musicBus.gain.value=m;sfxBus.gain.value=f;impBus.gain.value=f;}
+  else{musicBus.gain.setTargetAtTime(m,ac.currentTime,.03);sfxBus.gain.setTargetAtTime(f,ac.currentTime,.03);impBus.gain.setTargetAtTime(f,ac.currentTime,.03);}
 }
 function applySettings(){applyVolumes();pad.style.setProperty('--ps',PAD_SCALE[SET.pad]);padLayout();}
 function setRow(r,d){r.ch(d);applySettings();}
@@ -2524,6 +2569,7 @@ function castClone(){
   sfx.clone();addText(P.x,P.y-135,'分身','#ffd36b',28);clones.forEach(c=>burst(c.x,c.y-50,24,'#ffd36b',180,.7));glyphFx(P.x,P.y-70,'化',90);
 }
 function endClones(){clones.forEach(c=>burst(c.x,c.y-50,18,'#d9a441',140,.6));clones=[];if(P)P.cloneT=0;}
+const impKind=(hb,lv,main)=>!main?'clone':hb.counter?'counter':hb.fin!=null?FIN[hb.fin].id:hb.dsw?'dsweep':hb.heavy?(lv?'heavy'+lv:'heavy'):P.state==='attack'&&P.combo===3?'light4':'light';
 function damageEnemy(e,hb,mult,ox,main){
   if(e.held||e.state==='lair')return;   // frozen until its 法寶 trial wave starts; a 頭目 before its fight
   if(e.state==='dying'||e.dead)return;
@@ -2546,7 +2592,8 @@ function damageEnemy(e,hb,mult,ox,main){
   if(hb.gain&&main)P.focus=Math.min(3,P.focus+hb.gain*ST.focus);   // 撩雲 builds 棍勢
   if(hb.counter&&main)P.focus=Math.min(3,P.focus+.4*ST.focus);
   const lv=hb.heavy?clamp(hb.lv|0,0,3):0;   // 棍勢 levels spent on this blow: each level hits harder in feel too (heavyFeel)
-  if(main){hitstop=(hb.heavy?.13+.03*lv:.055)*stopK();shake=Math.max(shake,hb.heavy?9+lv*3:3);if(hb.heavy){sfx.heavy(1+lv*.18);buzz(lv>=3?'heavy3':lv===2?'heavy2':'heavy');}else sfx.hit();}else sfx.hit(.5);
+  if(main){hitstop=(hb.heavy?.13+.03*lv:.055)*stopK();shake=Math.max(shake,hb.heavy?9+lv*3:3);if(hb.heavy)buzz(lv>=3?'heavy3':lv===2?'heavy2':'heavy');}
+  sfx.impact(impKind(hb,lv,main),matOf(e));   // the layered 命中 one-shot, and what it struck
   if(hb.heavy&&e.frozen>0&&!(e.type==='crane'&&e.y<GROUND))e.frozen=0;
   const bx=enemyBox(e);
   if(SET.dmg)addText(e.x+rnd(-15,15),bx.y-8,dmg,hb.heavy?'#ffd36b':main?'#efe6d2':'#e8c46a',hb.heavy?30:main?20:16);
