@@ -446,8 +446,22 @@ function staffHit(k,mat){if(!ac||!canPlay('hit',3))return;const K=IMP[k]||IMP.li
   else nz(tt,K.td,tv,'lowpass',K.tf*vr(.1),K.tf*.18,.7,b,.003);                            // tail
   if(mat)matHit(t,mat,K.w,b);}
 // the struck material (MAT, matOf): a short layer over the impact
-function matHit(t,m,w,b){}   // (materials: next)
-const matOf=e=>null;
+function matHit(t,m,w,b){if(!canPlay('mt'+m,2,.05))return;const p=vr(.06),v=1.7*w*vr(.08);
+  if(m==='feather'){nz(t+.004,.2,.13*v,'bandpass',4200*p,2300*p,.8,b,.016);nz(t,.07,.05*v,'highpass',6500,0,.7,b,.003);   // a soft airy puff, quills fluttering
+    for(let i=0;i<3;i++)nz(t+.03+i*.03*vr(.2),.016,.05*v,'bandpass',(2800+i*500)*p,0,2.5,b,.002);}
+  else if(m==='stone'){for(let i=0;i<6;i++)nz(t+i*.011+Math.random()*.008,.014+Math.random()*.01,.15*v,'bandpass',(1600+Math.random()*2800)*p,0,3,b,.0008);   // gritty crunch
+    osc('sine',120*p,64*p,t,.08,.17*v,b,.0015,.05);osc('triangle',290*p,205*p,t,.04,.06*v,b,.001);}                                                    // and a low knock
+  else if(m==='wood'){osc('sine',430*p,405*p,t,.12,.15*v,b,.0015);osc('sine',1160*p,1120*p,t,.05,.06*v,b,.001);nz(t,.045,.14*v,'bandpass',820*p,0,7,b,.001);}   // hollow knock: two body modes
+  else if(m==='clay'){nz(t,.16,.26*v,'lowpass',650*p,170,.9,b,.003);osc('sine',96*p,56*p,t,.1,.12*v,b,.002);   // dull, and it crumbles
+    for(let i=0;i<4;i++)nz(t+.012+i*.02+Math.random()*.015,.022,.09*v,'bandpass',(450+Math.random()*450)*p,0,2,b,.002);}
+  else if(m==='spirit'){nz(t,.22,.2*v,'bandpass',2300*p,380*p,4,b,.006);osc('sine',240*p,140*p,t+.01,.13,.05*v,b,.01);osc('sine',720*p,1300*p,t+.06,.05,.025*v,b,.003);}   // ink: a wet smear, a gloop, a drip
+  else if(m==='armour'){metal(t,640*p,CLANG,.035*v,.22,b);nz(t,.03,.12*v,'highpass',5000*p,0,.7,b,.0008);osc('triangle',310*p,210*p,t,.05,.07*v,b,.001);   // lamellar plates: a damped clank
+    nz(t,.06,.1*v,'bandpass',1500*p,900,1.5,b,.002);}
+  else{nz(t,.1,.2*v,'lowpass',1100*p,260,.8,b,.002);nz(t,.03,.12*v,'bandpass',1300*p,800,1.2,b,.001);osc('sine',140*p,74*p,t,.08,.08*v,b,.002);}}   // fur / flesh: a muffled slap
+// what each enemy is made of (every type; a 熔甲蟲 that lost its shell is soft underneath)
+const MAT={wolf:'flesh',archer:'flesh',bat:'flesh',bell:'flesh',axeman:'flesh',toad:'flesh',crane:'feather',brute:'stone',beetle:'stone',golem:'stone',
+  pine:'wood',parasol:'wood',dummy:'wood',hanba:'clay',imp:'spirit',ash:'spirit',cinder:'spirit',shade:'spirit',shield:'armour',pango:'armour',boss:'armour'};
+const matOf=e=>e.type==='beetle'&&!(e.shell>0)?'flesh':MAT[e.type]||'flesh';
 const sfx={
   swing(i){if(!canPlay('sw',3))return;const t=ac.currentTime,k=SW[i||0]||SW[0],p=vr(.06),d=k[0]*vr(.08);
     whoosh(t,d,k[1]*.5*p,k[1]*p,k[1]*.4*p,k[2],k[3]);if(k[4])osc('sine',170*p,70,t+d*.2,d,k[4],0,.03);if(i===5)chargeStop();},
@@ -455,6 +469,12 @@ const sfx={
   hit(m,mat){staffHit(m&&m<1?'clone':P&&P.state==='attack'&&P.combo===3?'light4':'light',mat);},
   heavy(m,mat){m=m||1;staffHit(m>1.45?'heavy3':m>1.27?'heavy2':m>1.09?'heavy1':'heavy',mat);},
   impact(k,mat){staffHit(k,mat);},
+  // a blow that does not land (a raised shield, 怒勢, a sealed stone): dull, no crack, no body sweep; 'evade' = 心猿 sidesteps it (air only)
+  blocked(k){if(!canPlay('bk',2,.06))return;const t=ac.currentTime,p=vr(.05),b=impBus||sfxBus;
+    if(k==='evade'){whoosh(t,.18,420*p,1100*p,500*p,1.2,.3,b);nz(t+.05,.05,.08,'lowpass',500,200,.8,b,.004);return;}
+    osc('triangle',240*p,170*p,t,.08,.22,b,.002);nz(t,.08,.32,'lowpass',700*p,220,.8,b,.002);osc('sine',118*p,92*p,t,.1,.15,b,.003);
+    if(k==='armour')metal(t,520*p,CLANG,.03,.14,b);                     // the shield face: a damped clank under the thock
+    else if(k==='rage')nz(t,.2,.16,'bandpass',300*p,170,2,b,.01);},     // 怒勢: smothered under the roar
   slam(s){chargeStop();if(!canPlay('sl',1,.08))return;s=s||0;const t=ac.currentTime;if(s)duck(.25+s*.06,.5);
     osc('sine',82,28,t,.6+s*.15,.34+s*.03,0,.004,.45);nz(t,.4+s*.1,.32,'lowpass',700,120,.8);nz(t,.08,.3,'bandpass',1200,700,2);
     if(s)metal(t,mRoot*4*(1+s*.125),PING,.04+s*.015,1.2+s*.3);},
@@ -736,7 +756,7 @@ function ambTick(now,key,rate){
   for(const [k,a,b] of L){const n=ambN[k];
     if(n===undefined){ambN[k]=now+rnd(a*.2,b*.5)/rate;continue;}   // a new scene's first sounds come soon
     if(now>=n){ambN[k]=now+rnd(a,b)/rate;if(now-n<.5)AEV[k](now+.03+Math.random()*.06,ambP[Math.random()*3|0]);}}}   // a late tick (throttled tab) skips rather than bunches
-window.__gameAudio={sfx,cue,get p2(){return p2L?{g:p2L.g.gain.value,f:p2L.lp.frequency.value}:null},get mode(){return mMode===ZHI?'zhi':mMode===SHANG?'shang':mMode===JUE?'jue':mMode===GONG_M?'gong':'yu'},get ch(){return mCh},get ambBus(){return ambBus},get duckG(){return mDuck},get padG(){return padG},get ten(){return mTen},get ambKey(){return ambKey},get ac(){return ac},get master(){return master},get out(){return outN},get musicBus(){return musicBus},get sfxBus(){return sfxBus},get impBus(){return impBus},get sfxDip(){return sfxDip},get ms(){return mMs},get muted(){return muted}};   // test hook: meter the output, fire sounds
+window.__gameAudio={sfx,cue,MAT,matOf,IMP,get p2(){return p2L?{g:p2L.g.gain.value,f:p2L.lp.frequency.value}:null},get mode(){return mMode===ZHI?'zhi':mMode===SHANG?'shang':mMode===JUE?'jue':mMode===GONG_M?'gong':'yu'},get ch(){return mCh},get ambBus(){return ambBus},get duckG(){return mDuck},get padG(){return padG},get ten(){return mTen},get ambKey(){return ambKey},get ac(){return ac},get master(){return master},get out(){return outN},get musicBus(){return musicBus},get sfxBus(){return sfxBus},get impBus(){return impBus},get sfxDip(){return sfxDip},get ms(){return mMs},get muted(){return muted}};   // test hook: meter the output, fire sounds
 // test hook: render sounds offline (dry: the sfx buses summed straight into an OfflineAudioContext, no master chain) and hand the
 // samples to `done` in the page; fn(sfx) runs with the game's audio globals pointed at the offline context, then they are put back
 __gameAudio.offline=(dur,fn,sr)=>{sr=sr||44100;const off=new OfflineAudioContext(1,Math.ceil(sr*dur),sr),S=[ac,sfxBus,musicBus,mDuck,sfxOut,chargeV,impBus,sfxDip,noiseBuf],P0=sfxP.slice(),V0=JSON.stringify(VL),L0=[vlT,vlN];
@@ -2574,13 +2594,13 @@ function damageEnemy(e,hb,mult,ox,main){
   if(e.held||e.state==='lair')return;   // frozen until its 法寶 trial wave starts; a 頭目 before its fight
   if(e.state==='dying'||e.dead)return;
   if(isBoss(e)&&e.state==='roar'){   // 怒變: the roar turns every blow aside (no damage, no poise, no stagger)
-    if(main&&clock-(e.immT||-9)>.35){e.immT=clock;const b=enemyBox(e);sparks(e.x-Math.sign(e.x-ox)*20,b.y+b.h*.45,8,'#ffd36b');sfx.clang();addText(e.x,b.y-24,'怒勢','#e0a060',20);hitstop=.03*stopK();}
+    if(main&&clock-(e.immT||-9)>.35){e.immT=clock;const b=enemyBox(e);sparks(e.x-Math.sign(e.x-ox)*20,b.y+b.h*.45,8,'#ffd36b');sfx.blocked('rage');addText(e.x,b.y-24,'怒勢','#e0a060',20);hitstop=.03*stopK();}
     return;}
-  if(e.type==='shade'){if(e.state==='dodge'&&e.t<SHADE_INV){if(!e.evaded){e.evaded=true;addText(e.x,e.y-150,'識破','#c8382c',26);}return;}e.struck=true;}
+  if(e.type==='shade'){if(e.state==='dodge'&&e.t<SHADE_INV){if(!e.evaded){e.evaded=true;if(main)sfx.blocked('evade');addText(e.x,e.y-150,'識破','#c8382c',26);}return;}e.struck=true;}
   const xk=XEN[e.type]&&XEN[e.type].mult?XEN[e.type].mult(e,hb):1;   // 熔甲蟲: its shell (read before beetlePre cracks a plate)
   if((e.ward>0&&wardHit(e,hb,main,mult))||(XEN[e.type]&&XEN[e.type].pre&&XEN[e.type].pre(e,hb,main)))return;
   if(e.type==='shield'&&e.frozen<=0&&GUARD[e.state]&&Math.sign(ox-e.x)===e.face&&!hb.breaker){
-    sparks(e.x+e.face*24,e.y-78,10);sfx.clang();e.guardFlash=.15;
+    sparks(e.x+e.face*24,e.y-78,10);sfx.blocked('armour');e.guardFlash=.15;
     if(main){P.vx=-P.face*200;hitstop=.05*stopK();addText(e.x,e.y-140,'格擋','#9aa3a8',18);if(e.elite)eliteBash(e);}
     return;
   }
@@ -8600,7 +8620,7 @@ function relicStele(s){   // 山神龕: two heavy blows (重棍, 落棍, 反擊,
   if(s.crack>=2)return;
   const hb=playerHit(P.x,P.face);if(!hb||s.lastAtk===P.atkId||!overlap(hb,{x:s.x-30,y:GROUND-96,w:60,h:96}))return;
   s.lastAtk=P.atkId;
-  if(!hb.heavy){sparks(s.x-P.face*14,GROUND-52,6,'#d8ccb0');sfx.clang();s.shake=.12;if(!s.tapped++)addText(s.x,GROUND-118,'封石微動……','#c9bfa8',16);return;}
+  if(!hb.heavy){sparks(s.x-P.face*14,GROUND-52,6,'#d8ccb0');sfx.blocked('stone');s.shake=.12;if(!s.tapped++)addText(s.x,GROUND-118,'封石微動……','#c9bfa8',16);return;}
   s.crack++;s.shake=.3;shake=Math.max(shake,4);burst(s.x,GROUND-52,16,'#8a8070',200,.6,500);inkBurst(s.x,GROUND-52,4,180,7);
   if(s.crack<2){sfx.shard();addText(s.x,GROUND-118,'封石裂開了','#ffd36b',18);return;}
   sfx.erupt();sfx.shard();burst(s.x,GROUND-52,34,'#9a9080',280,.9,700);ring(s.x,GROUND,80,'rgba(255,211,107,.8)');
