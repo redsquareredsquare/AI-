@@ -614,9 +614,15 @@ function storyRuns({d,N,SKILL,PRI,NG,SECR}){
    if(S.tr){b.releaseAll();g.step(dt);return true;}
    if(S.in){SX.t+=dt;const R=S.room;if(R&&R.cleared&&!R.orb&&S.prompt&&S.prompt.k==='out'){b.releaseAll();g.press('interact');g.release('interact');g.step(dt);return true;}return false;}
    if(mac){const m=mac[0];if(m.f)m.f();m.n=(m.n||m.w||1)-1;if(m.n<=0)mac.shift();if(!mac.length)mac=null;g.step(dt);return true;}
-   const s=S.site,goal=secGoal();if(!s||goal==null)return false;
-   if(Math.abs(P.x-goal)>12||!P.ground||!['idle','run'].includes(P.state))return false;
-   if(g.enemies.some(e=>!e.dead&&e.state!=='dying'&&Math.abs(e.x-P.x)<420))return false;
+   const s=S.site,goal=secGoal(),stopWalk=()=>{if(SX.walk){g.release(SX.walk);SX.walk=null;}};
+   if(!s||goal==null){stopWalk();return false;}
+   const near=d=>g.enemies.some(e=>!e.dead&&e.state!=='dying'&&!e.held&&e.state!=='lair'&&Math.abs(e.x-P.x)<d);
+   // the brain chases whatever foe is within reach and can drift far past an entrance: walk back by hand when nothing is close
+   if(Math.abs(P.x-goal)>12){if(near(300)||!['idle','run'].includes(P.state)){stopWalk();return false;}
+    const k=goal<P.x?'left':'right';if(SX.walk!==k){b.releaseAll();stopWalk();g.press(k);SX.walk=k;}g.step(dt);return true;}
+   stopWalk();
+   if(!P.ground||!['idle','run'].includes(P.state))return false;
+   if(near(420))return false;
    const n=SX.tries[s.ch]=(SX.tries[s.ch]||0)+1;if(n>40){SX.giveUp[s.ch]=1;return false;}
    b.releaseAll();const pr=(k,w)=>({f:()=>g.press(k),w:w||1}),rl=(k,w)=>({f:()=>g.release(k),w:w||1}),wt=w=>({w});
    if(s.kind==='wall'&&!s.open){mac=[pr('right',2),rl('right',2),pr('attack',1),rl('attack',13),pr('attack',1),rl('attack',8),pr('heavy',3),rl('heavy',60)];}
@@ -632,7 +638,7 @@ function storyRuns({d,N,SKILL,PRI,NG,SECR}){
    const P=g.P,m=g.mode;
    if(m==='win')break;
    if(m==='story'){b.tick(dt);g.press('start');g.release('start');g.step(dt);continue;}
-   if(m==='dead'){mac=null;b.tick(dt);if(g.deadT>1.3){if(SECR&&g.sec.in)SX.die++;deaths[g.worldCh]++;if(g.bossStarted)bossDeaths[g.worldCh]++;else if(g.sub&&g.sub.on)subDeaths[g.worldCh]++;g.press('start');g.release('start');}g.step(dt);if(deaths[1]+deaths[2]+deaths[3]>40){fail='deaths';break;}continue;}
+   if(m==='dead'){mac=null;if(SX.walk){g.release(SX.walk);SX.walk=null;}b.tick(dt);if(g.deadT>1.3){if(SECR&&g.sec.in)SX.die++;deaths[g.worldCh]++;if(g.bossStarted)bossDeaths[g.worldCh]++;else if(g.sub&&g.sub.on)subDeaths[g.worldCh]++;g.press('start');g.release('start');}g.step(dt);if(deaths[1]+deaths[2]+deaths[3]>40){fail='deaths';break;}continue;}
    if(m==='clear'){b.tick(dt);g.step(dt);if(steps%30===0){g.press('start');g.release('start');}continue;}
    if(g.shopOpen){b.tick(dt);
     if(SECR)for(const id of ['knife','seal','mat']){const r=g.relic;if(r.got.includes(id)&&!r.eq.includes(id)&&r.eq.length<r.slots)g.relicToggle(id);}
@@ -646,8 +652,8 @@ function storyRuns({d,N,SKILL,PRI,NG,SECR}){
    g.step(dt);
   }
   b.releaseAll();
-  return {hits:b.hits,shits:b.shits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout':null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],ud1:subDeaths[1],ud2:subDeaths[2],ud3:subDeaths[3],uhits:b.uhits,
-   ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),sec:SECR?{in:SX.in,clr:SX.clr,die:SX.die,t:Math.round(SX.t),got:g.relic.got.filter(id=>['knife','mat','seal'].includes(id)).length,eq:g.relic.eq.join('+')}:null,ess:g.run?g.run.ess:0,ch:g.worldCh,ng:g.run?g.run.ng||0:0,stats:b.stats,errs:[...b.errs],M};
+  return {hits:b.hits,shits:b.shits,won:g.mode==='win',fail:fail||(g.mode!=='win'?'timeout'+(SECR?'@ch'+g.worldCh+':'+Math.round(g.P.x)+(g.sec.in?' in '+JSON.stringify(g.sec.room&&{w:g.sec.room.woke,c:g.sec.room.cleared,o:!!g.sec.room.orb,e:g.enemies.filter(e=>!e.dead).map(e=>e.type+':'+Math.round(e.x)+':'+e.state)}):' '+JSON.stringify(g.sec.site&&{k:g.sec.site.kind,o:g.sec.site.open,t:SX.tries[g.sec.site.ch]})+' mode '+g.mode+' st '+g.P.state+' y '+Math.round(g.P.y)):''):null),t:Math.round(t),deaths:deaths[1]+deaths[2]+deaths[3],d1:deaths[1],d2:deaths[2],d3:deaths[3],bd1:bossDeaths[1],bd2:bossDeaths[2],bd3:bossDeaths[3],ud1:subDeaths[1],ud2:subDeaths[2],ud3:subDeaths[3],uhits:b.uhits,
+   ups:Object.values(g.run?g.run.up:{}).reduce((a,c)=>a+c,0),sec:SECR?{in:SX.in,clr:SX.clr,die:SX.die,t:Math.round(SX.t),skip:Object.keys(SX.giveUp).join(''),got:g.relic.got.filter(id=>['knife','mat','seal'].includes(id)).length,eq:g.relic.eq.join('+')}:null,ess:g.run?g.run.ess:0,ch:g.worldCh,ng:g.run?g.run.ng||0:0,stats:b.stats,errs:[...b.errs],M};
  }
 }
 // Pick a Boss 挑戰 entry through the title menu (fresh page: menu cursor on 開始旅程, rush cursor on the first boss, difficulty 修行).
@@ -789,7 +795,7 @@ async function freshPage(b,errs){
    const mAvg=(c,k)=>(res.reduce((a,r)=>a+r.M[c][k],0)/Math.max(1,res.length));
    console.log('  per ch: '+[1,2,3].map(c=>`ch${c} stage hits ${mAvg(c,'sh').toFixed(1)} (dmg ${mAvg(c,'sd').toFixed(0)}) | boss hits ${mAvg(c,'bh').toFixed(1)} (dmg ${mAvg(c,'bd').toFixed(0)}) fight ${mAvg(c,'bw').toFixed(1)}s (all tries ${mAvg(c,'bt').toFixed(1)}s)`).join('  ;  ')+`  heals ${avgOf(res.map(r=>({h:r.stats.heal})),'h')}`);
    console.log('  頭目: '+[1,2,3].map(c=>`ch${c} hits ${mAvg(c,'uh').toFixed(1)} (dmg ${mAvg(c,'ud').toFixed(0)}) fight ${mAvg(c,'uw').toFixed(1)}s (all tries ${mAvg(c,'ut').toFixed(1)}s) deaths ${avgOf(res,'ud'+c)}`).join('  ;  '));
-   if(SECR)console.log('  秘境: entered '+avgOf(res.map(r=>r.sec),'in')+' / cleared '+avgOf(res.map(r=>r.sec),'clr')+' per run, 法寶 got '+avgOf(res.map(r=>r.sec),'got')+' / 3, deaths inside '+avgOf(res.map(r=>r.sec),'die')+', time inside '+avgOf(res.map(r=>r.sec),'t')+'s, worn at the end: '+[...new Set(res.map(r=>r.sec.eq||'—'))].join(' | '));
+   if(SECR)console.log('  秘境: entered '+avgOf(res.map(r=>r.sec),'in')+' / cleared '+avgOf(res.map(r=>r.sec),'clr')+' per run, 法寶 got '+avgOf(res.map(r=>r.sec),'got')+' / 3, deaths inside '+avgOf(res.map(r=>r.sec),'die')+', time inside '+avgOf(res.map(r=>r.sec),'t')+'s, worn at the end: '+[...new Set(res.map(r=>r.sec.eq||'—'))].join(' | ')+(res.some(r=>r.sec.skip)?'  given up: ch '+res.map(r=>r.sec.skip).filter(Boolean).join(','):''));
    console.log(`diff ${d}: win ${w}/${res.length}  avgTime ${avg('t')}s  deaths ${avg('deaths')} (ch1 ${avg('d1')}, ch2 ${avg('d2')}, ch3 ${avg('d3')}; boss1 ${avg('bd1')}, boss2 ${avg('bd2')}, boss3 ${avg('bd3')})  ups ${avg('ups')}  ${spiritSummary(res)}  fails:`,[...new Set(res.filter(r=>r.fail).map(r=>r.fail))].join(','));
   }
   await pg.close();

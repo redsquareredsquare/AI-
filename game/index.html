@@ -3787,7 +3787,7 @@ function update(rdt){
   const storm=worldCh===2&&boss&&boss.phase===2&&!boss.dead&&mode!=='title';
   const emb=worldCh===3&&mode!=='title',mind=worldCh===4&&mode!=='title';
   ambient.forEach(a=>{if(mind){a.y-=a.v*.7*rdt;a.x+=(Math.sin(clock*.6+a.ph)*9-4)*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}if(a.x<-10)a.x=W+8;return;}if(emb){a.y-=a.v*2.2*rdt;a.x+=Math.sin(clock*1.3+a.ph)*14*rdt;if(a.y<-6){a.y=H+6;a.x=rnd(0,W);}return;}a.y+=a.v*(storm?5:1)*rdt;a.x+=(Math.sin(clock+a.ph)*8-(storm?90:0))*rdt;a.rot+=rdt;if(a.y>H){a.y=-5;a.x=rnd(0,W+100);}if(a.x<-10)a.x=W+5;});
-  if(toastMsg){toastMsg.life-=rdt;if(toastMsg.life<=0)toastMsg=null;}if(!toastMsg&&achQ.length&&!(relicCard&&mode==='play'))toast(achQ.shift());   // an achievement waits for the 法寶 card to close
+  if(toastMsg){toastMsg.life-=rdt;if(toastMsg.life<=0)toastMsg=null;}if(!toastMsg&&achQ.length&&!(relicCard&&mode==='play')&&!SEC.read)toast(achQ.shift());   // an achievement waits for the 法寶 card to close
   statTick(rdt);
   if(mode==='story'){if(story){if(story.ending)endingTick(rdt);else if(story.map)mapTripTick(rdt);else story.t+=rdt;}return;}
   if(ringPick&&!paused)ringPick.t+=rdt;   // 百妖擂台 加持: the choice holds the fight (its key guard runs on real time)
@@ -9544,7 +9544,6 @@ function drawSecUI(){
   if(SEC.in){const p=secRoomPrompt();
     if(p){panelText((dev()==='touch'?'輕觸此處：':'按 '+kl('interact')+' ')+p.t,H-70,'#ffe6a0',hs(15),()=>{const q=secRoomPrompt();if(q){if(q.k==='out')secGo('out');else secRead();}});if(hitRects.length)hitRects[hitRects.length-1].tag=p.k==='out'?'secOut':'secRead';}}
   else{const p=secPrompt();if(p){panelText((dev()==='touch'?'輕觸此處：':'按 '+kl('interact')+' ')+p,H-70,'#ffe6a0',hs(15),()=>{if(secPrompt())secGo('in');});if(hitRects.length)hitRects[hitRects.length-1].tag='secIn';}}
-  if(SEC.read)drawSecRead();
 }
 function drawSecRead(){
   const r=SEC.read,D=SECRETS[r.ch],a=Math.min(1,r.t*3,(11-r.t)*2);if(a<=0)return;
@@ -11391,7 +11390,7 @@ function render(){
   if(run.ring)drawRingHUD();
   if(run.dojo)drawDojo();
   if(TUT)drawTut();
-  if(hintMsg&&!banner&&!paused&&!shopOpen&&!relicCard&&!ringPick&&!(mode==='dead'&&run&&run.ring))drawHint();   // a banner hides it and holds its clock
+  if(hintMsg&&!banner&&!paused&&!shopOpen&&!relicCard&&!ringPick&&!SEC.read&&!(mode==='dead'&&run&&run.ring))drawHint();   // a banner hides it and holds its clock
   const sh=!shopOpen&&!paused&&nearShrine();
   if(sh)panelText(dev()==='touch'?'輕觸此處：歇息 · 修習':'按 '+kl('interact')+' 歇息 · 修習',H-70,'#ffe6a0',hs(15),()=>{if(P.ground&&['idle','run','jump'].includes(P.state))openShop(sh);});
   drawRelicUI();drawSecUI();
@@ -11403,6 +11402,7 @@ function render(){
   if(ringPick)drawRingPick();
   drawOverlay();
   if(toastMsg)panelText(toastMsg.text,shopOpen||(ringPick&&!paused)?506:paused&&!setOpen?36:(mode==='clear'||mode==='win'||mode==='dead'||paused)?H-34:tutCardY?tutCardY+hs(14)+12:(hintMsg&&!shopOpen)||(run&&run.dojo)?172:130,'#d9a441',hs(14));   // the pause list keeps its bottom rows clear
+  if(SEC.read&&mode==='play'&&!paused&&!shopOpen)drawSecRead();   // 秘境 碑文: over the hints and toasts (they wait while it is open)
 }
 function drawAmbient(p2){
   if(worldCh===4&&mode!=='title'){ctx.fillStyle='rgba(16,14,20,.4)';ctx.beginPath();for(const a of ambient){const r=a.s*.9+.7;ctx.moveTo(a.x+r,a.y);ctx.arc(a.x,a.y,r,0,Math.PI*2);}ctx.fill();
