@@ -9704,7 +9704,7 @@ function bossInSkip(){if(!bossIn||!bossIn.skip)return false;const A=arena||{l:0,
 // the boss during its entrance (world space, called instead of drawEnemy); temporary draw-only changes are put back at once
 function bossInDraw(e){const b=bossIn,t=b.t,B=BIN[b.ch],f=b.f;
   if(b.ch===1){   // 蒼牙狼王: on the far ridge against the light, then one leap down onto the arena
-    const t1=.45,k=clamp((t-t1)/(B.land-t1),0,1),xr=e.x-f*170,yr=GROUND-190,x=xr+(e.x-xr)*k,y=yr+(GROUND-yr)*k*k-Math.sin(k*Math.PI)*90,s=.5+.5*k,rot=k>0&&k<1?f*(.25-.6*k):0;
+    const t1=.55,k=clamp((t-t1)/(B.land-t1),0,1),xr=e.x-f*100,yr=GROUND-190,x=xr+(e.x-xr)*k,y=yr+(GROUND-yr)*k*k-Math.sin(k*Math.PI)*90,s=.5+.5*k,rot=k>0&&k<1?f*(.25-.6*k):0;
     if(k<1){ctx.save();glowSpr(xr,yr-50,90,'240,210,170',.35*(1-k));ctx.restore();}
     ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(s,s);ctx.translate(-e.x,-e.y);const a0=e.alpha;if(k<1)e.alpha=.88+.12*k;try{drawEnemy(e);}finally{e.alpha=a0;ctx.restore();}
     if(t>=B.roar)binHowl(e.x+e.face*46,GROUND-122,t-B.roar,'240,210,170');}
