@@ -281,6 +281,12 @@ H.test(async t=>{
     const ach=await G(pg,()=>{const A=__game.ACH,r=A.find(a=>a.id==='relics'),q=A.find(a=>a.id==='secrets');return{n:A.length,u:__game.achGot,rg:r.goal,rp:r.prog(),qg:q.goal,qp:q.prog(),qn:q.name};});
     t.ok(ach.n===24&&ach.u.includes('relics')&&ach.rg===9&&ach.rp===6,'E: 囊括山河 earned on the older six is kept (goal now 9, 6 / 9), 24 achievements '+JSON.stringify(ach));
     t.ok(ach.qg===3&&ach.qp===0&&ach.qn==='洞天尋幽','E: 洞天尋幽 asks for the three 秘境 (0 / 3)');
+    // the 土地公's hint: only once this chapter's boss has fallen (or from 二周目)
+    const talks=async()=>{const out=[];for(let i=0;i<3;i++){out.push(await G(pg,()=>{__game.openShop(0);const t=__game.shopTalk;__game.closeShop();return t;}));await step(pg,5);}return out;};
+    await boot(pg,{'gunpo-save':mkSave({ch:1}),'gunpo-relics':JSON.stringify({v:1,got:['mirror','fang'],eq:[]})});await continueJourney(pg);await step(pg,270);await holdRoad(pg);
+    let tk=await talks();t.ok(!tk.some(x=>x.includes('墨痕')),'E: before 蒼牙狼王 falls the 土地公 keeps the 秘境 to himself '+JSON.stringify(tk));
+    await boot(pg,{'gunpo-save':mkSave({ch:1}),'gunpo-relics':JSON.stringify({v:1,got:['mirror','fang'],eq:[]}),'gunpo-ach':JSON.stringify({u:['ch1'],c:0,s:0})});await continueJourney(pg);await step(pg,270);await holdRoad(pg);
+    tk=await talks();t.ok(tk.some(x=>x.includes('墨痕石壁')&&x.includes('震岳')),'E: on a revisit after beating him, the 土地公 points at the 墨痕石壁 '+JSON.stringify(tk));
     // 洞天尋幽 on the third
     await boot(pg,{'gunpo-save':mkSave({ch:3}),'gunpo-secrets':JSON.stringify({v:1,found:[1,2],read:[]})});
     await continueJourney(pg);await step(pg,270);await holdRoad(pg);

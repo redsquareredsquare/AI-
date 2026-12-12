@@ -11554,6 +11554,7 @@ Object.defineProperties(window.__game,{relic:{get:()=>({got:relicData.got.slice(
 Object.defineProperties(window.__game,{sec:{get:()=>({in:SEC.in,tr:SEC.tr&&{t:SEC.tr.t,dir:SEC.tr.dir},site:SEC.site,room:SEC.room,read:SEC.read,plats:SEC.plats,found:secData.found.slice(),readL:secData.read.slice(),
     open:run?run.secOpen|0:0,done:run?run.secDone|0:0,live:secLive(),prompt:SEC.in?secRoomPrompt():secPrompt()})},
   SECRETS:{value:SECRETS},SEC_ROOM:{value:{l:SEC_ROOM.l,r:SEC_ROOM.r,door:SEC_DOOR,inX:SEC_IN_X,wake:SEC_WAKE,stele:SEC_STELE,altar:SEC_ALTAR}},secGo:{value:d=>secGo(d)},
+  shopTalk:{get:()=>shopTalk},   // the 土地公's line at the open shrine (秘境 hints come through relicTalk)
   // the balance bot (secrets=1) starts each sample with no 法寶 and no 秘境 found, in memory and in storage
   secForget:{value:()=>{relicData.got.length=0;relicData.eq.length=0;relicSave();secData.found.length=0;secData.read.length=0;secSave();}}});
 // 新手教學 hooks: tutorialOff() turns the tutorial off for this page without touching storage (the balance bot calls it)

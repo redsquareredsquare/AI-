@@ -26,7 +26,7 @@
 // bosses' 二周目 moves are known (threat models below), and still fall back to the generic rules if renamed.
 // secrets=1: on story runs the bot also opens each chapter's 秘境 the way a player does (震岳 on the 墨痕石壁, standing still behind
 // the 冰簾 and pressing 互動, two jumps up the burnt branch to the cliff cave), clears the room, takes its 法寶, walks out and
-// wears the 法寶 at the next 土地祠 (秘境 ones only: the six road relics stay off). Each sample starts with none found.
+// wears the 法寶 at the next 土地祠 (秘境 ones only, 舊蒲團 / 福德印 before 刻字刀 since it never throws 收招; the six road relics stay off). Each sample starts with none found.
 // miss=p: each enemy attack (per wind-up / swing / combo step) and each projectile is overlooked with probability p,
 // like a human misreading a tell. The jitter multiplier alone only delays reactions (dodge timing stays inside the
 // 識破 window), so the bot hardly dies below jitter ~6; miss= adds the attrition that real players suffer.
@@ -641,7 +641,8 @@ function storyRuns({d,N,SKILL,PRI,NG,SECR}){
    if(m==='dead'){mac=null;if(SX.walk){g.release(SX.walk);SX.walk=null;}b.tick(dt);if(g.deadT>1.3){if(SECR&&g.sec.in)SX.die++;deaths[g.worldCh]++;if(g.bossStarted)bossDeaths[g.worldCh]++;else if(g.sub&&g.sub.on)subDeaths[g.worldCh]++;g.press('start');g.release('start');}g.step(dt);if(deaths[1]+deaths[2]+deaths[3]>40){fail='deaths';break;}continue;}
    if(m==='clear'){b.tick(dt);g.step(dt);if(steps%30===0){g.press('start');g.release('start');}continue;}
    if(g.shopOpen){b.tick(dt);
-    if(SECR)for(const id of ['knife','seal','mat']){const r=g.relic;if(r.got.includes(id)&&!r.eq.includes(id)&&r.eq.length<r.slots)g.relicToggle(id);}
+    // the 秘境 relics it has, best for this player first (it never throws 收招, so 刻字刀 comes last): 舊蒲團, 福德印, 刻字刀
+    if(SECR){const r0=g.relic,want=['mat','seal','knife'].filter(id=>r0.got.includes(id)).slice(0,r0.slots);for(const id of r0.eq)if(!want.includes(id))g.relicToggle(id);for(const id of want)if(!g.relic.eq.includes(id))g.relicToggle(id);}
     let bought=true;while(bought){bought=false;for(const i of PRI){const it=g.UPG[i];const lv=g.run.up[it.id]||0;const c=Math.round(it.cost*(1+lv*.8));if(lv<it.max&&g.run.ess>=c){g.buy(i);bought=true;break;}}}
     g.closeShop();b.forget();g.step(dt);continue;}
    const E=g.enemies.filter(e=>!e.dead&&e.state!=='dying'&&!e.held&&e.state!=='lair');

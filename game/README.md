@@ -725,6 +725,21 @@ Boss 挑戰（一般，修行）剩餘氣血與勝場時間：狼王 77%・26 �
 
 兩種玩家都全勝、頭目戰中沒有倒下、`errors []`。頭目戰被擊中的次數裡沒有一招超過兩成（`頭目 HITS`，新手渡劫最多的是涸河魃的倒栽 15%）；單看一位頭目，被打中最多的是斷斧樵的劈山與涸河魃的裂爪（各約四成，也是牠們最常出的招；每格只有 15–40 次擊中，起伏很大）。調整過的地方：連劈的第一記蓄力 0.52 → 0.58 秒、前踏 90 → 70（新手腳本原本約五成的斷斧樵擊中來自這一記）；寒潭蟾貼身時出鳴腹的比重 3 → 2；倒栽在落下前 0.14 秒鎖定落點、空中停留 0.4 秒。渡劫的妖王戰倒下反而變少，是因為頭目多給了靈蘊（渡劫每趟的升級次數 13.3 → 16.0，遊歷與修行 10 → 11.7）。
 
+### 秘境（`secrets=1`，每格 8 局故事）
+
+腳本玩家走進三處秘境、拿齊三件秘境法寶並繫上其中兩件（它不出收招，所以優先舊蒲團、福德印）時，與不進秘境（預設，不帶法寶）比較。兩種玩家每局都進了三處、清了三處、拿到三件，洞裡沒有倒下，全部通關、`errors []`：
+
+| 玩家 | | 遊歷 | 修行 | 渡劫 |
+|---|---|---|---|---|
+| 一般 | 平均用時（不進 → 進） | 197 → 251 秒 | 256 → 319 秒 | 290 → 351 秒 |
+| 一般 | 每趟倒下 | 0 → 0 | 0 → 0 | 0 → 0 |
+| 新手 | 平均用時 | 200 → 249 秒 | 274 → 316 秒 | 307 → 365 秒 |
+| 新手 | 每趟倒下 | 0 → 0 | 0 → 0 | 0.5 → 0.6（都在第一回，秘境法寶還沒派上用場） |
+
+- 三處秘境合計在洞裡約 35–42 秒，加上走回入口，整趟多 45–60 秒。
+- 法寶帶來的好處不大，妖王戰受到的傷害（第一／二／三回，不進 → 進）在每格 8 局的亂數範圍內上下：一般修行 75 / 31 / 28 → 63 / 52 / 29、渡劫 113 / 56 / 47 → 107 / 54 / 60；新手修行 180 / 131 / 59 → 138 / 112 / 52、渡劫 275 / 178 / 118 → 285 / 230 / 81。舊蒲團讓站著等破綻時體力回得快一點，福德印在道中每隻小妖回 4 氣血，都不會讓妖王戰變得無關緊要。
+- 刻字刀（收招 +15%）腳本玩家用不到，留給會出撩雲、震岳、貫虹的玩家。
+
 ### 二周目（修行，`ng=1`）
 
 二周目帶著第一趟的技藝（腳本玩家約 20 層）與三種精魄，所以加強主要靠精英、妖王新招、妖王氣血與出招節奏。目標：比一周目明顯吃力、Boss 戰更長，但熟練與一般玩家都能通關、不會超時。
@@ -802,6 +817,8 @@ Boss 本身的出招間隔另有倍率（`e.cd-=dt*aggr()*倍率`）：狼王 0.
 新手教學在修行場之後的「新手教學」小節。狀態是 `TUT`（`null` 表示沒有教學）。`newRun` 在 `tutPending()`（沒有 `gunpo-tutorial`、不是腳本玩家）時標記 `run.tut`，`resetWorld` 在第一回起點看到它就呼叫 `tutStart`（放木樁、讓妖狼 `e.held`）；`tutTick` 由 `update` 每格呼叫，負責等章名橫幅、偵測完成、提點與逾時、長按略過、不倒下的回血，以及結束時燒掉結界、放開妖狼。每張卡寫在 `TUT_STEPS`（`line` / `sub` / `gentle` 文字，`enter` / `tick` / `done` 偵測，`soft` / `max` 秒數，`swing` 表示木樁出手）；換卡是 `tutLearn`（蓋印）/ `tutPass`（逾時）/ `tutNext`，結束是 `tutFinish('done' | 'skip' | 'quiet')`。木樁是帶 `e.tut` 的 `dummy`：`updateDummy` 改呼叫 `tutPost`，姿勢共用 `dummyPose`、收束圈共用 `dummyRing`（`tutRing()` 決定何時畫），揮臂結果由 `tutVerdict` 判讀。繪圖是 `drawTutWall`（世界座標的結界）、`drawTut`（卡片）、`tutRich`（把 `⟦鍵⟧` 畫成按鍵格）、`tutSeal`（朱印）。`tutBusy()` 讓 `hintQueue` 等待；結界在 `updatePlayer` 限制石猿的右界。測試掛鉤：`__game.tut`、`tutCard`（目前卡片的文字）、`tutSteps`、`tutSkip()`、`tutorialOff()`。情境提示在 `startOrRetry` 之後：`hint(id, 文字, {pri, ok, done})` 排進 `hintQueue`，`hintTick`（`update` 每格）挑下一則並處理提早收起，`drawHint` 用 `tutRich` 畫按鍵格；看過的 id 在 `hintDone`（`gunpo-hints`，`hintLearn` 寫入，`TUT_HINTS` 把教學卡對應到提示 id）；妖怪的提示是 `HINT_FOE` 表，動作的提示集中在 `hintVerbs`。掛鉤：`__game.hintMsg` / `hintQueue`（去掉按鍵格符號的文字）、`hintDone`。旅程回顧在謝幕之後的「旅程回顧」小節：`journeyStart`（終章結束時建立 `journey`：選項、命名朱印）、`drawJourney`（`render` 在 `mode==='win'` 且非 Boss 挑戰時改畫它）、`journeyInput`（`press` 轉給它）、`journeyTitle(子選單, 卡片)`；掛鉤 `__game.journey`（`sel`、`items` 的 id、`ep` 朱印）。
 
 法寶在演出（cinematics）之前的「法寶」小節。資料是 `RELICS`（名稱、詩句、效用、土地公提示）與 `RELIC_SITES`（每回兩處：`stele` 山神龕、`high` 竹梢、`crust` 河床、`trial` 試煉碑與各陣妖怪）；收藏是 `relicData`（`relicSave` 寫入 `gunpo-relics`）。`relicLive()` 決定這一局是否用法寶（故事旅程且不是未選用的腳本玩家），`relicMods()` 把裝備換成數值，由 `applyStats` 併入 `ST`（`perfect`、`heal`、`maxGourd`，新增的 `poleDrain`、`soul`、`chargeK`、`chargeSt`、`counterSt`），玩家區段的蓄力、立棍、戳棍、反擊與 `soulTick` 讀這些欄位。`resetWorld` 呼叫 `relicReset` 擺好藏寶處（`RSITES`），`update` 每格呼叫 `relicTick`（拾取、山神龕 `relicStele`、河床 `relicCrust`、試煉 `relicTrialStart` / `relicTrialTick` / `relicWave` / `relicTrialEnd`，卡片計時）；拾得是 `relicGet`。繪圖是 `drawRelicSites`（世界座標）、`drawRelicUI`（提示、試煉狀態、HUD 朱印、`drawRelicCard`）、`drawRelicShop`（土地祠分頁，`shopTabs` / `shopTab`）與 `drawRelicBook`（百妖錄分頁）；圖示是 `relicIcon`。土地公的提示由 `openShop` 經 `relicTalk` 插入。試煉妖怪帶 `e.trial` 與 `e.noEss`（`gainEss` 不給靈蘊）。測試掛鉤：`__game.relic`（`got` / `eq` / `slots` / `active` / `live` / `sites` / `trial` / `card` / `tab` / `sel` / `clock`）、`RELICS`、`RELIC_SITES`、`relicToggle`、`ST`。
+
+秘境緊接在法寶小節之後（「秘境」小節）。資料是 `SECRETS`（每回一處：`kind` 為 `wall` 墨痕石壁 / `fall` 冰簾 / `ledge` 崖上洞、入口 x、給的法寶 id、洞裡的妖怪 `foes()`、碑文；`ledge` 另有兩段單向平台 `plats`：樹枝與崖上石台，以及洞口 `mouth`），法寶本身是 `RELICS` 裡帶 `secret:1` 的三件（`relicMods` 的 `fin` / `idleSt` / `killHeal` 併入 `ST.finK` / `ST.idleSt` / `ST.killHeal`，由 `startFinisher`、體力回復與 `killEnemy` 讀取）。洞的場景借用道路本身的座標（`SEC_ROOM` x 1250–2330，與百妖擂台的場地同一段），因為妖怪的移動一律夾在道路的範圍內；進洞時把 `enemies` / `proj` 收進 `SEC.stash`、`arena` 設成 `SEC_ROOM`（鏡頭與石猿就不會出去），`render` 在 `SEC.in` 時改畫 `drawSecRoom` / `drawSecRoomBack` / `drawSecMotes`，`update` 在 `SEC.in` 時跳過土地祠、頭目祠、頭目與妖王門的觸發、法寶藏寶處與場景互動。狀態是 `SEC`（`in`、轉場 `tr`、這一回的入口 `site`、洞 `room`、碑文 `read`、平台 `plats`）；`resetWorld` 呼叫 `secReset`（所以倒下、重新開始一律回到洞外），`update` 每格呼叫 `secTick`（入口：`secWall` 只認 `hb.fin===1` 的震岳、`secFall` 計算站定時間、`secLedge`；洞裡 `secRoomTick`：喚醒、清除、供台、出口），轉場時改呼叫 `secTrTick`（`secEnter` / `secExit`）；單向平台由 `updatePlayer` 在重力之後呼叫 `secPlat`（`P.plat`）。存檔是 `run.secOpen` / `run.secDone`（`saveRun` 寫入 `gunpo-save`，`loadSave` 只留 1–3 回的位元）與 `secData`（`secSave` 寫入 `gunpo-secrets`）；`secLive()` 決定這一局有沒有秘境（故事旅程，且腳本玩家要設 `window.__bot.secrets`），`secHint(ch)` 決定土地公與法寶頁何時說出提示。測試掛鉤：`__game.sec`（`in` / `tr` / `site` / `room` / `read` / `plats` / `found` / `readL` / `open` / `done` / `live` / `prompt`）、`SECRETS`、`SEC_ROOM`（含 `door` / `inX` / `wake` / `stele` / `altar`）、`secGo('in' | 'out')`、`secForget()`（腳本玩家每局清空法寶與秘境紀錄）。
 
 二周目在敵人區段的「二周目」小節：`ngRemix`（`spawnChapter` 的精英與客串，`NG_ELITE` / `NG_GUEST`；Boss 挑戰不叫它）、`ngLv()`（目前戰鬥的周目：故事是 `run.ng`、Boss 挑戰是 `run.rushNg`、修行場 0；`base()` 的氣血、`hurtPlayer` 的傷害、霜罩與 HUD 都讀它）、`ngOn()`（`ngLv()>0`，妖王新招看它）、`ngPace()`；精英行為寫在各自的 `update*` 裡、以 `e.elite` 區分（`eliteBash`、`ARROW_FAN`、`mirrorNova`、`ashDie`），妖王新招是 `bossArc`、`spawnMirror` 與熔山的 `magma` 狀態。新的飛行物（`rift` `firepatch` `nova` `arc` `mirror` `magma`）由 `updateNg` 更新、`drawNg` 繪製；精英的墨焰與「精」印是 `ngMark(e,前/後)`，在每隻敵人的繪製前後各呼叫一次。
 
