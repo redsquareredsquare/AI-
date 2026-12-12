@@ -4265,7 +4265,8 @@ const SMR={
   counter:{r:0,th:19,win:0,a:.9,dry:.42,str:4,sp:3,wash:.4,col:'255,214,120',edge:'255,250,230'}};
 const SMR_GOLD='255,214,120',SMR_GOLD_E='255,246,210';
 // one tapered ribbon from pt(u, f): u 0 (tail) … 1 (head) along the stroke, f 0 (leading / outer edge) … 1 (inner edge) across it
-function smearRibbon(pt,K,al,col,edge,seed,lo){
+let smearSpy=null;   // test hook: the player state of every smear ribbon drawn is logged here while set to an array
+function smearRibbon(pt,K,al,col,edge,seed,lo){if(smearSpy&&smearSpy.length<4000)smearSpy.push(P.state+(lo?':lo':''));
   const n=lo?9:22,ga=ctx.globalAlpha;
   const band=(u0,u1,f0,f1)=>{if(u1-u0<.01)return;const m=Math.max(2,Math.ceil((u1-u0)*n));ctx.beginPath();
     for(let i=0;i<=m;i++){const q=pt(u0+(u1-u0)*i/m,f0);ctx.lineTo(q[0],q[1]);}
@@ -10471,7 +10472,7 @@ Object.defineProperties(window.__game,{bossMove:{value:(name,o)=>{o=o||{};const 
     if(name==='redive'){e.y=GROUND-180;e.state='sky';craneDive(e,true);}
     else ({boss:bossAttack,crane:craneAttack,golem:golemAttack,shade:shadeAttack})[e.type](e,name);
     e.forceV=undefined;return e.state;}},
-  enemyHit:{value:e=>enemyHit(e)},damageEnemy:{value:(e,hb,m)=>damageEnemy(e,hb,m||1,P.x,true)},hcSpy:{get:()=>hcSpy,set:v=>{hcSpy=v;}},rageFx:{get:()=>rageFx},RAGE:{value:RAGE},
+  enemyHit:{value:e=>enemyHit(e)},damageEnemy:{value:(e,hb,m)=>damageEnemy(e,hb,m||1,P.x,true)},hcSpy:{get:()=>hcSpy,set:v=>{hcSpy=v;}},smearSpy:{get:()=>smearSpy,set:v=>{smearSpy=v;}},rageFx:{get:()=>rageFx},RAGE:{value:RAGE},
   MOVES12:{value:{WOLF,CRANE_RINGS,POUND,CORE,SH_THR,SH_POLE}},cleaveZone:{value:e=>cleaveZone(e)},fangPath:{value:e=>fangPath(e)}});
 // 手感 hooks: FIN / DSW (收招 and 迴身掃 data), bossRecoil(e) (the presentation offset drawEnemy applies to a boss: dx, dy, rot, sx, sy),
 // feel (what the last blow set, as the player sees it: hitstop, the shake after 畫面震動, the flash alpha after 減少閃光, the zoom target, the impact frame)
