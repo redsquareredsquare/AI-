@@ -5985,7 +5985,7 @@ function golemFist(r,rock,rockL,rockD,lava,heat,hi,fl,rim){
   gPlate(GS.fist,rockD,null,rim);
   gPlate(GS.knk,rock,rockL,null);gPlate(GS.knk2,rock,null,rim);
   ctx.fillStyle=rockL;ctx.beginPath();for(const [x,y,q] of [[29,-12,5],[31,3,5],[28,17,4.5]]){ctx.moveTo(x+q,y);ctx.arc(x,y,q,0,Math.PI*2);}ctx.fill();
-  if(!fl)golemVein([[-24,0,-12,6,-2,2,8,10,20,8],[-8,-24,-2,-12,-12,-4]],lava,2.4,Math.max(heat,.3),hi);
+  if(!fl)golemVein([[-24,0,-12,6,-2,2,8,10,20,8],[-8,-24,-2,-12,-12,-4]],lava,2.4,Math.max(heat,.3),false);   // (the additive halo only on the torso's veins: cheaper)
   ctx.restore();
   if(heat>.05&&!fl){ctx.save();if(hi)ctx.globalCompositeOperation='lighter';ctx.globalAlpha*=heat*.6;ctx.fillStyle=lava;ctx.beginPath();ctx.arc(0,0,r*1.15,0,Math.PI*2);ctx.fill();ctx.restore();}
 }
@@ -5993,7 +5993,7 @@ function golemFist(r,rock,rockL,rockD,lava,heat,hi,fl,rim){
 function golemArm(c,cL,cD,lava,pulse,heat,hi,fl,rim,back){
   gPlate(GS.upper,c,cL,rim);gPlate(GS.fore,back?c:cL===null?c:c,cL,rim);
   if(!fl){ctx.fillStyle=lava;const ga=ctx.globalAlpha;ctx.globalAlpha=ga*(.55+.4*pulse);ctx.beginPath();ctx.ellipse(54,0,7,15,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=ga;
-    if(!back)golemVein([[2,-14,14,-6,26,-10,38,2,48,-4],[60,12,72,4,84,10,96,-2,108,4],[78,-24,84,-12,94,-16],[88,10,92,22]],lava,2.2,pulse,hi);}
+    if(!back)golemVein([[2,-14,14,-6,26,-10,38,2,48,-4],[60,12,72,4,84,10,96,-2,108,4],[78,-24,84,-12,94,-16],[88,10,92,22]],lava,2.2,pulse,false);}
   ctx.translate(122,0);golemFist(back?27:30,c,cL||cD,cD,lava,heat,hi,fl,rim);
 }
 function drawGolem(e){
