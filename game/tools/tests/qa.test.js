@@ -12,7 +12,7 @@ const save=ch=>JSON.stringify({diff:1,ch,ng:0,up:{hp:3,atk:3},ess:0,elapsed:500,
 H.test(async t=>{
   const draw=pg=>pg.evaluate(()=>{window.__draw.length=0;window.__spy=1;__game.render();window.__spy=0;return window.__draw.slice();});
   t.section('預兆高對比 covers the new enemies (QA6 M2) and 傘擋 follows 頓格 (QA6 L2)');
-  for(const [ch,type,x,st,tt] of [[1,'pine',1740,'lashWind',.5],[1,'pine',1740,'sweepWind',.4],[2,'parasol',1560,'rise',.6],[3,'beetle',1580,'vent',.45]]){
+  for(const [ch,type,x,st,tt] of [[1,'pine',1150,'lashWind',.5],[1,'pine',1150,'sweepWind',.4],[2,'parasol',1010,'rise',.6],[3,'beetle',1100,'vent',.45]]){
     const pg=await t.page(H.DESKTOP,{tag:type+' '+st,init:SPY});
     await t.boot(pg,{'gunpo-tutorial':'done','gunpo-hc':'1','gunpo-hitstop':'0','gunpo-save':save(ch)},{halt:true});
     await pg.evaluate(()=>{__game.press('start');__game.release('start');for(let i=0;i<60;i++)__game.step(1/60);});

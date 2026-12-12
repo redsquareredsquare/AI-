@@ -3,7 +3,7 @@
 //     the 收招 撩雲 / 震岳) only while the swing is on, never in idle / run / jump frames, is gone once the swing ends, and is the
 //     cheaper ribbon on 畫面效果 低;
 //   * the foreground layer (__game.fg) draws on 高 in every chapter, never on 低, never above the ground band, never over the
-//     player, an enemy, the bottom HUD band or (touch) the pad clusters;
+//     player, an enemy, the bottom HUD band (boss / 頭目 bar) or (touch) the pad clusters; a 頭目's death still dissolves and ends its fight;
 //   * 熔山魔君: its hurtbox is exactly the old one in every move (enemyBox formula), and drawing never changes the boss state;
 //   * the four bosses' collapse draws through the dying state without touching the hurtbox, and nothing draws with a
 //     non-finite number (every Canvas 2D call with a NaN / Infinity argument is logged by a wrapper in an init script).
@@ -98,6 +98,26 @@ H.test(async t=>{
       for(const R of g.fg.rects){n++;if(R.x<810&&R.x+R.w>150)bad++;}}return{bad,n};});
     t.ok(r.bad===0,dev+' boss fight: no foreground piece over the boss bar band ('+r.n+' pieces drawn, '+r.bad+' over it)');
     await nan(pg,'foreground boss '+dev);await pg.context().close();t.contexts=t.contexts.filter(x=>x!==pg.context());}
+
+  // the 頭目 fights (task 12d): the 頭目 bar band stays clear while the fight is on, and its death (the shared dissolve) still plays out
+  for(const c of [1,2,3]){for(const dev of ['desk','touch']){const pg=await t.page(dev==='touch'?H.TOUCH:H.DESKTOP,{tag:'fgsub'+c+dev,init:NAN_SPY});
+    await t.boot(pg,Object.assign({},BASE,{'gunpo-fx':'1','gunpo-save':JSON.stringify({diff:1,ch:c,ng:0,up:{hp:3,atk:3},ess:0,elapsed:500,stats:{},cp:'start'})}),{halt:true});
+    await story(pg);
+    const r=await E(pg,()=>{const g=__game,P=g.P,W=g.SUB_AT;if(!W||!g.sub||!g.sub.e)return{none:true};
+      for(let i=0;i<900&&Math.abs(P.x-(W.trig+12))>4;i++){P.x+=Math.sign(W.trig+12-P.x)*Math.min(6,Math.abs(W.trig+12-P.x));P.inv=99;g.step(1/60);}
+      let n=0,bad=0,on=0;const ov=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+      for(let i=0;i<60*6;i++){P.inv=99;P.hp=P.maxHp;g.press(i%160<80?'left':'right');g.step(1/60);g.release('left');g.release('right');if(i%3)continue;g.render();
+        const e=g.sub.e;if(!g.sub.on||!e||e.dead||e.state==='lair')continue;on++;
+        const eb=(()=>{const b=g.enemyBox(e),q=g.toScreen(b.x,b.y),q2=g.toScreen(b.x+b.w,b.y+b.h);return{x:q[0],y:q[1],w:q2[0]-q[0],h:q2[1]-q[1]};})();
+        for(const R of g.fg.rects){n++;if((R.x<810&&R.x+R.w>150)||ov(R,eb))bad++;}}
+      const e=g.sub.e;e.state='idle';e.cd=99;e.hp=1;g.damageEnemy(e,{dmg:20,heavy:true,lv:1});const dying=e.state;let fr=0;
+      for(let i=0;i<60*4&&!e.dead;i++){P.inv=99;g.step(1/60);g.render();fr++;}
+      for(let i=0;i<30;i++){g.step(1/60);g.render();}
+      return{on,n,bad,dying,dead:!!e.dead,fr,open:!g.sub.on};});
+    if(r.none){t.ok(false,'ch'+c+': no 頭目 on the stage');}
+    else{t.ok(r.on>20&&r.bad===0,'頭目 ch'+c+' '+dev+': no foreground piece over the 頭目 bar band or the 頭目 ('+r.n+' pieces in '+r.on+' fight frames, '+r.bad+' over)');
+      t.ok(r.dying==='dying'&&r.dead&&r.open&&r.fr>10,'頭目 ch'+c+' '+dev+': its death still sinks into ink and ends the fight ('+JSON.stringify({dying:r.dying,dead:r.dead,frames:r.fr,open:r.open})+')');}
+    await nan(pg,'頭目 ch'+c+' '+dev);await pg.context().close();t.contexts=t.contexts.filter(x=>x!==pg.context());}}
 
   // ---------- 3. 熔山魔君: the hurtbox, every move ----------
   t.section('熔山魔君 hurtbox');
